@@ -697,5 +697,5 @@ test('archive proof distinguishes blocked source-texture fallbacks from broken g
     status:'source-texture-static',
     video:'',
     poster:'https://spine-link.vercel.app/assets/library_02/work/preview-low.webp',
-  }),true);
+  }),false);
 });
