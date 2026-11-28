@@ -63,23 +63,33 @@ function entryVideoAsset(value = '', entry = {}, fallback = '') {
   return appendAssetVersion(safeVideo(value), assetVersionForEntry(entry, fallback));
 }
 
-function selectedAnimationVideo(entry = {}) {
+function archivePreviewAnimationName(entry = {}) {
+  const previewAnimation = typeof entry?.previewAnimation === 'string' ? entry.previewAnimation.trim() : '';
+  const defaultAnimation = typeof entry?.defaultAnimation === 'string' ? entry.defaultAnimation.trim() : '';
+  if (previewAnimation || defaultAnimation) return previewAnimation || defaultAnimation;
+  const previews = entry?.allAnimationPreviews && typeof entry.allAnimationPreviews === 'object'
+    ? Object.keys(entry.allAnimationPreviews).filter(name => name.trim())
+    : [];
+  if (previews.length === 1) return previews[0];
+  const animations = Array.isArray(entry?.animations) ? entry.animations.map(item =>
+    typeof item === 'string' ? item.trim() : String(item?.name || item?.animation || '').trim()
+  ).filter(Boolean) : [];
+  return animations.length === 1 ? animations[0] : '';
+}
+
+function selectedAnimationVideo(entry = {}, inferredAnimation = '') {
   const previews = entry?.allAnimationPreviews && typeof entry.allAnimationPreviews === 'object'
     ? entry.allAnimationPreviews
     : null;
   const previewAnimation = typeof entry?.previewAnimation === 'string' ? entry.previewAnimation : '';
   const defaultAnimation = typeof entry?.defaultAnimation === 'string' ? entry.defaultAnimation : '';
-  // A rendered preview can intentionally use a source-declared track while
-  // the upload's defaultAnimation remains unset. Only the exact track recorded
-  // by the renderer may unlock that preview; never guess another map entry.
-  const name = previewAnimation.trim() ? previewAnimation : defaultAnimation;
+  const name = previewAnimation.trim() ? previewAnimation : (defaultAnimation.trim() ? defaultAnimation : inferredAnimation);
   const selected = name.trim() && previews ? previews[name] : null;
-  // Root media is the renderer's authoritative pair for either the exact
-  // previewAnimation or the indexed defaultAnimation. Prefer it over stale
-  // per-animation map entries for that exact recorded track.
   const isDefaultTrack = Boolean(name.trim() && defaultAnimation.trim() && name === defaultAnimation);
   const isPreviewTrack = Boolean(name.trim() && previewAnimation.trim() && name === previewAnimation);
-  const useRootSource = isDefaultTrack || (isPreviewTrack && !defaultAnimation.trim());
+  const isUniqueInferredTrack = Boolean(name.trim() && !defaultAnimation.trim() &&
+    !previewAnimation.trim() && inferredAnimation === name);
+  const useRootSource = isDefaultTrack || (isPreviewTrack && !defaultAnimation.trim()) || isUniqueInferredTrack;
   const defaultSource = useRootSource ? {
     poster: entryImageAsset(entry?.webpPoster || '', entry, 'poster'),
     posterMedium: entryImageAsset(entry?.webpPosterMedium || '', entry, 'preview-medium'),
@@ -615,13 +625,9 @@ function sourceTextureFallbackUrl(origin, entry = {}) {
 
 function archiveFeedEntry(origin, entry, metrics, preferredQuality = 'medium') {
   const id = String(entry?.id || '').trim();
-  const hasPreviewAnimation = (typeof entry?.previewAnimation === 'string' && entry.previewAnimation.trim().length > 0) ||
-    (typeof entry?.defaultAnimation === 'string' && entry.defaultAnimation.trim().length > 0);
-  const selectedPreview = hasPreviewAnimation ? selectedAnimationVideo(entry) : null;
+  const selectedAnimation = archivePreviewAnimationName(entry);
+  const selectedPreview = selectedAnimation ? selectedAnimationVideo(entry, selectedAnimation) : null;
   const previewStatus = String(entry?.previewStatus || '').trim();
-  const mediaReady = entry?.webmStatus === 'ready' &&
-    Boolean(selectedPreview?.name) &&
-    (previewStatus === '' || previewStatus === 'ready');
   const mediumCandidate = {
     quality: 'medium',
     video: selectedPreview?.medium || '',
@@ -639,18 +645,29 @@ function archiveFeedEntry(origin, entry, metrics, preferredQuality = 'medium') {
   // Initial archive cards prioritize the smaller low rendition so the first
   // real poster decodes quickly on mobile and cold CDN caches. Keep the
   // medium rendition as a strict paired fallback when low is unavailable.
+  const isExactGeneratedPair = candidate => {
+    try {
+      return Boolean(candidate.video && candidate.poster &&
+        isGeneratedWebmUrl(candidate.video, entry) &&
+        isGeneratedWebpPosterUrl(candidate.poster, entry) &&
+        new URL(candidate.video).pathname.toLowerCase().endsWith('/' + candidate.videoName) &&
+        new URL(candidate.poster).pathname.toLowerCase().endsWith('/' + candidate.posterName) &&
+        new URL(candidate.video).pathname.replace(/\.webm$/i, '').toLowerCase() ===
+          new URL(candidate.poster).pathname.replace(/\.webp$/i, '').toLowerCase());
+    } catch {
+      return false;
+    }
+  };
+  const hasStoredGeneratedPair = isExactGeneratedPair(mediumCandidate) || isExactGeneratedPair(lowCandidate);
+  // A stale blocked/failed status must not hide an already-published, exact
+  // same-work WebM/WebP pair. The explicit ready flag and strict pair checks
+  // remain mandatory, so partial or guessed media never unlocks playback.
+  const mediaReady = entry?.webmStatus === 'ready' && Boolean(selectedPreview?.name) &&
+    (previewStatus === '' || previewStatus === 'ready' || hasStoredGeneratedPair);
   const candidates = mediaReady
     ? (preferredQuality === 'low' ? [lowCandidate, mediumCandidate] : [mediumCandidate, lowCandidate])
     : [];
-  const selected = candidates.find(candidate =>
-    candidate.video && candidate.poster &&
-    isGeneratedWebmUrl(candidate.video, entry) &&
-    isGeneratedWebpPosterUrl(candidate.poster, entry) &&
-    new URL(candidate.video).pathname.toLowerCase().endsWith('/' + candidate.videoName) &&
-    new URL(candidate.poster).pathname.toLowerCase().endsWith('/' + candidate.posterName) &&
-    new URL(candidate.video).pathname.replace(/\.webm$/i, '').toLowerCase() ===
-      new URL(candidate.poster).pathname.replace(/\.webp$/i, '').toLowerCase()
-  ) || null;
+  const selected = candidates.find(isExactGeneratedPair) || null;
   return {
     id,
     sourceWebmStatus: String(entry?.webmStatus || '').trim(),
