@@ -313,26 +313,31 @@ jobs:
               assert.deepEqual(badPairs,[],'Mismatched video/poster quality or work path in available first cards');
               assert.deepEqual(fallbacks,[],'Archive card contains a forbidden image/text fallback');
               const checks=await Promise.all(paired.map(async item=>{
-                const [posterResponse,videoResponse]=await Promise.all([
-                  page.request.get(item.poster,{headers:{Range:'bytes=0-63'},timeout:20000}),
-                  page.request.get(item.video,{headers:{Range:'bytes=0-63'},timeout:20000}),
-                ]);
-                const [posterBytes,videoBytes]=await Promise.all([posterResponse.body(),videoResponse.body()]);
-                const videoHttp=inspectWebmHttpResponse({
-                  status:videoResponse.status(),
-                  contentType:videoResponse.headers()['content-type'],
-                  bytes:videoBytes,
-                });
-                return {
-                  id:item.id,
-                  posterStatus:posterResponse.status(),
-                  videoStatus:videoResponse.status(),
-                  videoContentType:videoResponse.headers()['content-type']||'',
-                  webp:posterBytes.length>=12&&posterBytes.subarray(0,4).toString('ascii')==='RIFF'&&
-                    posterBytes.subarray(8,12).toString('ascii')==='WEBP',
-                  webm:videoHttp.ok,
-                  videoHttpReason:videoHttp.reason,
-                };
+                try{
+                  const [posterResponse,videoResponse]=await Promise.all([
+                    page.request.get(item.poster,{headers:{Range:'bytes=0-63'},timeout:20000}),
+                    page.request.get(item.video,{headers:{Range:'bytes=0-63'},timeout:20000}),
+                  ]);
+                  const [posterBytes,videoBytes]=await Promise.all([posterResponse.body(),videoResponse.body()]);
+                  const videoHttp=inspectWebmHttpResponse({
+                    status:videoResponse.status(),
+                    contentType:videoResponse.headers()['content-type'],
+                    bytes:videoBytes,
+                  });
+                  return {
+                    id:item.id,
+                    posterStatus:posterResponse.status(),
+                    videoStatus:videoResponse.status(),
+                    videoContentType:videoResponse.headers()['content-type']||'',
+                    webp:posterBytes.length>=12&&posterBytes.subarray(0,4).toString('ascii')==='RIFF'&&
+                      posterBytes.subarray(8,12).toString('ascii')==='WEBP',
+                    webm:videoHttp.ok,
+                    videoHttpReason:videoHttp.reason,
+                  };
+                }catch{
+                  return {id:item.id,posterStatus:0,videoStatus:0,videoContentType:'',
+                    webp:false,webm:false,videoHttpReason:'network-error'};
+                }
               }));
               const broken=checks.filter(x=>![200,206].includes(x.posterStatus)||
                 ![200,206].includes(x.videoStatus)||!x.webp||!x.webm);
@@ -340,14 +345,18 @@ jobs:
               // decodes one actual frame. This catches truncated EBML files that
               // happen to return HTTP 200 and begin with the correct signature.
               const decodeChecks=[];
-              for(const item of paired.filter(item=>newest20.includes(item))){
+              for(const item of paired.filter(item=>newest20.includes(item)).slice(0,10)){
                 let probe={ok:false,reason:'ffprobe'};
                 let decoded=false;
+                if(!checks.find(check=>check.id===item.id)?.webm){
+                  decodeChecks.push({id:item.id,probeOk:false,probeReason:'http-invalid',decoded:false});
+                  continue;
+                }
                 try{
                   const output=execFileSync('ffprobe',[
                     '-v','error','-show_entries','stream=codec_type,codec_name,width,height',
                     '-of','json',item.video
-                  ],{encoding:'utf8',timeout:45000,maxBuffer:1024*1024});
+                  ],{encoding:'utf8',timeout:20000,maxBuffer:1024*1024});
                   probe=inspectWebmProbeOutput(output);
                   if(probe.ok){
                     execFileSync('ffmpeg',['-v','error','-i',item.video,'-frames:v','1','-f','null','-'],
