@@ -719,6 +719,7 @@ function archiveFeedEntry(origin, entry, metrics, preferredQuality = 'medium') {
       ? { posterFallback: sourceTextureFallbackUrl(origin, entry) }
       : {}),
     video: selected?.video || '',
+    videoFallback: candidates.find(candidate => candidate !== selected && isExactGeneratedPair(candidate))?.video || '',
     quality: selected?.quality || '',
     width: positiveInteger(entry?.previewWidth),
     height: positiveInteger(entry?.previewHeight),
@@ -744,7 +745,7 @@ function lightweightCardHtml(item, index = 0, firstPosterIndex = -1) {
     : item.posterFallback
       ? `<img class="feed-source-texture" src="${staticTexture}" alt="${title} uploaded source texture (static preview)" loading="${eagerPoster ? 'eager' : 'lazy'}" decoding="async" onerror="this.remove();" />`
       : `<div class="feed-media-placeholder">Preview pending</div>`;
-  const videoAttrs = video && item.poster ? ` data-video-src="${video}"` : '';
+  const videoAttrs = video && item.poster ? ` data-video-src="${video}"${item.videoFallback ? ` data-video-fallback-src="${escapeHtml(item.videoFallback)}"` : ''}` : '';
   const playerUrlAttr = item.playerUrl ? ` data-player-url="${escapeHtml(item.playerUrl)}"` : '';
   const previewStatus = item.poster && item.video ? 'poster-pending' : item.posterFallback ? 'source-texture-static' : 'blocked-no-webm-poster';
   const openLink = item.playerUrl
@@ -1767,9 +1768,12 @@ function archiveHtml({ origin, entries, metrics }) {
         function startVideo(card){
           if(active.has(card)||!card.dataset.videoSrc||reducedMotion)return;
           const poster=card.querySelector('img');
-          if(!poster||!poster.complete||poster.naturalWidth<=0)return;
-          const posterUrl=poster.currentSrc||poster.src;
-          if(!isGeneratedPosterUrl(posterUrl)||card.dataset.previewStatus!=='ready-poster-lazy-video')return;
+          const posterReady=Boolean(poster&&poster.complete&&poster.naturalWidth>0&&isGeneratedPosterUrl(poster.currentSrc||poster.src));
+          const posterFailed=card.dataset.previewStatus==='ready-video-no-poster';
+          if(!posterReady&&!posterFailed)return;
+          const retryAt=Number(card.dataset.videoRetryAt||0);
+          if(retryAt>Date.now())return;
+          delete card.dataset.videoRetryAt;
           const host=card.querySelector('.feed-media');
           if(!host)return;
           const video=document.createElement('video');
@@ -1777,15 +1781,25 @@ function archiveHtml({ origin, entries, metrics }) {
           video.preload='none';
           video.setAttribute('aria-hidden','true');
           video.addEventListener('playing',()=>video.classList.add('is-playing'));
-          video.addEventListener('error',()=>{
+          let fallbackTried=false;
+          const failOrFallback=()=>{
+            if(!fallbackTried&&card.dataset.videoFallbackSrc&&card.dataset.videoFallbackSrc!==card.dataset.videoSrc){
+              fallbackTried=true;
+              video.src=card.dataset.videoFallbackSrc;
+              video.load();
+              void video.play().catch(failOrFallback);
+              return;
+            }
             card.dataset.previewStatus='blocked-video-load-failed';
-            delete card.dataset.videoSrc;
+            card.dataset.videoRetryAt=String(Date.now()+30000);
             stopVideo(card);
-          });
+            setTimeout(queueUpdate,30000);
+          };
+          video.addEventListener('error',failOrFallback);
           active.add(card);
           host.append(video);
           video.src=card.dataset.videoSrc;
-          void video.play().catch(()=>stopVideo(card));
+          void video.play().catch(failOrFallback);
         }
         function updateAutoplay(){
           if(document.hidden||reducedMotion){
@@ -1793,7 +1807,7 @@ function archiveHtml({ origin, entries, metrics }) {
             return;
           }
           const limit=matchMedia('(max-width:1024px), (pointer:coarse)').matches?1:2;
-          const cards=Array.from(visible).filter(c=>c.isConnected&&c.dataset.videoSrc)
+          const cards=Array.from(visible).filter(c=>c.isConnected&&c.dataset.videoSrc&&Number(c.dataset.videoRetryAt||0)<=Date.now())
             .sort((a,b)=>a.getBoundingClientRect().top-b.getBoundingClientRect().top);
           const target=new Set(cards.slice(0,limit));
           for(const card of Array.from(active))if(!target.has(card))stopVideo(card);
@@ -1848,7 +1862,7 @@ function archiveHtml({ origin, entries, metrics }) {
           card.className='feed-card';
           card.dataset.entryId=item.id;
           card.dataset.previewStatus=item.poster&&item.video?'poster-pending':item.posterFallback?'source-texture-static':'blocked-no-webm-poster';
-          if(item.poster&&item.video)card.dataset.videoSrc=item.video;
+          if(item.poster&&item.video){card.dataset.videoSrc=item.video;if(item.videoFallback)card.dataset.videoFallbackSrc=item.videoFallback;}
           card.style.setProperty('--media-ratio',item.width&&item.height
             ?Math.min(1.8,Math.max(.62,item.width/item.height)):1);
           const media=document.createElement('div');media.className='feed-media';
@@ -1867,8 +1881,7 @@ function archiveHtml({ origin, entries, metrics }) {
               if(image.naturalWidth>0&&isGeneratedPosterUrl(url)){
                 card.dataset.previewStatus='ready-poster-lazy-video';
               }else{
-                card.dataset.previewStatus='blocked-poster-load-failed';
-                delete card.dataset.videoSrc;
+                card.dataset.previewStatus=card.dataset.videoSrc?'ready-video-no-poster':'blocked-poster-load-failed';
                 image.remove();
               }
               queueUpdate();
