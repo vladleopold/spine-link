@@ -92,7 +92,7 @@ try {
   assert.equal(sessionCheckResult.authenticated,true,'Server did not recognize the HttpOnly cookie: ' + JSON.stringify(sessionCookieHeaders));
   await page.locator('.auth-user').waitFor({state:'visible',timeout:15000});
   assert.equal(await page.locator('.avatar-menu-toggle').isVisible(),true,'Avatar disappeared after reload');
-  await page.getByRole('button',{name:'MY PORTFOLIO'}).click();
+  await page.getByRole('link',{name:'MY PORTFOLIO'}).click();
   await page.waitForResponse(r => r.url().includes('/api/github-upload') && r.request().postDataJSON()?.action === 'get-index' && r.request().postDataJSON()?.scope === 'mine');
   assert.ok(portfolioLoads >= 1,'Portfolio must load using the remembered server session');
   assert.equal(await page.locator('button[aria-label="Reconnect Google"]').count(),0,'A valid persistent session must not request another Google login');
