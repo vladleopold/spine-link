@@ -2,6 +2,7 @@ import test from 'node:test';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import handler from '../api/github-archive.js';
+import { isMatchingGeneratedPreviewPair } from '../scripts/lib/archive-preview-pair.mjs';
 
 function response() {
   return {
@@ -661,4 +662,15 @@ test('archive feed accepts exact nested per-animation WebM/WebP renditions and r
     if(originalToken===undefined)delete process.env.GITHUB_TOKEN;else process.env.GITHUB_TOKEN=originalToken;
     if(originalBranch===undefined)delete process.env.GITHUB_BRANCH;else process.env.GITHUB_BRANCH=originalBranch;
   }
+});
+
+
+test('browser proof accepts canonical and nested per-animation WebM/WebP pairs only',()=>{
+  const root='https://spine-link.vercel.app/assets/library_02/work/';
+  assert.equal(isMatchingGeneratedPreviewPair(root+'preview-low.webm',root+'preview-low.webp'),true);
+  assert.equal(isMatchingGeneratedPreviewPair(root+'animations/animation-0/work-anim-animation-0-preview-low.webm',root+'animations/animation-0/work-anim-animation-0-preview-low.webp'),true);
+  assert.equal(isMatchingGeneratedPreviewPair(root+'animations/animation-2/work-anim-animation-2-preview-medium.webm',root+'animations/animation-2/work-anim-animation-2-preview-medium.webp'),true);
+  assert.equal(isMatchingGeneratedPreviewPair(root+'animations/animation-0/work-anim-animation-0-preview-low.webm',root+'animations/animation-1/work-anim-animation-1-preview-low.webp'),false);
+  assert.equal(isMatchingGeneratedPreviewPair(root+'animations/animation-0/work-anim-animation-0-preview-low.webm',root+'animations/animation-0/work-anim-animation-0-preview-medium.webp'),false);
+  assert.equal(isMatchingGeneratedPreviewPair(root+'texture.webm',root+'texture.webp'),false);
 });
