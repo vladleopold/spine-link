@@ -1882,8 +1882,7 @@ export default async function handler(request, response) {
       const nextEntries = [nextEntry, ...currentEntries.filter((currentEntry) => currentEntry.id !== nextEntry.id)];
       await putGitHubContent(settings, indexPath, textToBase64(JSON.stringify(nextEntries, null, 2)), `${commitPrefix}: update library index`, currentIndex?.sha, origin);
       const dataScience = await updateDataScienceCatalog(settings, body, nextEntry, commitPrefix, origin);
-      const isNewUpload = !existingEntry || existingEntry.webmStatus !== 'ready';
-      const dispatch = isNewUpload ? await dispatchSpineExportWebm(settings, nextEntry, origin) : null;
+      const dispatch = await dispatchSpineExportWebm(settings, nextEntry, origin);
       return response.status(200).json({ ok: true, indexed: nextEntries.length, dataScience, dispatch });
     }
 
@@ -2052,8 +2051,7 @@ export default async function handler(request, response) {
       ];
 
       if (finalize && nextEntry) {
-        const isNewUpload = !existingEntry || existingEntry.webmStatus !== 'ready';
-        dispatch = isNewUpload ? await dispatchSpineExportWebm(settings, nextEntry, origin) : null;
+        dispatch = await dispatchSpineExportWebm(settings, nextEntry, origin);
       }
 
       return response.status(200).json({
