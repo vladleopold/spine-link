@@ -64,7 +64,7 @@ test('home feed client accepts the same minimum duration and frame-count contrac
   const filterStart = app.indexOf('const applyHomeFeedEntries =');
   const filterEnd = app.indexOf('setHomeFeedEntries(nextEntries)', filterStart);
   const filter = app.slice(filterStart, filterEnd);
-  assert.match(filter, /previewDuration[^\n]*>=\s*0\.5/);
+  assert.match(filter, /duration\s*>=\s*0\.5/);
   assert.match(filter, /previewFrameCount/);
   assert.doesNotMatch(filter, /previewDuration[^\n]*>=\s*2/);
 });
