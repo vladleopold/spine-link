@@ -595,3 +595,67 @@ test('archive feed infers the only source animation when legacy preview selectio
     if(originalBranch===undefined)delete process.env.GITHUB_BRANCH;else process.env.GITHUB_BRANCH=originalBranch;
   }
 });
+
+
+test('archive feed accepts exact nested per-animation WebM/WebP renditions and rejects cross-animation pairs',async()=>{
+  const id='nested-animation-preview';
+  const asset=(index,quality,extension)=>`https://spine-link.vercel.app/assets/library_02/${id}/animations/animation-${index}/${id}-anim-animation-${index}-preview-${quality}.${extension}`;
+  const valid={
+    ...entries[0],
+    id,
+    previewPath:`library_02/${id}`,
+    defaultAnimation:'idle',
+    previewAnimation:'idle',
+    webmStatus:'ready',
+    previewStatus:'ready',
+    webmPreview:'',
+    webmPreviewMedium:'',
+    webmPreviewLow:'',
+    webpPoster:'',
+    webpPosterMedium:'',
+    webpPosterLow:'',
+    allAnimationPreviews:{idle:{
+      webmPreview:asset(0,'high','webm'),
+      webmPreviewMedium:asset(0,'medium','webm'),
+      webmPreviewLow:asset(0,'low','webm'),
+      webpPoster:asset(0,'high','webp'),
+      webpPosterMedium:asset(0,'medium','webp'),
+      webpPosterLow:asset(0,'low','webp'),
+    }},
+  };
+  const mismatch={
+    ...valid,
+    id:'nested-animation-mismatch',
+    previewPath:'library_02/nested-animation-mismatch',
+    allAnimationPreviews:{idle:{
+      webmPreview:asset(0,'high','webm').replace(id,'nested-animation-mismatch'),
+      webmPreviewMedium:asset(0,'medium','webm').replace(id,'nested-animation-mismatch'),
+      webmPreviewLow:asset(0,'low','webm').replace(id,'nested-animation-mismatch'),
+      webpPoster:asset(1,'high','webp').replace(id,'nested-animation-mismatch'),
+      webpPosterMedium:asset(1,'medium','webp').replace(id,'nested-animation-mismatch'),
+      webpPosterLow:asset(1,'low','webp').replace(id,'nested-animation-mismatch'),
+    }},
+  };
+  const log=[];
+  globalThis.fetch=stubFetch(log,[valid,mismatch]);
+  process.env.GITHUB_TOKEN='test-only-placeholder';
+  process.env.GITHUB_BRANCH='test-nested-animation-preview';
+  try{
+    const res=response();
+    await handler({method:'GET',headers:{host:'spine-link.vercel.app'},query:{feed:'archive',offset:'0',limit:'12'}},res);
+    assert.equal(res.code,200);
+    const good=res.body.entries.find(item=>item.id===valid.id);
+    const bad=res.body.entries.find(item=>item.id===mismatch.id);
+    assert.ok(good);
+    assert.ok(good.video.includes('/animations/animation-0/nested-animation-preview-anim-animation-0-preview-medium.webm'));
+    assert.ok(good.poster.includes('/animations/animation-0/nested-animation-preview-anim-animation-0-preview-medium.webp'));
+    assert.equal(good.quality,'medium');
+    assert.ok(bad);
+    assert.equal(bad.video,'','a poster from another animation index must not unlock playback');
+    assert.equal(bad.poster,'','cross-animation media pairs must remain blocked');
+  }finally{
+    globalThis.fetch=originalFetch;
+    if(originalToken===undefined)delete process.env.GITHUB_TOKEN;else process.env.GITHUB_TOKEN=originalToken;
+    if(originalBranch===undefined)delete process.env.GITHUB_BRANCH;else process.env.GITHUB_BRANCH=originalBranch;
+  }
+});
