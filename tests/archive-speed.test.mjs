@@ -510,3 +510,90 @@ test('active library shard preview status supersedes stale recovery-index duplic
     if(originalBranch===undefined)delete process.env.GITHUB_BRANCH;else process.env.GITHUB_BRANCH=originalBranch;
   }
 });
+
+
+test('archive feed restores an exact stored animation pair when previewStatus is stale blocked',async()=>{
+  const entry={
+    ...entries[0],
+    id:'stale-blocked-preview',
+    previewPath:'library_02/stale-blocked-preview',
+    webmStatus:'ready',
+    previewStatus:'blocked',
+    previewAnimation:'idle',
+    defaultAnimation:'idle',
+    webmPreview:'',
+    webmPreviewMedium:'',
+    webmPreviewLow:'',
+    webpPoster:'',
+    webpPosterMedium:'',
+    webpPosterLow:'',
+    allAnimationPreviews:{idle:{
+      webmPreview:'https://spine-link.vercel.app/assets/library_02/stale-blocked-preview/preview.webm',
+      webmPreviewMedium:'https://spine-link.vercel.app/assets/library_02/stale-blocked-preview/preview-medium.webm',
+      webmPreviewLow:'https://spine-link.vercel.app/assets/library_02/stale-blocked-preview/preview-low.webm',
+      webpPoster:'https://spine-link.vercel.app/assets/library_02/stale-blocked-preview/preview.webp',
+      webpPosterMedium:'https://spine-link.vercel.app/assets/library_02/stale-blocked-preview/preview-medium.webp',
+      webpPosterLow:'https://spine-link.vercel.app/assets/library_02/stale-blocked-preview/preview-low.webp',
+    }},
+  };
+  const log=[];
+  globalThis.fetch=stubFetch(log,[entry]);
+  process.env.GITHUB_TOKEN='test-only-placeholder';
+  process.env.GITHUB_BRANCH='test-stale-blocked-preview';
+  try{
+    const res=response();
+    await handler({method:'GET',headers:{host:'spine-link.vercel.app'},query:{feed:'archive',offset:'0',limit:'12'}},res);
+    assert.equal(res.code,200);
+    const work=res.body.entries.find(item=>item.id===entry.id);
+    assert.ok(work);
+    assert.equal(work.sourcePreviewStatus,'blocked','retain the diagnostic source status');
+    assert.match(work.video,/stale-blocked-preview\\/preview-medium\\.webm/,
+      'an exact stored generated WebM must survive a stale blocked status');
+    assert.match(work.poster,/stale-blocked-preview\\/preview-medium\\.webp/,
+      'the matching generated poster must be restored as a pair');
+    assert.equal(work.quality,'medium');
+  }finally{
+    globalThis.fetch=originalFetch;
+    if(originalToken===undefined)delete process.env.GITHUB_TOKEN;else process.env.GITHUB_TOKEN=originalToken;
+    if(originalBranch===undefined)delete process.env.GITHUB_BRANCH;else process.env.GITHUB_BRANCH=originalBranch;
+  }
+});
+
+test('archive feed infers the only source animation when legacy preview selection metadata is absent',async()=>{
+  const entry={
+    ...entries[0],
+    id:'single-track-legacy-preview',
+    previewPath:'library_02/single-track-legacy-preview',
+    webmStatus:'ready',
+    previewStatus:'',
+    previewAnimation:'',
+    defaultAnimation:'',
+    animations:['idle'],
+    allAnimationPreviews:{},
+    webmPreview:'https://spine-link.vercel.app/assets/library_02/single-track-legacy-preview/preview.webm',
+    webmPreviewMedium:'https://spine-link.vercel.app/assets/library_02/single-track-legacy-preview/preview-medium.webm',
+    webmPreviewLow:'https://spine-link.vercel.app/assets/library_02/single-track-legacy-preview/preview-low.webm',
+    webpPoster:'https://spine-link.vercel.app/assets/library_02/single-track-legacy-preview/preview.webp',
+    webpPosterMedium:'https://spine-link.vercel.app/assets/library_02/single-track-legacy-preview/preview-medium.webp',
+    webpPosterLow:'https://spine-link.vercel.app/assets/library_02/single-track-legacy-preview/preview-low.webp',
+  };
+  const log=[];
+  globalThis.fetch=stubFetch(log,[entry]);
+  process.env.GITHUB_TOKEN='test-only-placeholder';
+  process.env.GITHUB_BRANCH='test-single-track-legacy-preview';
+  try{
+    const res=response();
+    await handler({method:'GET',headers:{host:'spine-link.vercel.app'},query:{feed:'archive',offset:'0',limit:'12'}},res);
+    assert.equal(res.code,200);
+    const work=res.body.entries.find(item=>item.id===entry.id);
+    assert.ok(work);
+    assert.equal(work.previewAnimation,'idle',
+      'a unique source-declared track is an unambiguous selection');
+    assert.match(work.video,/single-track-legacy-preview\\/preview-medium\\.webm/);
+    assert.match(work.poster,/single-track-legacy-preview\\/preview-medium\\.webp/);
+  }finally{
+    globalThis.fetch=originalFetch;
+    if(originalToken===undefined)delete process.env.GITHUB_TOKEN;else process.env.GITHUB_TOKEN=originalToken;
+    if(originalBranch===undefined)delete process.env.GITHUB_BRANCH;else process.env.GITHUB_BRANCH=originalBranch;
+  }
+});
