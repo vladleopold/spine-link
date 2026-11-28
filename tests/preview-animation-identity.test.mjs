@@ -52,7 +52,7 @@ test('video target prefers the indexed previewAnimation while preserving the pla
   assert.match(resolver, /const fallbackFull = String\(entry\?\.webmPreview/);
   assert.match(resolver, /selected\?\.previewFrameCount \?\? entry\?\.previewFrameCount/);
   assert.match(resolver, /selected\?\.videoFrameCount \?\? entry\?\.videoFrameCount/);
-  assert.match(resolver, /const hasVerifiedMotionFrames = Number\.isFinite\(frameCountValue\) && frameCountValue > 5/);
+  assert.match(resolver, /const hasVerifiedMotionFrames = hasKnownFrameCount && frameCountValue > 5/);
   assert.match(resolver, /const hasKnownFrameCount = Number\.isFinite\(frameCountValue\) && frameCountValue > 0/);
   assert.match(resolver, /const hasKnownFrameCount = Number\.isFinite\(frameCountValue\) && frameCountValue > 0/);
   assert.match(resolver, /const shortClip = duration > 0 && duration < 2 && hasKnownFrameCount && !hasVerifiedMotionFrames/);
@@ -429,7 +429,7 @@ test('per-animation WebM frame counts are exported and override stale duration m
   const resolver = section(preview, 'function resolvePreviewTarget(entry', '// Compact download picker');
   assert.match(resolver, /selected\?\.previewFrameCount \?\? entry\?\.previewFrameCount/);
   assert.match(resolver, /selected\?\.videoFrameCount \?\? entry\?\.videoFrameCount/);
-  assert.match(resolver, /const hasVerifiedMotionFrames = Number\.isFinite\(frameCountValue\) && frameCountValue > 5/);
+  assert.match(resolver, /const hasVerifiedMotionFrames = hasKnownFrameCount && frameCountValue > 5/);
   const workflow = fs.readFileSync(new URL('../.github/workflows/spine-export-full.yml', import.meta.url), 'utf8');
   assert.match(workflow, /ffprobe[\s\S]*nb_read_frames/);
   assert.match(workflow, /previewFrameCount/);
