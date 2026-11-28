@@ -1,0 +1,22 @@
+name: Schedule public WebM production audit
+
+on:
+  schedule:
+    - cron: '47 * * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  dispatch-production-audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Dispatch the production browser audit against main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh workflow run archive-live-speed.yml --ref main
+          echo "Dispatched the production WebM audit workflow."
