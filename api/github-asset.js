@@ -571,6 +571,17 @@ export default async function handler(request, response) {
     response.setHeader('X-Spine-Link-Asset-Memory', 'miss');
     return sendAssetBuffer(request, response, { path: assetPath, assetVersion, buffer, etag });
   } catch (error) {
+    if (convertedSkeleton || convertedAtlas) {
+      console.error('[SPINE-ASSET-CONVERSION] failed', JSON.stringify({
+        path: assetPath,
+        sourcePath,
+        runtime: spineRuntimeRequest,
+        conversionKind: convertedSkeleton ? 'skeleton' : 'atlas',
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+        errorMessage: error instanceof Error ? error.message : String(error),
+        stack: error instanceof Error ? error.stack : '',
+      }));
+    }
     return response.status(500).send(error instanceof Error ? error.message : 'Asset failed');
   }
 }

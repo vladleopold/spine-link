@@ -24,15 +24,37 @@ await page.route('**/api/github-upload', async route => {
 });
 const pageErrors = [];
 const conversionResponses = [];
+const conversionRequestFailures = [];
 page.on('pageerror', error => pageErrors.push(String(error)));
+page.on('requestfailed', request => {
+  if (/\/(?:B507201|20938824)\.(?:skel\.json|atlas(?:\.txt)?\.spine43)(?:[?#]|$)/i.test(request.url())) {
+    conversionRequestFailures.push({url:request.url(),error:request.failure()?.errorText || 'unknown'});
+  }
+});
 page.on('response', response => {
   const url = response.url();
-  if (!/\/(?:B507201|20938824)\.(?:skel\.json|atlas(?:\.txt)?\.spine43)(?:\?|$)/i.test(url)) return;
-  conversionResponses.push(response.allHeaders().then(headers => ({
-    url,
-    status: response.status(),
-    contentType: headers['content-type'] || '',
-  })));
+  if (!/\/(?:B507201|20938824)\.(?:skel\.json|atlas(?:\.txt)?\.spine43)(?:[?#]|$)/i.test(url)) return;
+  conversionResponses.push((async () => {
+    const headers = await response.allHeaders();
+    let body = '';
+    try { body = await response.text(); } catch (error) { body = '[body read failed] ' + String(error); }
+    let json = null;
+    if (url.includes('B507201.skel.json')) {
+      try { json = JSON.parse(body); } catch {}
+    }
+    return {
+      url,
+      status: response.status(),
+      contentType: headers['content-type'] || '',
+      converted: headers['x-spine-link-converted'] || '',
+      conversionLossCount: headers['x-spine-link-conversion-loss-count'] || '',
+      bodyBytes: Buffer.byteLength(body),
+      bodyPreview: body.slice(0, 1200),
+      jsonVersion: json?.skeleton?.spine || '',
+      boneCount: Array.isArray(json?.bones) ? json.bones.length : 0,
+      animationCount: Array.isArray(json?.animations) ? json.animations.length : 0,
+    };
+  })());
 });
 
 async function openAndWait(id, query = '') {
@@ -72,14 +94,29 @@ try {
   assert.equal(binaryState.runtimeOverride, '4.3', 'Spine 3.7 binary must use the converted 4.3 runtime');
   assert.match(binaryState.jsonUrl, /B507201\.skel\.json/);
   assert.match(binaryState.atlasUrl, /B507201\.atlas\.txt\.spine43/);
+  const responses = await Promise.all(conversionResponses);
+  console.log('SPINE37_CONVERSION_ASSET_RESPONSES', JSON.stringify(responses));
+  console.log('SPINE37_CONVERSION_REQUEST_FAILURES', JSON.stringify(conversionRequestFailures));
+  console.log('SPINE37_BROWSER_ERRORS', JSON.stringify(pageErrors));
+  if (binaryState.status !== 'ready') {
+    await import('node:fs/promises').then(fs => fs.mkdir('artifacts', {recursive:true}));
+    await page.screenshot({path:'artifacts/spine37-binary-diagnostic.png',fullPage:true}).catch(error =>
+      console.error('SPINE37 screenshot failed', String(error)));
+  }
+  const skeletonResponse = responses.find(item => item.url.includes('B507201.skel.json'));
+  const atlasResponse = responses.find(item => item.url.includes('B507201.atlas.txt.spine43'));
+  assert.ok(skeletonResponse, 'converted 3.7 skeleton response must be observed: ' + JSON.stringify(responses));
+  assert.ok(atlasResponse, 'converted 3.7 atlas response must be observed: ' + JSON.stringify(responses));
+  assert.equal(skeletonResponse.status, 200, 'converted 3.7 skeleton HTTP response: ' + JSON.stringify(skeletonResponse));
+  assert.ok(skeletonResponse.contentType.includes('application/json'),
+    'converted 3.7 skeleton must be served as JSON: ' + JSON.stringify(skeletonResponse));
+  assert.ok(skeletonResponse.boneCount > 0,
+    'converted 3.7 JSON must contain bones: ' + JSON.stringify(skeletonResponse));
+  assert.ok(atlasResponse.status === 200 && atlasResponse.bodyBytes > 0,
+    'converted 3.7 atlas must be served with content: ' + JSON.stringify(atlasResponse));
   assert.equal(binaryState.status, 'ready', 'converted Spine 3.7 binary must play');
   assert.ok(binaryState.boneCount > 0, 'converted Spine 3.7 skeleton must expose bones');
   assert.ok(binaryState.animationCount > 0, 'converted Spine 3.7 skeleton must expose animations');
-  let responses = await Promise.all(conversionResponses);
-  assert.ok(responses.some(item => item.url.includes('B507201.skel.json') && item.status === 200 && item.contentType.includes('application/json')),
-    'converted 3.7 skeleton response must be served as JSON');
-  assert.ok(responses.some(item => item.url.includes('B507201.atlas.txt.spine43') && item.status === 200 && item.contentType.includes('text/plain')),
-    'converted 3.7 atlas response must be served');
 
   const unityState = await openAndWait(unityTextAssetId, '?animation=__SPINE_AUTO__');
   console.log('SPINE_UNITY_TEXTASSET_STATE', JSON.stringify(unityState));
