@@ -7,8 +7,8 @@ const archive = fs.readFileSync(new URL('../api/github-archive.js', import.meta.
 function section(start, end) {
   const from = archive.indexOf(start);
   const to = archive.indexOf(end, from + start.length);
-  assert.notEqual(from, -1, \`missing section start: \${start}\`);
-  assert.notEqual(to, -1, \`missing section end: \${end}\`);
+  assert.notEqual(from, -1, 'missing section start: ' + start);
+  assert.notEqual(to, -1, 'missing section end: ' + end);
   return archive.slice(from, to);
 }
 
@@ -38,7 +38,7 @@ test('archive accepts canonical and per-animation generated WebP poster names', 
   // escapes before executing the exact client-side predicate.
   const emittedValidator = validator.replace(/\\\\/g, '\\');
   const isGeneratedPosterUrl = new Function(emittedValidator + '; return isGeneratedPosterUrl;')();
-  assert.ok(validator.includes(String.raw\`anim-animation-\\d+-preview-\`), 'validator must accept per-animation generated poster filenames');
+  assert.ok(validator.includes("anim-animation-\\\\d+-preview-"), 'validator must accept per-animation generated poster filenames');
   assert.equal(isGeneratedPosterUrl('https://spine-link.vercel.app/assets/library_02/work/preview-low.webp'), true);
   assert.equal(isGeneratedPosterUrl('https://spine-link.vercel.app/assets/library_02/work/animations/animation-0/work-anim-animation-0-preview-low.webp'), true);
   assert.equal(isGeneratedPosterUrl('https://spine-link.vercel.app/assets/library_02/work/animations/animation-1/work-anim-animation-1-preview-medium.webp'), true);
