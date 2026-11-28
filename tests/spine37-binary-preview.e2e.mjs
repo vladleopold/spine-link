@@ -27,13 +27,13 @@ const conversionResponses = [];
 const conversionRequestFailures = [];
 page.on('pageerror', error => pageErrors.push(String(error)));
 page.on('requestfailed', request => {
-  if (/\/(?:B507201|20938824)\\.(?:skel\\.json|atlas(?:\\.txt)?\\.spine43)(?:[?#]|$)/i.test(request.url())) {
+  if (/\/(?:B507201|20938824)\.(?:skel\.json|atlas(?:\.txt)?\.spine43)(?:[?#]|$)/i.test(request.url())) {
     conversionRequestFailures.push({url:request.url(),error:request.failure()?.errorText || 'unknown'});
   }
 });
 page.on('response', response => {
   const url = response.url();
-  if (!/\/(?:B507201|20938824)\\.(?:skel\\.json|atlas(?:\\.txt)?\\.spine43)(?:[?#]|$)/i.test(url)) return;
+  if (!/\/(?:B507201|20938824)\.(?:skel\.json|atlas(?:\.txt)?\.spine43)(?:[?#]|$)/i.test(url)) return;
   conversionResponses.push((async () => {
     const headers = await response.allHeaders();
     let body = '';
@@ -92,8 +92,8 @@ try {
   console.log('SPINE37_BINARY_STATE', JSON.stringify(binaryState));
   assert.ok(binaryState.version.startsWith('3.7.'), 'fixture must be a Spine 3.7 source');
   assert.equal(binaryState.runtimeOverride, '4.3', 'Spine 3.7 binary must use the converted 4.3 runtime');
-  assert.match(binaryState.jsonUrl, /B507201\\.skel\\.json/);
-  assert.match(binaryState.atlasUrl, /B507201\\.atlas\\.txt\\.spine43/);
+  assert.match(binaryState.jsonUrl, /B507201\.skel\.json/);
+  assert.match(binaryState.atlasUrl, /B507201\.atlas\.txt\.spine43/);
   const responses = await Promise.all(conversionResponses);
   console.log('SPINE37_CONVERSION_ASSET_RESPONSES', JSON.stringify(responses));
   console.log('SPINE37_CONVERSION_REQUEST_FAILURES', JSON.stringify(conversionRequestFailures));
