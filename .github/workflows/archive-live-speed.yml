@@ -5,9 +5,11 @@ on:
     workflows: ["Vercel deploy and alias"]
     types: [completed]
   workflow_dispatch:
+  schedule:
+    - cron: '47 * * * *'
 permissions:
   contents: read
-  actions: read
+  actions: write
   statuses: read
 jobs:
   release_gate:
@@ -69,17 +71,23 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v7
-      - name: Install Playwright
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Verify poster-first lazy pagination for desktop and mobile
+      - name: Install Playwright and FFmpeg
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          apt-get update -qq
+          apt-get install -y -qq ffmpeg
+      - name: Verify poster-first lazy pagination and public WebM integrity
+        id: public-audit
         shell: bash
         run: |
           set -euo pipefail
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
           import { chromium } from 'playwright';
+          import { execFileSync } from 'node:child_process';
           import { isMatchingGeneratedPreviewPair } from './scripts/lib/archive-preview-pair.mjs';
           import { isStaticTextureOnlyFallback } from './scripts/lib/archive-preview-pair.mjs';
+          import { inspectWebmHttpResponse, inspectWebmProbeOutput } from './scripts/lib/public-webm-audit.mjs';
           const browser=await chromium.launch({headless:true});
           const site='https://spine-link.vercel.app';
           try {
@@ -311,23 +319,62 @@ jobs:
                   page.request.get(item.video,{headers:{Range:'bytes=0-63'},timeout:20000}),
                 ]);
                 const [posterBytes,videoBytes]=await Promise.all([posterResponse.body(),videoResponse.body()]);
+                const videoHttp=inspectWebmHttpResponse({
+                  status:videoResponse.status(),
+                  contentType:videoResponse.headers()['content-type'],
+                  bytes:videoBytes,
+                });
                 return {
+                  id:item.id,
                   posterStatus:posterResponse.status(),
                   videoStatus:videoResponse.status(),
+                  videoContentType:videoResponse.headers()['content-type']||'',
                   webp:posterBytes.length>=12&&posterBytes.subarray(0,4).toString('ascii')==='RIFF'&&
                     posterBytes.subarray(8,12).toString('ascii')==='WEBP',
-                  webm:videoBytes.length>=4&&videoBytes.subarray(0,4).equals(Buffer.from([0x1a,0x45,0xdf,0xa3])),
+                  webm:videoHttp.ok,
+                  videoHttpReason:videoHttp.reason,
                 };
               }));
               const broken=checks.filter(x=>![200,206].includes(x.posterStatus)||
                 ![200,206].includes(x.videoStatus)||!x.webp||!x.webm);
+              // ffprobe inspects the remote container/track metadata; ffmpeg then
+              // decodes one actual frame. This catches truncated EBML files that
+              // happen to return HTTP 200 and begin with the correct signature.
+              const decodeChecks=[];
+              for(const item of paired.filter(item=>newest20.includes(item))){
+                let probe={ok:false,reason:'ffprobe'};
+                let decoded=false;
+                try{
+                  const output=execFileSync('ffprobe',[
+                    '-v','error','-show_entries','stream=codec_type,codec_name,width,height',
+                    '-of','json',item.video
+                  ],{encoding:'utf8',timeout:45000,maxBuffer:1024*1024});
+                  probe=inspectWebmProbeOutput(output);
+                  if(probe.ok){
+                    execFileSync('ffmpeg',['-v','error','-i',item.video,'-frames:v','1','-f','null','-'],
+                      {encoding:'utf8',timeout:45000,maxBuffer:1024*1024});
+                    decoded=true;
+                  }
+                }catch(error){
+                  probe={ok:false,reason:error?.killed?'decode-timeout':'decode-failed'};
+                }
+                decodeChecks.push({id:item.id,probeOk:probe.ok,probeReason:probe.reason,decoded});
+              }
+              const decodeFailures=decodeChecks.filter(item=>!item.probeOk||!item.decoded);
+              const repairIds=[...new Set([
+                ...newest20UnexpectedMissing.map(item=>item.id),
+                ...broken.map(item=>item.id),
+                ...decodeFailures.map(item=>item.id),
+              ].filter(Boolean))];
+              fs.appendFileSync(process.env.GITHUB_OUTPUT,'repair_ids='+repairIds.join(',')+'\\n');
+              console.log('PUBLIC_WEBM_REPAIR_CANDIDATES '+JSON.stringify(repairIds));
               console.log('ARCHIVE_FIRST40_EVIDENCE '+JSON.stringify({
                 viewport:viewport.width,initialMs:initialPosterMs,initialTiming,appendMs:latency,posterMs,
                 before,after,checked:checks.length,newest20Ready:newest20.length-newest20Blocked.length,newest20Blocked:newest20Blocked.length,
                 older20Ready:olderCards.length-older20Missing.length-older20Blocked.length,older20Missing:older20Missing.length,older20Blocked:older20Blocked.length,
                 archiveFeedRequests:archiveFeedRequests.length,webpRequests:mediaRequests.filter(x=>x.type==='webp').length,
                 webmRequests:mediaRequests.filter(x=>x.type==='webm').length,
-                brokenAssets:broken,
+                brokenAssets:broken,decodeChecks,decodeFailures,repairIds,
               }));
               assert.deepEqual(newest20UnexpectedMissing,[],
                 'An eligible newest-20 card is missing its original WebM/WebP pair');
@@ -335,7 +382,8 @@ jobs:
                 'A blocked card must not expose partial or fabricated preview media');
               assert.equal(newest20Missing.length,newest20Blocked.length,
                 'Every newest-20 missing preview must have an explicit blocked status');
-              assert.deepEqual(broken,[],'One of the available first cards has a missing/non-WebP/non-WebM asset');
+              assert.deepEqual(broken,[],'One of the available first cards has a missing/non-WebP/non-WebM asset or incorrect video MIME type');
+              assert.deepEqual(decodeFailures,[],'One of the newest public WebM previews failed ffprobe or first-frame decoding');
               assert.ok(latency<=1000,'Next card batch took more than 1 second to appear: '+latency+'ms');
               if(posterMs!==null)assert.ok(posterMs<=1000,'Three new WebP posters took over one second: '+posterMs+'ms');
               } finally {
@@ -346,3 +394,12 @@ jobs:
             await browser.close();
           }
           NODE
+      - name: Dispatch targeted export for broken public WebM previews
+        if: failure() && steps.public-audit.outputs.repair_ids != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPAIR_IDS: ${{ steps.public-audit.outputs.repair_ids }}
+        run: |
+          set -euo pipefail
+          gh workflow run spine-export-all.yml -f filter_ids="$REPAIR_IDS"
+          echo "Dispatched targeted WebM repair for: $REPAIR_IDS"
