@@ -34,6 +34,12 @@ test('archive autoplay can play a verified WebM when its WebP poster failed', ()
 
 test('archive accepts canonical and per-animation generated WebP poster names', () => {
   const validator = section('function isGeneratedPosterUrl(url)', 'function startVideo(card)');
-  assert.match(validator, /anim-animation-\\d\+-preview-/);
-  assert.match(validator, /preview-\(\?:medium\|low\)/);
+  // The validator lives inside an HTML template literal. Decode the template
+  // escapes before executing the exact client-side predicate.
+  const emittedValidator = validator.replace(/\\\\/g, '\\');
+  const isGeneratedPosterUrl = new Function(emittedValidator + '; return isGeneratedPosterUrl;')();
+  assert.equal(isGeneratedPosterUrl('https://spine-link.vercel.app/assets/library_02/work/preview-low.webp'), true);
+  assert.equal(isGeneratedPosterUrl('https://spine-link.vercel.app/assets/library_02/work/animations/animation-0/work-anim-animation-0-preview-low.webp'), true);
+  assert.equal(isGeneratedPosterUrl('https://spine-link.vercel.app/assets/library_02/work/animations/animation-1/work-anim-animation-1-preview-medium.webp'), true);
+  assert.equal(isGeneratedPosterUrl('https://spine-link.vercel.app/assets/library_02/work/texture.webp'), false);
 });
