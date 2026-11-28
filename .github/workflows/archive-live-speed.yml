@@ -78,6 +78,7 @@ jobs:
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
           import { chromium } from 'playwright';
+          import { isMatchingGeneratedPreviewPair } from './scripts/lib/archive-preview-pair.mjs';
           const browser=await chromium.launch({headless:true});
           const site='https://spine-link.vercel.app';
           try {
@@ -279,15 +280,7 @@ jobs:
               const badPairs=first40.filter(item=>{
                 if(!item.video&&!item.poster)return false;
                 if(!item.video||!item.poster||item.imageCount!==1)return true;
-                try{
-                  const video=new URL(item.video),poster=new URL(item.poster);
-                  const videoName=video.pathname.split('/').pop().toLowerCase();
-                  const posterName=poster.pathname.split('/').pop().toLowerCase();
-                  return !['preview-medium.webm','preview-low.webm'].includes(videoName)||
-                    posterName!==videoName.replace(/\.webm$/,'.webp')||
-                    video.pathname.slice(0,video.pathname.lastIndexOf('/')+1)!==
-                      poster.pathname.slice(0,poster.pathname.lastIndexOf('/')+1);
-                }catch{return true;}
+                return !isMatchingGeneratedPreviewPair(item.video,item.poster);
               });
               const fallbacks=first40.filter(item=>item.fallback||item.mediaText);
               const newest20=first40.slice(0,20);
