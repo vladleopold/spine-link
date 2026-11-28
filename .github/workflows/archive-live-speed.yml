@@ -83,6 +83,7 @@ jobs:
           set -euo pipefail
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
+          import fs from 'node:fs';
           import { chromium } from 'playwright';
           import { execFileSync } from 'node:child_process';
           import { isMatchingGeneratedPreviewPair } from './scripts/lib/archive-preview-pair.mjs';
