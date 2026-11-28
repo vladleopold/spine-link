@@ -86,7 +86,7 @@ function selectedAnimationVideo(entry = {}, inferredAnimation = '') {
   const isPreviewTrack = Boolean(name.trim() && previewAnimation.trim() && name === previewAnimation);
   const isUniqueInferredTrack = Boolean(name.trim() && !defaultAnimation.trim() &&
     !previewAnimation.trim() && inferredAnimation === name);
-  const useRootSource = isDefaultTrack || (isPreviewTrack && !defaultAnimation.trim()) || isUniqueInferredTrack;
+  const useRootSource = isDefaultTrack || isPreviewTrack || isUniqueInferredTrack;
   const defaultSource = useRootSource ? {
     poster: entryImageAsset(entry?.webpPoster || '', entry, 'poster'),
     posterMedium: entryImageAsset(entry?.webpPosterMedium || '', entry, 'preview-medium'),
