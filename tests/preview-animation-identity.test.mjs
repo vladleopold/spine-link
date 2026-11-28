@@ -152,6 +152,7 @@ test('archive cards use the exact recorded preview animation or indexed default 
   assert.match(selected, /const isDefaultTrack = Boolean\(name\.trim\(\) && defaultAnimation\.trim\(\) && name === defaultAnimation\)/);
   assert.match(selected, /const isPreviewTrack = Boolean\(name\.trim\(\) && previewAnimation\.trim\(\) && name === previewAnimation\)/);
   assert.match(selected, /const useRootSource = isPreviewTrack \|\| isDefaultTrack/);
+  assert.doesNotMatch(selected, /isPreviewTrack && !defaultAnimation/);
   assert.match(selected, /const defaultSource = useRootSource \? \{/);
   assert.match(selected, /poster: defaultSource\?\.poster \|\| animationSource\.poster/);
   assert.match(selected, /full: defaultSource\?\.full \|\| animationSource\.full/);
