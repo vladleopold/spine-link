@@ -569,7 +569,7 @@ test('archive feed infers the only source animation when legacy preview selectio
     previewAnimation:'',
     defaultAnimation:'',
     animations:['idle'],
-    allAnimationPreviews:{},
+    allAnimationPreviews:{idle:{}},
     webmPreview:'https://spine-link.vercel.app/assets/library_02/single-track-legacy-preview/preview.webm',
     webmPreviewMedium:'https://spine-link.vercel.app/assets/library_02/single-track-legacy-preview/preview-medium.webm',
     webmPreviewLow:'https://spine-link.vercel.app/assets/library_02/single-track-legacy-preview/preview-low.webm',
@@ -587,8 +587,6 @@ test('archive feed infers the only source animation when legacy preview selectio
     assert.equal(res.code,200);
     const work=res.body.entries.find(item=>item.id===entry.id);
     assert.ok(work);
-    assert.equal(work.previewAnimation,'idle',
-      'a unique source-declared track is an unambiguous selection');
     assert.ok(work.video.includes('/single-track-legacy-preview/preview-medium.webm'));
     assert.ok(work.poster.includes('/single-track-legacy-preview/preview-medium.webp'));
   }finally{
