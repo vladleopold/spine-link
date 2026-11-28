@@ -57,15 +57,9 @@ try {
   assert.equal(response?.status(),200,'Homepage must load');
   await page.locator('button[aria-label="Sign in"]').waitFor({state:'visible',timeout:20000});
   const mergeResponse = page.waitForResponse(r => r.url().includes('/api/github-upload') && r.request().postDataJSON()?.action === 'merge-anonymous-account');
-  const initialSessionCheckResponse = page.waitForResponse(r => {
-    if (!r.url().includes('/api/github-upload')) return false;
-    try { return JSON.parse(r.request().postData() || '{}').action === 'get-session'; }
-    catch { return false; }
-  }, {timeout:15000});
   await page.locator('button[aria-label="Sign in"]').click();
   await page.locator('.auth-user').waitFor({state:'visible',timeout:15000});
   await mergeResponse;
-  await initialSessionCheckResponse;
   // Keep the mocked HttpOnly session available across the reload just as the API Set-Cookie does in production.
   await context.addCookies([{name:'spine_link_session',value:'browser-test-session',url:SITE,httpOnly:true,sameSite:'Lax'}]);
   assert.ok((await context.cookies(SITE)).some(cookie => cookie.name === 'spine_link_session'), 'Mock HttpOnly session cookie was not stored');

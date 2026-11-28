@@ -5182,7 +5182,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
     };
     void checkSession();
     return () => { cancelled = true; };
-  }, [googleUser?.email]);
+  }, []);
 
   // Older installations without a session cookie get one silent token renewal.
   // Once the server confirms its durable session, repeated Google prompts stop.
