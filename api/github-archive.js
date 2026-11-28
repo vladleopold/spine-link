@@ -735,7 +735,7 @@ function lightweightCardHtml(item, index = 0, firstPosterIndex = -1) {
   const video = escapeHtml(item.video);
   const ratio = item.width && item.height ? Math.min(1.8, Math.max(0.62, item.width / item.height)) : 1;
   const animationLabel = item.animations > 0 ? item.animations + ' animations' : 'Open player for animations';
-  const posterOnError = `onerror="const c=this.closest('.feed-card');if(c){c.dataset.previewStatus='blocked-poster-load-failed';delete c.dataset.videoSrc;}this.remove();"`;
+  const posterOnError = `onerror="const c=this.closest('.feed-card');if(c){c.dataset.previewStatus='ready-video-no-poster';}this.remove();"`;
   // Never mix assets from different works: the preview poster and WebM must be
   // the matching pair selected by archiveFeedEntry.
   const staticTexture = escapeHtml(item.posterFallback);
@@ -1762,14 +1762,18 @@ function archiveHtml({ origin, entries, metrics }) {
           active.delete(card);
         }
         function isGeneratedPosterUrl(url){
-          return /\\/(?:preview-medium|preview-low)\\.webp(?:[?#]|$)/i.test(String(url||''));
+          return /(?:^|\\/)(?:preview-(?:medium|low)|[^/]+-anim-animation-\\d+-preview-(?:medium|low))\\.webp(?:[?#]|$)/i.test(String(url||''));
         }
         function startVideo(card){
           if(active.has(card)||!card.dataset.videoSrc||reducedMotion)return;
           const poster=card.querySelector('img');
-          if(!poster||!poster.complete||poster.naturalWidth<=0)return;
-          const posterUrl=poster.currentSrc||poster.src;
-          if(!isGeneratedPosterUrl(posterUrl)||card.dataset.previewStatus!=='ready-poster-lazy-video')return;
+          if(card.dataset.previewStatus==='ready-video-no-poster'){
+            if(poster)return;
+          }else{
+            if(!poster||!poster.complete||poster.naturalWidth<=0)return;
+            const posterUrl=poster.currentSrc||poster.src;
+            if(!isGeneratedPosterUrl(posterUrl)||card.dataset.previewStatus!=='ready-poster-lazy-video')return;
+          }
           const host=card.querySelector('.feed-media');
           if(!host)return;
           const video=document.createElement('video');
@@ -1817,10 +1821,12 @@ function archiveHtml({ origin, entries, metrics }) {
               const url=poster.currentSrc||poster.src;
               const valid=poster.naturalWidth>0&&isGeneratedPosterUrl(url);
               if(valid)card.dataset.previewStatus=card.dataset.videoSrc?'ready-poster-lazy-video':'poster-only';
-              else{
+              else if(card.dataset.videoSrc){
+                card.dataset.previewStatus='ready-video-no-poster';
+                poster.remove();
+              }else{
                 card.dataset.previewStatus='blocked-poster-load-failed';
-                delete card.dataset.videoSrc;
-                stopVideo(card);
+                poster.remove();
               }
               queueUpdate();
             };
@@ -1867,9 +1873,11 @@ function archiveHtml({ origin, entries, metrics }) {
               const url=image.currentSrc||image.src;
               if(image.naturalWidth>0&&isGeneratedPosterUrl(url)){
                 card.dataset.previewStatus='ready-poster-lazy-video';
+              }else if(card.dataset.videoSrc){
+                card.dataset.previewStatus='ready-video-no-poster';
+                image.remove();
               }else{
                 card.dataset.previewStatus='blocked-poster-load-failed';
-                delete card.dataset.videoSrc;
                 image.remove();
               }
               queueUpdate();

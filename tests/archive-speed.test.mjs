@@ -123,8 +123,8 @@ test('source textures and guessed posters never unlock archive WebM or render a 
       'without a matching video/poster pair the card must render no visual substitute');
     assert.ok(html.includes("if(!poster||!poster.complete||poster.naturalWidth<=0)"),
       'WebM must wait for a decoded first-frame poster');
-    assert.ok(html.includes('preview-medium|preview-low'),
-      'only medium/low generated WebP posters may unlock playback');
+    assert.ok(html.includes('preview-(?:medium|low)') && html.includes('anim-animation-'),
+      'canonical and per-animation medium/low generated WebP posters may unlock playback');
     assert.ok(log.length <= 10);
   }finally{
     globalThis.fetch=originalFetch;
