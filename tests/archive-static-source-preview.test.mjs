@@ -82,12 +82,12 @@ test('a poster load failure never disables an independently validated WebM previ
   const archiveSource = (await import('node:fs')).readFileSync(new URL('../api/github-archive.js', import.meta.url), 'utf8');
   const posterErrorHandler = archiveSource.match(/const posterOnError = `([^`]+)`/);
   assert.ok(posterErrorHandler, 'server-rendered poster must have an error recovery handler');
-  assert.doesNotMatch(posterErrorHandler[1], /delete\\s+c\\.dataset\\.videoSrc/,
+  assert.doesNotMatch(posterErrorHandler[1], /delete\s+(?:c|card)\.dataset\.videoSrc/,
     'poster failure must not erase the independent WebM source');
   assert.match(posterErrorHandler[1], /ready-video-no-poster/,
     'a retained WebM must become eligible when its poster fails');
-  assert.doesNotMatch(archiveSource, /blocked-poster-load-failed['"];[\s\S]{0,160}?delete\s+(?:c|card)\.dataset\.videoSrc/,
-    'poster failure must not erase the independent WebM source');
+  assert.match(posterErrorHandler[1], /c\.dataset\.videoSrc\?/,
+    'poster failure must preserve the independently validated WebM URL');
   assert.match(archiveSource, /blocked-poster-load-failed/,
     'poster failure should remain observable for diagnostics');
   assert.match(archiveSource, /ensureReady\(video\)/,
