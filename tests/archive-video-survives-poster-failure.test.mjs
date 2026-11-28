@@ -31,3 +31,9 @@ test('archive autoplay can play a verified WebM when its WebP poster failed', ()
   const pagination = section('function makeCard(item,index)', '// Hold preloaded images');
   assert.match(pagination, /ready-video-no-poster/);
 });
+
+test('archive accepts canonical and per-animation generated WebP poster names', () => {
+  const validator = section('function isGeneratedPosterUrl(url)', 'function startVideo(card)');
+  assert.match(validator, /anim-animation-\\d\+-preview-/);
+  assert.match(validator, /preview-\(\?:medium\|low\)/);
+});
