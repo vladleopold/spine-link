@@ -65,3 +65,26 @@ test('scans every sharded library collection and deduplicates IDs', () => {
     assert.deepEqual(findMissingWebmPreviewIds(f.root), ['repeat', 'second-shard']);
   } finally { f.cleanup(); }
 });
+
+test('re-dispatches a valid WebM when the index still marks its preview blocked', () => {
+  const f = fixture();
+  try {
+    f.writeWebm('library_01/stale-status/stale-status-preview.webm');
+    f.writeIndex([{
+      id: 'stale-status',
+      webmStatus: 'ready',
+      previewStatus: 'blocked-poster-load-failed',
+      webmPreviewPath: 'library_01/stale-status/stale-status-preview.webm',
+    }]);
+    assert.deepEqual(findMissingWebmPreviewIds(f.root), ['stale-status']);
+  } finally { f.cleanup(); }
+});
+
+test('re-dispatches a valid WebM when webmStatus is stale or absent', () => {
+  const f = fixture();
+  try {
+    f.writeWebm('library_01/stale-webm-status/stale.webm');
+    f.writeIndex([{ id: 'stale-webm-status', webmPreviewPath: 'library_01/stale-webm-status/stale.webm', webmStatus: 'blocked' }]);
+    assert.deepEqual(findMissingWebmPreviewIds(f.root), ['stale-webm-status']);
+  } finally { f.cleanup(); }
+});
