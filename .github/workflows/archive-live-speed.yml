@@ -5,8 +5,6 @@ on:
     workflows: ["Vercel deploy and alias"]
     types: [completed]
   workflow_dispatch:
-  schedule:
-    - cron: '47 * * * *'
 permissions:
   contents: read
   actions: write
@@ -368,14 +366,16 @@ jobs:
                 ...decodeFailures.map(item=>item.id),
               ].filter(Boolean))];
               fs.appendFileSync(process.env.GITHUB_OUTPUT,'repair_ids='+repairIds.join(',')+'\n');
-              console.log('PUBLIC_WEBM_REPAIR_CANDIDATES '+JSON.stringify(repairIds));
+              // Repair IDs stay in the step output only; never print private IDs to CI logs.
               console.log('ARCHIVE_FIRST40_EVIDENCE '+JSON.stringify({
                 viewport:viewport.width,initialMs:initialPosterMs,initialTiming,appendMs:latency,posterMs,
                 before,after,checked:checks.length,newest20Ready:newest20.length-newest20Blocked.length,newest20Blocked:newest20Blocked.length,
                 older20Ready:olderCards.length-older20Missing.length-older20Blocked.length,older20Missing:older20Missing.length,older20Blocked:older20Blocked.length,
                 archiveFeedRequests:archiveFeedRequests.length,webpRequests:mediaRequests.filter(x=>x.type==='webp').length,
                 webmRequests:mediaRequests.filter(x=>x.type==='webm').length,
-                brokenAssets:broken,decodeChecks,decodeFailures,repairIds,
+                brokenAssets:broken.map(({id,...item})=>item),
+                decodeChecks:decodeChecks.map(({id,...item})=>item),
+                decodeFailures:decodeFailures.map(({id,...item})=>item),
               }));
               assert.deepEqual(newest20UnexpectedMissing,[],
                 'An eligible newest-20 card is missing its original WebM/WebP pair');
