@@ -2538,7 +2538,7 @@ export default async function handler(request, response) {
 
     await putGitHubContent(settings, indexPath, textToBase64(JSON.stringify(nextEntries, null, 2)), `${commitPrefix}: update library index`, currentIndex?.sha, origin);
     const dataScience = await updateDataScienceCatalog(settings, body, nextEntry, commitPrefix, origin);
-    const dispatch = existingEntry?.webmStatus === 'ready' ? null : await dispatchSpineExportWebm(settings, nextEntry, origin);
+    const dispatch = await dispatchSpineExportWebm(settings, nextEntry, origin);
 
     return response.status(200).json({
       ok: true,
