@@ -741,6 +741,7 @@ jobs:
           SITE: https://spine-link.vercel.app
         run: node tests/spine37-binary-preview.e2e.mjs
       - name: Verify production rejects invalid Google credentials
+        if: always()
         shell: bash
         env:
           SITE: https://spine-link.vercel.app
