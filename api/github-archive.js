@@ -70,8 +70,17 @@ function archivePreviewAnimationName(entry = {}) {
   const previews = entry?.allAnimationPreviews && typeof entry.allAnimationPreviews === 'object'
     ? Object.keys(entry.allAnimationPreviews).filter(name => name.trim())
     : [];
-  if (previews.length === 1) return previews[0];
-  return '';
+  const animations = Array.isArray(entry?.animations) ? entry.animations.map(item =>
+    typeof item === 'string' ? item.trim() : String(item?.name || item?.animation || '').trim()
+  ).filter(Boolean) : [];
+  if (animations.length === 1) {
+    // The indexed source declares exactly one possible track. If a per-track
+    // preview map exists, it must agree with that name; contradictory metadata
+    // remains fail-closed.
+    return previews.length === 0 || previews.includes(animations[0]) ? animations[0] : '';
+  }
+  if (animations.length > 1) return '';
+  return previews.length === 1 ? previews[0] : '';
 }
 
 function selectedAnimationVideo(entry = {}, inferredAnimation = '') {
