@@ -362,6 +362,7 @@ jobs:
               const decodeFailures=decodeChecks.filter(item=>!item.probeOk||!item.decoded);
               const repairIds=[...new Set([
                 ...newest20UnexpectedMissing.map(item=>item.id),
+                ...older20Missing.map(item=>item.id),
                 ...broken.map(item=>item.id),
                 ...decodeFailures.map(item=>item.id),
               ].filter(Boolean))];
