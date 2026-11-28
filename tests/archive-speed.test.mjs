@@ -133,7 +133,7 @@ test('source textures and guessed posters never unlock archive WebM or render a 
   }
 });
 
-test('legacy root WebM/WebP pairs unlock only the exact indexed default animation',async()=>{
+test('legacy root WebM/WebP pairs unlock the exact recorded preview animation or indexed default',async()=>{
   const legacy={
     ...entries[0],
     id:'legacy-root-default',
@@ -148,17 +148,17 @@ test('legacy root WebM/WebP pairs unlock only the exact indexed default animatio
     webpPosterMedium:'https://spine-link.vercel.app/assets/library_02/legacy-root-default/preview-medium.webp',
     webpPosterLow:'https://spine-link.vercel.app/assets/library_02/legacy-root-default/preview-low.webp',
   };
-  const explicitMismatch={
+  const recordedPreviewTrack={
     ...legacy,
-    id:'legacy-explicit-mismatch',
-    previewPath:'library_02/legacy-explicit-mismatch',
+    id:'legacy-recorded-preview-track',
+    previewPath:'library_02/legacy-recorded-preview-track',
     previewAnimation:'walk',
     defaultAnimation:'idle',
-    webmPreviewMedium:'https://spine-link.vercel.app/assets/library_02/legacy-explicit-mismatch/preview-medium.webm',
-    webpPosterMedium:'https://spine-link.vercel.app/assets/library_02/legacy-explicit-mismatch/preview-medium.webp',
+    webmPreviewMedium:'https://spine-link.vercel.app/assets/library_02/legacy-recorded-preview-track/preview-medium.webm',
+    webpPosterMedium:'https://spine-link.vercel.app/assets/library_02/legacy-recorded-preview-track/preview-medium.webp',
   };
   const log=[];
-  globalThis.fetch=stubFetch(log,[legacy,explicitMismatch]);
+  globalThis.fetch=stubFetch(log,[legacy,recordedPreviewTrack]);
   process.env.GITHUB_TOKEN='test-only-placeholder';
   process.env.GITHUB_BRANCH='test-legacy-root-default-preview';
   try{
@@ -166,13 +166,15 @@ test('legacy root WebM/WebP pairs unlock only the exact indexed default animatio
     await handler({method:'GET',headers:{host:'spine-link.vercel.app'},query:{feed:'archive',offset:'0',limit:'12'}},res);
     assert.equal(res.code,200);
     const a=res.body.entries.find(x=>x.id==='legacy-root-default');
-    const b=res.body.entries.find(x=>x.id==='legacy-explicit-mismatch');
+    const b=res.body.entries.find(x=>x.id==='legacy-recorded-preview-track');
     assert.match(a.poster,/legacy-root-default\/preview-medium\.webp/);
     assert.match(a.video,/legacy-root-default\/preview-medium\.webm/);
     assert.equal(a.quality,'medium');
-    assert.equal(b.poster,'','a root poster for the default must not be reused for another explicit animation');
-    assert.equal(b.video,'','a root video for the default must not be reused for another explicit animation');
-    assert.equal(b.quality,'');
+    assert.match(b.poster,/legacy-recorded-preview-track\/preview-medium\.webp/,
+      'the renderer-recorded previewAnimation may use its root poster even when defaultAnimation differs');
+    assert.match(b.video,/legacy-recorded-preview-track\/preview-medium\.webm/,
+      'the renderer-recorded previewAnimation may use its root WebM even when defaultAnimation differs');
+    assert.equal(b.quality,'medium');
   }finally{
     globalThis.fetch=originalFetch;
     if(originalToken===undefined)delete process.env.GITHUB_TOKEN;else process.env.GITHUB_TOKEN=originalToken;
