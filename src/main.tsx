@@ -123,6 +123,38 @@ function savedHomeGoogleUser(): { email: string; name: string; picture: string }
   }
 }
 
+async function restorePersistentGoogleSession(): Promise<void> {
+  let stored: any;
+  try {
+    stored = JSON.parse(window.localStorage.getItem("spine-link-google-session") || "null");
+  } catch {
+    return;
+  }
+  if (typeof stored?.user?.email !== "string" || !stored.user.email.trim()) return;
+
+  try {
+    const response = await fetch("/api/github-upload", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "get-session" }),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result?.authenticated !== true ||
+        typeof result?.user?.email !== "string" || !result.user.email.trim()) return;
+
+    const latest = JSON.parse(window.localStorage.getItem("spine-link-google-session") || "null");
+    if (typeof latest?.user?.email !== "string" || !latest.user.email.trim()) return;
+    const verifiedEmail = result.user.email.trim().toLowerCase();
+    const storedEmail = latest.user.email.trim().toLowerCase();
+    const user = storedEmail === verifiedEmail
+      ? latest.user
+      : { email: verifiedEmail, name: "", picture: "" };
+    window.localStorage.setItem("spine-link-google-session", JSON.stringify({ ...latest, user }));
+  } catch {
+    // Keep the lightweight homepage available when the session endpoint is offline.
+  }
+}
+
 function renderHomeShell(isDragging = false) {
   if (!root || isAppMounted) return;
   // Dragging must not destroy and rebuild the entire homepage: that used to
@@ -884,6 +916,7 @@ const shouldOpenEdit = bootSearchParams.has("edit");
 const shouldOpenAdmin = bootSearchParams.get("admin") === "1";
 
 renderHomeShell();
+void restorePersistentGoogleSession();
 
 // A publish that a previous page started continues here, before React mounts.
 void resumePendingJobs();
