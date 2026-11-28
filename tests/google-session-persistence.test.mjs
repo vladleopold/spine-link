@@ -74,16 +74,19 @@ try {
     session.expiresAt = Date.now() - 1000;
     localStorage.setItem('spine-link-google-session', JSON.stringify(session));
   });
-  const sessionCheckResponse = page.waitForResponse(r => {
-    if (!r.url().includes('/api/github-upload')) return false;
-    try { return JSON.parse(r.request().postData() || '{}').action === 'get-session'; }
-    catch { return false; }
-  }, {timeout:15000});
+  const sessionResponses = [];
+  page.on('response', response => {
+    if (!response.url().includes('/api/github-upload')) return;
+    try {
+      if (JSON.parse(response.request().postData() || '{}').action === 'get-session') sessionResponses.push(response);
+    } catch {}
+  });
   await page.reload({waitUntil:'load'});
   await page.locator('.auth-user').waitFor({state:'visible',timeout:10000});
   await page.waitForTimeout(1000);
   assert.ok(apiActions.includes('get-session'), 'App did not request its persistent session on reload. API actions: ' + JSON.stringify(apiActions) + '; stored session: ' + await page.evaluate(() => localStorage.getItem('spine-link-google-session')) + '; page errors: ' + JSON.stringify(pageErrors) + '; URL: ' + page.url());
-  const sessionCheckResult = await (await sessionCheckResponse).json();
+  assert.ok(sessionResponses.length > 0, 'Persistent session request did not complete. API actions: ' + JSON.stringify(apiActions) + '; cookies: ' + JSON.stringify(sessionCookieHeaders));
+  const sessionCheckResult = await sessionResponses[0].json();
   assert.equal(sessionCheckResult.authenticated,true,'Server did not recognize the HttpOnly cookie: ' + JSON.stringify(sessionCookieHeaders));
   await page.locator('.auth-user').waitFor({state:'visible',timeout:15000});
   assert.equal(await page.locator('.avatar-menu-toggle').isVisible(),true,'Avatar disappeared after reload');
