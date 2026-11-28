@@ -1762,7 +1762,7 @@ function archiveHtml({ origin, entries, metrics }) {
           active.delete(card);
         }
         function isGeneratedPosterUrl(url){
-          return /\\/(?:preview-medium|preview-low)\\.webp(?:[?#]|$)/i.test(String(url||''));
+          return /(?:^|\\/)(?:preview-(?:medium|low)|[^/]+-anim-animation-\\d+-preview-(?:medium|low))\\.webp(?:[?#]|$)/i.test(String(url||''));
         }
         function startVideo(card){
           if(active.has(card)||!card.dataset.videoSrc||reducedMotion)return;
