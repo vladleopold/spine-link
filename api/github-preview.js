@@ -879,15 +879,16 @@ function resolvePreviewTarget(entry, origin = '') {
     ? (entry?.previewDuration ?? selected?.previewDuration ?? 0)
     : (selected?.previewDuration ?? entry?.previewDuration ?? 0));
   const duration = Number.isFinite(durationValue) && durationValue > 0 ? durationValue : 0;
-  // Duration metadata can lag behind the verified media artifact after an
-  // export repair. A decoded multi-frame WebM is authoritative evidence of
-  // motion, so do not suppress it solely because the index duration is stale.
+  // Match the public home-feed acceptance contract. Legacy records may
+  // omit frame counts, which means "unknown", not "one still frame".
   const frameCountValue = Number(preferRootPreview
     ? (entry?.previewFrameCount ?? entry?.videoFrameCount ?? selected?.previewFrameCount ?? selected?.videoFrameCount ?? 0)
     : (selected?.previewFrameCount ?? entry?.previewFrameCount ??
       selected?.videoFrameCount ?? entry?.videoFrameCount ?? 0));
-  const hasVerifiedMotionFrames = Number.isFinite(frameCountValue) && frameCountValue > 5;
-  const shortClip = duration > 0 && duration < 2 && !hasVerifiedMotionFrames;
+  const hasAcceptedFrameCount = Number.isFinite(frameCountValue) &&
+    (frameCountValue === 0 || frameCountValue > 5);
+  const hasAcceptedDuration = duration >= 0.5;
+  const shortClip = !hasAcceptedDuration || !hasAcceptedFrameCount;
   const hasAnimationPreview = preferRootPreview
     ? hasRootPreview
     : Boolean(selectedUrl || selectedLowUrl);
