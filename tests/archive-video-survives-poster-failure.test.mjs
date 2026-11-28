@@ -17,7 +17,7 @@ test('a failed WebP poster never deletes an otherwise-ready WebM source', () => 
   assert.doesNotMatch(card, /delete c\.dataset\.videoSrc/);
   const attach = section('function attach(card)', 'feed.querySelectorAll');
   assert.doesNotMatch(attach, /delete card\.dataset\.videoSrc/);
-  const pagination = section('function makeCard(item,index)', 'function appendBatch(');
+  const pagination = section('function makeCard(item,index)', '// Hold preloaded images');
   assert.doesNotMatch(pagination, /delete card\.dataset\.videoSrc/);
 });
 
@@ -28,6 +28,6 @@ test('archive autoplay can play a verified WebM when its WebP poster failed', ()
   assert.match(playback, /card\.dataset\.videoSrc/);
   const attach = section('function attach(card)', 'feed.querySelectorAll');
   assert.match(attach, /ready-video-no-poster/);
-  const pagination = section('function makeCard(item,index)', 'function appendBatch(');
+  const pagination = section('function makeCard(item,index)', '// Hold preloaded images');
   assert.match(pagination, /ready-video-no-poster/);
 });
