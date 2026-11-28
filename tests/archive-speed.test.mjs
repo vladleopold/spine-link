@@ -464,7 +464,7 @@ test('archive displays the exact recorded previewAnimation when source defaultAn
 
 test('archive never substitutes another animation when defaultAnimation is absent or unavailable',async()=>{
   const source=[
-    {...entries[0],defaultAnimation:'',allAnimationPreviews:entries[0].allAnimationPreviews},
+    {...entries[0],defaultAnimation:'',allAnimationPreviews:{...entries[0].allAnimationPreviews,run:{...entries[0].allAnimationPreviews.walk}}},
     {...entries[1],id:'missing-default',previewPath:'library_02/missing-default',defaultAnimation:'missing',allAnimationPreviews:entries[1].allAnimationPreviews},
   ];
   const log=[];
