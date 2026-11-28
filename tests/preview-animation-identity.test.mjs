@@ -53,7 +53,9 @@ test('video target prefers the indexed previewAnimation while preserving the pla
   assert.match(resolver, /selected\?\.previewFrameCount \?\? entry\?\.previewFrameCount/);
   assert.match(resolver, /selected\?\.videoFrameCount \?\? entry\?\.videoFrameCount/);
   assert.match(resolver, /const hasVerifiedMotionFrames = Number\.isFinite\(frameCountValue\) && frameCountValue > 5/);
-  assert.match(resolver, /const shortClip = duration > 0 && duration < 2 && !hasVerifiedMotionFrames/);
+  assert.match(resolver, /const hasKnownFrameCount = Number\.isFinite\(frameCountValue\) && frameCountValue > 0/);
+  assert.match(resolver, /const hasKnownFrameCount = Number\.isFinite\(frameCountValue\) && frameCountValue > 0/);
+  assert.match(resolver, /const shortClip = duration > 0 && duration < 2 && hasKnownFrameCount && !hasVerifiedMotionFrames/);
   assert.match(resolver, /url: shortClip \? '' : \(selectedUrl \|\| fallbackFull\)/);
   assert.match(resolver, /lowUrl: shortClip \? '' : \(selectedLowUrl \|\| fallbackLow \|\| selectedUrl \|\| fallbackFull\)/);
   assert.ok(resolver.indexOf('selectedUrl || fallbackFull') > resolver.indexOf('const selectedUrl'));
