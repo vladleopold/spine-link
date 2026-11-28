@@ -350,6 +350,7 @@ type HomeFeedEntry = {
   // Filtered out by the feed when shorter than 2 seconds, but the client
   // applies the same filter as a second line of defense.
   previewDuration?: number;
+  previewFrameCount?: number;
 };
 
 type UploadResponse = {
@@ -3157,9 +3158,14 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
     const applyHomeFeedEntries = (entries: HomeFeedEntry[]) => {
       const nextEntries = entries
         .filter((entry: HomeFeedEntry) => entry?.id && entry?.previewUrl)
-        // Клиентский дубль фильтра: лента показывает только анимации
-        // с реальным превью длиной от 2 секунд.
-        .filter((entry: HomeFeedEntry) => Number(entry?.previewDuration || 0) >= 2)
+        // Keep the client-side guard identical to the server feed contract:
+        // 0.5s minimum, with unknown legacy frame counts accepted and known
+        // one-to-five-frame stills rejected.
+        .filter((entry: HomeFeedEntry) => {
+          const duration = Number(entry?.previewDuration || 0);
+          const frameCount = Number(entry?.previewFrameCount || 0);
+          return duration >= 0.5 && (frameCount === 0 || frameCount > 5);
+        })
         .slice(0, 32);
       setHomeFeedEntries(nextEntries);
       setEntryMetrics((currentMetrics) => {
