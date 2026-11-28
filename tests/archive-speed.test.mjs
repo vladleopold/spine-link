@@ -464,7 +464,7 @@ test('archive displays the exact recorded previewAnimation when source defaultAn
 
 test('archive never substitutes another animation when defaultAnimation is absent or unavailable',async()=>{
   const source=[
-    {...entries[0],defaultAnimation:'',allAnimationPreviews:{...entries[0].allAnimationPreviews,run:{...entries[0].allAnimationPreviews.walk}}},
+    {...entries[0],defaultAnimation:'',animations:['walk','run'],allAnimationPreviews:{...entries[0].allAnimationPreviews,run:{...entries[0].allAnimationPreviews.walk}}},
     {...entries[1],id:'missing-default',previewPath:'library_02/missing-default',defaultAnimation:'missing',allAnimationPreviews:entries[1].allAnimationPreviews},
   ];
   const log=[];
@@ -569,7 +569,7 @@ test('archive feed infers the only source animation when legacy preview selectio
     previewAnimation:'',
     defaultAnimation:'',
     animations:['idle'],
-    allAnimationPreviews:{idle:{}},
+    allAnimationPreviews:{},
     webmPreview:'https://spine-link.vercel.app/assets/library_02/single-track-legacy-preview/preview.webm',
     webmPreviewMedium:'https://spine-link.vercel.app/assets/library_02/single-track-legacy-preview/preview-medium.webm',
     webmPreviewLow:'https://spine-link.vercel.app/assets/library_02/single-track-legacy-preview/preview-low.webm',
