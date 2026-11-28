@@ -148,7 +148,7 @@ test('legacy root WebM/WebP pairs unlock the exact recorded preview animation or
     webpPosterMedium:'https://spine-link.vercel.app/assets/library_02/legacy-root-default/preview-medium.webp',
     webpPosterLow:'https://spine-link.vercel.app/assets/library_02/legacy-root-default/preview-low.webp',
   };
-  const explicitMismatch={
+  const recordedPreviewTrack={
     ...legacy,
     id:'legacy-recorded-preview-track',
     previewPath:'library_02/legacy-recorded-preview-track',
