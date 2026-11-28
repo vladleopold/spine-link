@@ -886,8 +886,12 @@ function resolvePreviewTarget(entry, origin = '') {
     ? (entry?.previewFrameCount ?? entry?.videoFrameCount ?? selected?.previewFrameCount ?? selected?.videoFrameCount ?? 0)
     : (selected?.previewFrameCount ?? entry?.previewFrameCount ??
       selected?.videoFrameCount ?? entry?.videoFrameCount ?? 0));
-  const hasVerifiedMotionFrames = Number.isFinite(frameCountValue) && frameCountValue > 5;
-  const shortClip = duration > 0 && duration < 2 && !hasVerifiedMotionFrames;
+  const hasKnownFrameCount = Number.isFinite(frameCountValue) && frameCountValue > 0;
+  const hasVerifiedMotionFrames = hasKnownFrameCount && frameCountValue > 5;
+  // Older accepted WebM records may predate frame-count indexing. Do not hide
+  // their working video solely because duration is under two seconds; suppress
+  // short clips only when metadata positively identifies <=5 frames.
+  const shortClip = duration > 0 && duration < 2 && hasKnownFrameCount && !hasVerifiedMotionFrames;
   const hasAnimationPreview = preferRootPreview
     ? hasRootPreview
     : Boolean(selectedUrl || selectedLowUrl);
