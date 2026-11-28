@@ -256,16 +256,39 @@ function sameWorkAssetPath(value = '', entry = {}) {
   return pathname.includes(`/${previewPath}/`) || pathname.includes(`/library/${id}/`);
 }
 
-function isGeneratedWebpPosterUrl(value = '', entry = {}) {
+function isGeneratedAnimationRenditionUrl(value = '', entry = {}, quality = '', extension = '') {
   const url = String(value || '').trim();
-  // Data URIs and generic thumbnails do not prove that the image is a generated
-  // same-work animation poster. Require an explicit stored preview asset path.
+  if (!sameWorkAssetPath(url, entry) || !['medium', 'low'].includes(quality) ||
+      !['webm', 'webp'].includes(extension)) return false;
+  let pathname = '';
+  try { pathname = decodeURIComponent(new URL(url).pathname); }
+  catch { return false; }
+  const parts = pathname.split('/');
+  const filename = String(parts.pop() || '').toLowerCase();
+  const animationDirectory = String(parts.pop() || '').toLowerCase();
+  const animationParent = String(parts.pop() || '').toLowerCase();
+  const match = /^animation-(\d+)$/.exec(animationDirectory);
+  const id = String(entry?.id || '').trim().toLowerCase();
+  if (!match || animationParent !== 'animations' || !id) return false;
+  const expected = id + '-anim-animation-' + match[1] + '-preview-' + quality + '.' + extension;
+  return filename === expected;
+}
+
+function isGeneratedRenditionUrl(value = '', entry = {}, quality = '', extension = '') {
+  const url = String(value || '').trim();
   if (!sameWorkAssetPath(url, entry)) return false;
   let pathname = '';
   try { pathname = decodeURIComponent(new URL(url).pathname); }
   catch { return false; }
   const filename = pathname.split('/').pop()?.toLowerCase() || '';
-  return ['preview-medium.webp', 'preview-low.webp'].includes(filename);
+  if (filename === 'preview-' + quality + '.' + extension &&
+      ['medium', 'low'].includes(quality) && ['webm', 'webp'].includes(extension)) return true;
+  return isGeneratedAnimationRenditionUrl(url, entry, quality, extension);
+}
+
+function isGeneratedWebpPosterUrl(value = '', entry = {}) {
+  return isGeneratedRenditionUrl(value, entry, 'medium', 'webp') ||
+    isGeneratedRenditionUrl(value, entry, 'low', 'webp');
 }
 
 function isGeneratedWebmUrl(value = '', entry = {}) {
@@ -274,9 +297,10 @@ function isGeneratedWebmUrl(value = '', entry = {}) {
   let pathname = '';
   try { pathname = decodeURIComponent(new URL(url).pathname); }
   catch { return false; }
-  return /\/(?:preview|preview-medium|preview-low)\.webm$/i.test(pathname);
+  if (/\/preview\.webm$/i.test(pathname)) return true;
+  return isGeneratedRenditionUrl(value, entry, 'medium', 'webm') ||
+    isGeneratedRenditionUrl(value, entry, 'low', 'webm');
 }
-
 
 function generatedThumbnailUrl(origin, entry) {
   const id = String(entry?.id || '').trim();
@@ -656,8 +680,8 @@ function archiveFeedEntry(origin, entry, metrics, preferredQuality = 'medium') {
       return Boolean(candidate.video && candidate.poster &&
         isGeneratedWebmUrl(candidate.video, entry) &&
         isGeneratedWebpPosterUrl(candidate.poster, entry) &&
-        new URL(candidate.video).pathname.toLowerCase().endsWith('/' + candidate.videoName) &&
-        new URL(candidate.poster).pathname.toLowerCase().endsWith('/' + candidate.posterName) &&
+        isGeneratedRenditionUrl(candidate.video, entry, candidate.quality, 'webm') &&
+        isGeneratedRenditionUrl(candidate.poster, entry, candidate.quality, 'webp') &&
         new URL(candidate.video).pathname.replace(/\.webm$/i, '').toLowerCase() ===
           new URL(candidate.poster).pathname.replace(/\.webp$/i, '').toLowerCase());
     } catch {
