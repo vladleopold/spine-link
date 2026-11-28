@@ -367,7 +367,7 @@ jobs:
                 ...broken.map(item=>item.id),
                 ...decodeFailures.map(item=>item.id),
               ].filter(Boolean))];
-              fs.appendFileSync(process.env.GITHUB_OUTPUT,'repair_ids='+repairIds.join(',')+'\\n');
+              fs.appendFileSync(process.env.GITHUB_OUTPUT,'repair_ids='+repairIds.join(',')+'\n');
               console.log('PUBLIC_WEBM_REPAIR_CANDIDATES '+JSON.stringify(repairIds));
               console.log('ARCHIVE_FIRST40_EVIDENCE '+JSON.stringify({
                 viewport:viewport.width,initialMs:initialPosterMs,initialTiming,appendMs:latency,posterMs,
