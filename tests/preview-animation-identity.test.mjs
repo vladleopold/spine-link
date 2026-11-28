@@ -139,8 +139,8 @@ test('loading video is hidden and can play only when it names the selected anima
 
 test('archive cards use the exact recorded preview animation or indexed default and its media pair', () => {
   const feed = section(archive, 'function archiveFeedEntry(', 'function lightweightCardHtml(');
-  assert.match(feed, /hasPreviewAnimation = \(typeof entry\?\.previewAnimation === 'string' && entry\.previewAnimation\.trim\(\)\.length > 0\)/);
-  assert.match(feed, /selectedPreview = hasPreviewAnimation \? selectedAnimationVideo\(entry\) : null/);
+  assert.match(feed, /selectedAnimation = archivePreviewAnimationName\\(entry\\)/);
+  assert.match(feed, /selectedPreview = selectedAnimation \\? selectedAnimationVideo\\(entry, selectedAnimation\\) : null/);
   assert.match(feed, /video: selected\?\.video \|\| ''/);
   assert.match(feed, /isGeneratedWebmUrl\(candidate\.video, entry\)/);
   assert.match(feed, /isGeneratedWebpPosterUrl\(candidate\.poster, entry\)/);
@@ -148,15 +148,15 @@ test('archive cards use the exact recorded preview animation or indexed default 
   assert.match(selected, /allAnimationPreviews/);
   assert.match(selected, /previewAnimation/);
   assert.match(selected, /defaultAnimation/);
-  assert.match(selected, /const name = previewAnimation\.trim\(\) \? previewAnimation : defaultAnimation/);
+  assert.match(selected, /const name = previewAnimation\\.trim\\(\\) \\? previewAnimation : \\(defaultAnimation\\.trim\\(\\) \\? defaultAnimation : inferredAnimation\\)/);
   assert.match(selected, /const isDefaultTrack = Boolean\(name\.trim\(\) && defaultAnimation\.trim\(\) && name === defaultAnimation\)/);
   assert.match(selected, /const isPreviewTrack = Boolean\(name\.trim\(\) && previewAnimation\.trim\(\) && name === previewAnimation\)/);
-  assert.match(selected, /const useRootSource = isDefaultTrack \|\| \(isPreviewTrack && !defaultAnimation\.trim\(\)\)/);
+  assert.match(selected, /const useRootSource = isDefaultTrack \\|\\| \\(isPreviewTrack && !defaultAnimation\\.trim\\(\\)\\) \\|\\| isUniqueInferredTrack/);
   assert.match(selected, /const defaultSource = useRootSource \? \{/);
   assert.match(selected, /poster: defaultSource\?\.poster \|\| animationSource\.poster/);
   assert.match(selected, /full: defaultSource\?\.full \|\| animationSource\.full/);
   assert.match(selected, /const isPreviewTrack = Boolean\(name\.trim\(\) && previewAnimation\.trim\(\) && name === previewAnimation\)/);
-  assert.match(selected, /const useRootSource = isDefaultTrack \|\| \(isPreviewTrack && !defaultAnimation\.trim\(\)\)/);
+  assert.match(selected, /const useRootSource = isDefaultTrack \\|\\| \\(isPreviewTrack && !defaultAnimation\\.trim\\(\\)\\) \\|\\| isUniqueInferredTrack/);
   assert.match(selected, /const defaultSource = useRootSource \? \{/);
   assert.match(selected, /entry\?\.webmPreviewMedium/);
   assert.match(selected, /entry\?\.webpPosterLow/);
@@ -192,7 +192,7 @@ test('indexed animation names remain byte-for-byte exact in URLs, media lookup a
   assert.match(archiveUrl, /encodeURIComponent\(animation\)/);
 
   const selected = section(archive, 'function selectedAnimationVideo(', 'function safeAsset(');
-  assert.match(selected, /const name = previewAnimation\.trim\(\) \? previewAnimation : defaultAnimation/);
+  assert.match(selected, /const name = previewAnimation\\.trim\\(\\) \\? previewAnimation : \\(defaultAnimation\\.trim\\(\\) \\? defaultAnimation : inferredAnimation\\)/);
   assert.match(selected, /previews\[name\]/);
   assert.doesNotMatch(selected, /String\(entry\?\.defaultAnimation \|\| ''\)\.trim\(\)/);
 });
