@@ -735,7 +735,7 @@ function lightweightCardHtml(item, index = 0, firstPosterIndex = -1) {
   const video = escapeHtml(item.video);
   const ratio = item.width && item.height ? Math.min(1.8, Math.max(0.62, item.width / item.height)) : 1;
   const animationLabel = item.animations > 0 ? item.animations + ' animations' : 'Open player for animations';
-  const posterOnError = `onerror="const c=this.closest('.feed-card');if(c){c.dataset.previewStatus='blocked-poster-load-failed';}this.remove();"`;
+  const posterOnError = `onerror="const c=this.closest('.feed-card');if(c){c.dataset.previewStatus=c.dataset.videoSrc?'ready-video-no-poster':'blocked-poster-load-failed';}this.remove();"`;
   // Never mix assets from different works: the preview poster and WebM must be
   // the matching pair selected by archiveFeedEntry.
   const staticTexture = escapeHtml(item.posterFallback);
