@@ -606,6 +606,7 @@ test('archive feed accepts exact nested per-animation WebM/WebP renditions and r
     previewPath:`library_02/${id}`,
     defaultAnimation:'idle',
     previewAnimation:'idle',
+    animations:['idle'],
     webmStatus:'ready',
     previewStatus:'ready',
     webmPreview:'',
