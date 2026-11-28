@@ -620,6 +620,7 @@ function homepageFeedEntries(origin, entries, metrics) {
       previewHeight: Number(entry?.previewHeight || 0) || undefined,
       // The feed filters on this, so it has to reach the client-facing entry.
       previewDuration: Number(entry?.previewDuration || 0) || undefined,
+      previewFrameCount: Number(entry?.previewFrameCount || entry?.videoFrameCount || 0) || undefined,
       mediaAspectRatio: Number(entry?.mediaAspectRatio || 0) || undefined,
       animations: Array.isArray(entry?.animations) && entry.animations.length > 0 ? entry.animations.length : null,
       uploadedAt: entry?.uploadedAt || '',
