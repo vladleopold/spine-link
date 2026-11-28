@@ -148,7 +148,7 @@ test('legacy root WebM/WebP pairs unlock the exact recorded preview animation or
     webpPosterMedium:'https://spine-link.vercel.app/assets/library_02/legacy-root-default/preview-medium.webp',
     webpPosterLow:'https://spine-link.vercel.app/assets/library_02/legacy-root-default/preview-low.webp',
   };
-  const explicitMismatch={
+  const recordedPreviewTrack={
     ...legacy,
     id:'legacy-recorded-preview-track',
     previewPath:'library_02/legacy-recorded-preview-track',
@@ -158,7 +158,7 @@ test('legacy root WebM/WebP pairs unlock the exact recorded preview animation or
     webpPosterMedium:'https://spine-link.vercel.app/assets/library_02/legacy-recorded-preview-track/preview-medium.webp',
   };
   const log=[];
-  globalThis.fetch=stubFetch(log,[legacy,explicitMismatch]);
+  globalThis.fetch=stubFetch(log,[legacy,recordedPreviewTrack]);
   process.env.GITHUB_TOKEN='test-only-placeholder';
   process.env.GITHUB_BRANCH='test-legacy-root-default-preview';
   try{
@@ -170,9 +170,9 @@ test('legacy root WebM/WebP pairs unlock the exact recorded preview animation or
     assert.match(a.poster,/legacy-root-default\/preview-medium\.webp/);
     assert.match(a.video,/legacy-root-default\/preview-medium\.webm/);
     assert.equal(a.quality,'medium');
-    assert.match(b.poster,/legacy-recorded-preview-track\\/preview-medium\\.webp/,
+    assert.match(b.poster,/legacy-recorded-preview-track\/preview-medium\.webp/,
       'the renderer-recorded previewAnimation may use its own root poster even when defaultAnimation differs');
-    assert.match(b.video,/legacy-recorded-preview-track\\/preview-medium\\.webm/,
+    assert.match(b.video,/legacy-recorded-preview-track\/preview-medium\.webm/,
       'the renderer-recorded previewAnimation may use its own root WebM even when defaultAnimation differs');
     assert.equal(b.quality,'medium');
   }finally{
