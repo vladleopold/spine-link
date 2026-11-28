@@ -256,6 +256,29 @@ function sameWorkAssetPath(value = '', entry = {}) {
   return pathname.includes(`/${previewPath}/`) || pathname.includes(`/library/${id}/`);
 }
 
+function isGeneratedNamedAnimationRenditionUrl(value = '', entry = {}, quality = '', extension = '') {
+  const url = String(value || '').trim();
+  if (!sameWorkAssetPath(url, entry) || !['medium', 'low'].includes(quality) ||
+      !['webm', 'webp'].includes(extension)) return false;
+  const selectedName = archivePreviewAnimationName(entry);
+  const nameParts = selectedName.split('/');
+  // Animation names become directory names. Do not let a source name escape
+  // the animation folder or alias another work's rendition.
+  if (!selectedName || nameParts.some(part => !part || part === '.' || part === '..' || part.includes('\\'))) return false;
+  let pathname = '';
+  try { pathname = decodeURIComponent(new URL(url).pathname); }
+  catch { return false; }
+  const id = String(entry?.id || '').trim();
+  const previewPath = cleanRepoPath(entry?.previewPath || (id ? `library/${id}` : ''));
+  if (!previewPath) return false;
+  const markers = [`/${previewPath}/animations/`, id ? `/library/${id}/animations/` : ''].filter(Boolean);
+  const marker = markers.find(candidate => pathname.includes(candidate));
+  if (!marker) return false;
+  const start = pathname.lastIndexOf(marker);
+  const relative = pathname.slice(start + marker.length);
+  return relative === `${nameParts.join('/')}/preview-${quality}.${extension}`;
+}
+
 function isGeneratedAnimationRenditionUrl(value = '', entry = {}, quality = '', extension = '') {
   const url = String(value || '').trim();
   if (!sameWorkAssetPath(url, entry) || !['medium', 'low'].includes(quality) ||
@@ -289,7 +312,8 @@ function isGeneratedRenditionUrl(value = '', entry = {}, quality = '', extension
   const filename = pathname.split('/').pop()?.toLowerCase() || '';
   if (filename === 'preview-' + quality + '.' + extension &&
       ['medium', 'low'].includes(quality) && ['webm', 'webp'].includes(extension)) return true;
-  return isGeneratedAnimationRenditionUrl(url, entry, quality, extension);
+  return isGeneratedNamedAnimationRenditionUrl(url, entry, quality, extension) ||
+    isGeneratedAnimationRenditionUrl(url, entry, quality, extension);
 }
 
 function isGeneratedWebpPosterUrl(value = '', entry = {}) {
