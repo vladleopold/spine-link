@@ -79,7 +79,7 @@ function selectedAnimationVideo(entry = {}) {
   // per-animation map entries for that exact recorded track.
   const isDefaultTrack = Boolean(name.trim() && defaultAnimation.trim() && name === defaultAnimation);
   const isPreviewTrack = Boolean(name.trim() && previewAnimation.trim() && name === previewAnimation);
-  const useRootSource = isDefaultTrack || (isPreviewTrack && !defaultAnimation.trim());
+  const useRootSource = isPreviewTrack || isDefaultTrack;
   const defaultSource = useRootSource ? {
     poster: entryImageAsset(entry?.webpPoster || '', entry, 'poster'),
     posterMedium: entryImageAsset(entry?.webpPosterMedium || '', entry, 'preview-medium'),
