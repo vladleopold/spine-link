@@ -93,3 +93,15 @@ test('a poster load failure never disables an independently validated WebM previ
   assert.match(archiveSource, /ensureReady\(video\)/,
     'the archive autoplay path must still initialize a retained video source');
 });
+
+
+test('WebM playback failures fall back to the paired rendition and retry without discarding the primary source', async () => {
+  const archiveSource = (await import('node:fs')).readFileSync(new URL('../api/github-archive.js', import.meta.url), 'utf8');
+  assert.match(archiveSource, /videoFallback:/, 'feed entries should expose the other validated rendition');
+  assert.match(archiveSource, /data-video-fallback-src=/, 'server-rendered cards should carry the paired fallback source');
+  assert.match(archiveSource, /dataset\.videoFallbackSrc/, 'paginated cards should carry the paired fallback source');
+  assert.doesNotMatch(archiveSource, /blocked-video-load-failed['"];\\s*delete\\s+(?:card|c)\.dataset\.videoSrc/,
+    'a playback error must not permanently discard the primary WebM source');
+  assert.match(archiveSource, /videoRetryAt/, 'failed playback should have a bounded automatic retry window');
+  assert.match(archiveSource, /ready-video-no-poster/, 'a valid WebM should remain playable if its poster fails');
+});
