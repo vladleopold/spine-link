@@ -269,7 +269,13 @@ function isGeneratedAnimationRenditionUrl(value = '', entry = {}, quality = '', 
   const animationParent = String(parts.pop() || '').toLowerCase();
   const match = /^animation-(\d+)$/.exec(animationDirectory);
   const id = String(entry?.id || '').trim().toLowerCase();
-  if (!match || animationParent !== 'animations' || !id) return false;
+  const selectedName = archivePreviewAnimationName(entry);
+  const animations = Array.isArray(entry?.animations) ? entry.animations.map(item =>
+    typeof item === 'string' ? item.trim() : String(item?.name || item?.animation || '').trim()
+  ).filter(Boolean) : [];
+  const expectedIndex = animations.indexOf(selectedName);
+  if (!match || animationParent !== 'animations' || !id || expectedIndex < 0 ||
+      Number(match[1]) !== expectedIndex) return false;
   const expected = id + '-anim-animation-' + match[1] + '-preview-' + quality + '.' + extension;
   return filename === expected;
 }
