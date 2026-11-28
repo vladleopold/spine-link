@@ -18,3 +18,16 @@ export function isMatchingGeneratedPreviewPair(videoUrl, posterUrl) {
     return false;
   }
 }
+
+
+export function isStaticTextureOnlyFallback(item = {}) {
+  if (item.status !== "source-texture-static" || String(item.video || "").trim()) return false;
+  try {
+    const poster = new URL(String(item.poster || ""));
+    const name = poster.pathname.split("/").pop() || "";
+    const generatedPoster = /^(?:[^/]+-anim-animation-\d+-)?preview-(?:medium|low)\.webp$/i.test(name);
+    return /\.(?:png|jpe?g|webp)$/i.test(name) && !generatedPoster;
+  } catch {
+    return false;
+  }
+}
