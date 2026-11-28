@@ -662,3 +662,81 @@ test('archive feed accepts exact nested per-animation WebM/WebP renditions and r
     if(originalBranch===undefined)delete process.env.GITHUB_BRANCH;else process.env.GITHUB_BRANCH=originalBranch;
   }
 });
+
+
+test('archive feed accepts exact animation-name preview paths and rejects cross-animation or traversal paths',async()=>{
+  const id='named-animation-preview';
+  const asset=(name,quality,extension)=>`https://spine-link.vercel.app/assets/library_02/${id}/animations/${name}/preview-${quality}.${extension}`;
+  const valid={
+    ...entries[0],
+    id,
+    previewPath:`library_02/${id}`,
+    defaultAnimation:'idle',
+    previewAnimation:'idle',
+    animations:['idle','walk'],
+    webmStatus:'ready',
+    previewStatus:'ready',
+    webmPreview:'',
+    webmPreviewMedium:'',
+    webmPreviewLow:'',
+    webpPoster:'',
+    webpPosterMedium:'',
+    webpPosterLow:'',
+    allAnimationPreviews:{idle:{
+      webmPreview:asset('idle','high','webm'),
+      webmPreviewMedium:asset('idle','medium','webm'),
+      webmPreviewLow:asset('idle','low','webm'),
+      webpPoster:asset('idle','high','webp'),
+      webpPosterMedium:asset('idle','medium','webp'),
+      webpPosterLow:asset('idle','low','webp'),
+    }},
+  };
+  const mismatch={
+    ...valid,
+    id:'named-animation-mismatch',
+    previewPath:'library_02/named-animation-mismatch',
+    allAnimationPreviews:{idle:{
+      webmPreview:asset('walk','high','webm').replace(id,'named-animation-mismatch'),
+      webmPreviewMedium:asset('walk','medium','webm').replace(id,'named-animation-mismatch'),
+      webmPreviewLow:asset('walk','low','webm').replace(id,'named-animation-mismatch'),
+      webpPoster:asset('idle','high','webp').replace(id,'named-animation-mismatch'),
+      webpPosterMedium:asset('idle','medium','webp').replace(id,'named-animation-mismatch'),
+      webpPosterLow:asset('idle','low','webp').replace(id,'named-animation-mismatch'),
+    }},
+  };
+  const traversal={...valid,id:'named-animation-traversal',previewPath:'library_02/named-animation-traversal',previewAnimation:'../walk',
+    allAnimationPreviews:{'../walk':{
+      webmPreview:asset('../walk','high','webm').replace(id,'named-animation-traversal'),
+      webmPreviewMedium:asset('../walk','medium','webm').replace(id,'named-animation-traversal'),
+      webmPreviewLow:asset('../walk','low','webm').replace(id,'named-animation-traversal'),
+      webpPoster:asset('../walk','high','webp').replace(id,'named-animation-traversal'),
+      webpPosterMedium:asset('../walk','medium','webp').replace(id,'named-animation-traversal'),
+      webpPosterLow:asset('../walk','low','webp').replace(id,'named-animation-traversal'),
+    }}};
+  const log=[];
+  globalThis.fetch=stubFetch(log,[valid,mismatch,traversal]);
+  process.env.GITHUB_TOKEN='test-only-placeholder';
+  process.env.GITHUB_BRANCH='test-named-animation-preview';
+  try{
+    const res=response();
+    await handler({method:'GET',headers:{host:'spine-link.vercel.app'},query:{feed:'archive',offset:'0',limit:'12'}},res);
+    assert.equal(res.code,200);
+    const good=res.body.entries.find(item=>item.id===valid.id);
+    const bad=res.body.entries.find(item=>item.id===mismatch.id);
+    const unsafe=res.body.entries.find(item=>item.id===traversal.id);
+    assert.ok(good);
+    assert.ok(good.video.includes('/animations/idle/preview-medium.webm'));
+    assert.ok(good.poster.includes('/animations/idle/preview-medium.webp'));
+    assert.equal(good.quality,'medium');
+    assert.ok(bad);
+    assert.equal(bad.video,'','a video from a different animation name must not unlock playback');
+    assert.equal(bad.poster,'','cross-animation media pairs must remain blocked');
+    assert.ok(unsafe);
+    assert.equal(unsafe.video,'','animation path traversal must never be accepted');
+    assert.equal(unsafe.poster,'','animation path traversal must never be accepted');
+  }finally{
+    globalThis.fetch=originalFetch;
+    if(originalToken===undefined)delete process.env.GITHUB_TOKEN;else process.env.GITHUB_TOKEN=originalToken;
+    if(originalBranch===undefined)delete process.env.GITHUB_BRANCH;else process.env.GITHUB_BRANCH=originalBranch;
+  }
+});
