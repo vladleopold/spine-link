@@ -547,9 +547,9 @@ test('archive feed restores an exact stored animation pair when previewStatus is
     const work=res.body.entries.find(item=>item.id===entry.id);
     assert.ok(work);
     assert.equal(work.sourcePreviewStatus,'blocked','retain the diagnostic source status');
-    assert.match(work.video,/stale-blocked-preview\\/preview-medium\\.webm/,
+    assert.ok(work.video.includes('/stale-blocked-preview/preview-medium.webm'),
       'an exact stored generated WebM must survive a stale blocked status');
-    assert.match(work.poster,/stale-blocked-preview\\/preview-medium\\.webp/,
+    assert.ok(work.poster.includes('/stale-blocked-preview/preview-medium.webp'),
       'the matching generated poster must be restored as a pair');
     assert.equal(work.quality,'medium');
   }finally{
@@ -589,8 +589,8 @@ test('archive feed infers the only source animation when legacy preview selectio
     assert.ok(work);
     assert.equal(work.previewAnimation,'idle',
       'a unique source-declared track is an unambiguous selection');
-    assert.match(work.video,/single-track-legacy-preview\\/preview-medium\\.webm/);
-    assert.match(work.poster,/single-track-legacy-preview\\/preview-medium\\.webp/);
+    assert.ok(work.video.includes('/single-track-legacy-preview/preview-medium.webm'));
+    assert.ok(work.poster.includes('/single-track-legacy-preview/preview-medium.webp'));
   }finally{
     globalThis.fetch=originalFetch;
     if(originalToken===undefined)delete process.env.GITHUB_TOKEN;else process.env.GITHUB_TOKEN=originalToken;
