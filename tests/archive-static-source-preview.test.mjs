@@ -77,3 +77,25 @@ test('archive keeps a public work visible with its own source texture when motio
     else process.env.GITHUB_TOKEN = originalToken;
   }
 });
+
+
+test('poster failure preserves an independently validated WebM source', async () => {
+  const archiveSource = (await import('node:fs')).readFileSync(new URL('../api/github-archive.js', import.meta.url), 'utf8');
+  const posterErrorHandler = archiveSource.match(/const posterOnError = `([^`]+)`/);
+  assert.ok(posterErrorHandler, 'server-rendered poster must have an error recovery handler');
+  assert.doesNotMatch(posterErrorHandler[1], /delete\s+(?:c|card)\.dataset\.videoSrc/);
+  assert.match(posterErrorHandler[1], /c\.dataset\.videoSrc\?/);
+  assert.match(posterErrorHandler[1], /ready-video-no-poster/);
+  assert.match(posterErrorHandler[1], /blocked-poster-load-failed/);
+});
+
+test('WebM playback falls back to its exact paired rendition and retries the primary source', async () => {
+  const archiveSource = (await import('node:fs')).readFileSync(new URL('../api/github-archive.js', import.meta.url), 'utf8');
+  assert.match(archiveSource, /videoFallback:/);
+  assert.match(archiveSource, /data-video-fallback-src=/);
+  assert.match(archiveSource, /dataset\.videoFallbackSrc/);
+  const failureHandler = archiveSource.match(/const failOrFallback=\(\)=>\{([\s\S]*?)\n          \};/);
+  assert.ok(failureHandler, 'video failure handler must exist');
+  assert.doesNotMatch(failureHandler[1], /delete\s+(?:card|c)\.dataset\.videoSrc/);
+  assert.match(failureHandler[1], /videoRetryAt/);
+});
