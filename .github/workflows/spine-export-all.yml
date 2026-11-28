@@ -1,6 +1,8 @@
 name: Spine Export All (Matrix)
 
 on:
+  schedule:
+    - cron: '17 * * * *'
   workflow_dispatch:
     inputs:
       filter_ids:
@@ -35,18 +37,27 @@ jobs:
             ")
             echo "matrix=${MATRIX_JSON}" >> $GITHUB_OUTPUT
           else
-            MATRIX_JSON=$(node --input-type=module -e "
+            MATRIX_JSON=$(BATCH_SIZE="$BATCH_SIZE" node --input-type=module -e "
               import { listCollectionFolders, readIndex } from './scripts/resolve-library.mjs';
+              import { findMissingWebmPreviewIds } from './scripts/find-missing-webm-previews.mjs';
               const root = process.cwd();
               const ids = [];
-              for (const folder of listCollectionFolders(root)) {
-                const index = readIndex(root, folder);
-                if (!index) continue;
-                for (const entry of index) if (entry && entry.id) ids.push(entry.id);
+              if (process.env.GITHUB_EVENT_NAME === 'schedule') {
+                // Scheduled runs repair only entries whose real WebM artifact is
+                // absent, empty, or not an EBML/WebM file — never trust ready metadata.
+                ids.push(...findMissingWebmPreviewIds(root));
+              } else {
+                for (const folder of listCollectionFolders(root)) {
+                  const index = readIndex(root, folder);
+                  if (!index) continue;
+                  for (const entry of index) if (entry && entry.id) ids.push(entry.id);
+                }
               }
               const size = Number(process.env.BATCH_SIZE) || 1;
               const batches = [];
               for (let i = 0; i < ids.length; i += size) batches.push(ids.slice(i, i + size));
+              // Keep the matrix valid when the audit finds nothing to repair.
+              if (batches.length === 0) batches.push([]);
               console.log(JSON.stringify(batches));
             ")
             echo "matrix=${MATRIX_JSON}" >> $GITHUB_OUTPUT
