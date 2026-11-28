@@ -367,7 +367,14 @@ function createLibraryHtml({ origin, publicOwnerId, entries: entriesWithFallback
       // to play several cards at once, but no longer the 360p low tier. The
       // full-quality clip is still reachable from the dedicated video watch
       // page (/video/<id>).
-      const webmPreview = entryVideoAsset(entry.webmPreviewMedium || entry.webmPreview || '', entry, 'webm') || derivedMediaFromFiles(origin, entry, ['.webm']);
+      const webmPreviewCandidates = [...new Set([
+        entryVideoAsset(entry.webmPreviewMedium || '', entry, 'webm'),
+        entryVideoAsset(entry.webmPreview || '', entry, 'webm'),
+        entryVideoAsset(entry.webmPreviewLow || '', entry, 'webm'),
+        derivedMediaFromFiles(origin, entry, ['.webm']),
+      ].filter(Boolean))];
+      const webmPreview = webmPreviewCandidates[0] || '';
+      const webmPreviewFallbacks = escapeHtml(JSON.stringify(webmPreviewCandidates.slice(1)));
       const isGifPreview = entry.thumbnailType === 'gif' || /^data:image\/gif;base64,/i.test(rawThumbnail);
       const thumbnail = isGifPreview ? '' : rawThumbnail;
       const date = entry.uploadedAt ? new Date(entry.uploadedAt) : null;
@@ -386,7 +393,7 @@ function createLibraryHtml({ origin, publicOwnerId, entries: entriesWithFallback
       // is presented as a moving clip. First click on the clip plays it; the
       // second click — the dedicated "Spine" button — sends the user to the
       // interactive Spine animation page (/p/<id>) for that exact video.
-      const previewMedia = `<video class="library-card-webm"${webmPreview ? ` src="${escapeHtml(webmPreview)}" data-video-src="${escapeHtml(webmPreview)}"` : ''}${thumbnailPoster || thumbnail ? ` poster="${escapeHtml(thumbnailPoster || thumbnail)}"` : ''} muted playsinline preload="metadata" autoplay aria-label="${itemTitle} video preview"></video>`;
+      const previewMedia = `<video class="library-card-webm"${webmPreview ? ` src="${escapeHtml(webmPreview)}" data-video-src="${escapeHtml(webmPreview)}" data-video-fallbacks="${webmPreviewFallbacks}"` : ''}${thumbnailPoster || thumbnail ? ` poster="${escapeHtml(thumbnailPoster || thumbnail)}"` : ''} muted playsinline preload="metadata" autoplay aria-label="${itemTitle} video preview"></video>`;
       const likeButton = isPortfolioMode ? `<button class="portfolio-like-button" type="button" data-metric-id="${escapeHtml(likeId)}" data-metric-like data-metric-current-likes="${likeCount}" data-metric-current-views="${viewCount}" aria-pressed="false" title="Like"><span data-metric-like-icon aria-hidden="true">♡</span><strong data-metric-likes>${likeCount}</strong></button>` : '';
       const cardSizeMode = entry.cardSize && entry.cardSize !== 'auto' ? 'manual' : 'auto';
       return `<article class="library-card ${libraryCardSizeClass(entry, index)}" data-entry-id="${entryId}" data-card-size-mode="${cardSizeMode}"${thumbnailStyle}>
@@ -741,7 +748,25 @@ function createLibraryHtml({ origin, publicOwnerId, entries: entriesWithFallback
         try { video.load(); } catch {}
       }
       document.querySelectorAll(".library-card-webm").forEach((video) => {
-        video.addEventListener("loadedmetadata", () => applyVideoAspectCardClass(video));
+        let fallbackSources = [];
+        try {
+          const parsedFallbacks = JSON.parse(video.dataset.videoFallbacks || "[]");
+          if (Array.isArray(parsedFallbacks)) fallbackSources = parsedFallbacks.filter((source) => typeof source === "string" && source);
+        } catch {}
+        video.addEventListener("error", () => {
+          const nextSource = fallbackSources.shift();
+          if (!nextSource) {
+            video.dataset.previewUnavailable = "true";
+            return;
+          }
+          video.dataset.videoSrc = nextSource;
+          video.setAttribute("src", nextSource);
+          video.load();
+        });
+        video.addEventListener("loadedmetadata", () => {
+          delete video.dataset.previewUnavailable;
+          applyVideoAspectCardClass(video);
+        });
       });
       function stopVideo(video) {
         video.pause();
