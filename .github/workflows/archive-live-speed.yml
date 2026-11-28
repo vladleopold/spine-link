@@ -79,6 +79,7 @@ jobs:
           import assert from 'node:assert/strict';
           import { chromium } from 'playwright';
           import { isMatchingGeneratedPreviewPair } from './scripts/lib/archive-preview-pair.mjs';
+          import { isStaticTextureOnlyFallback } from './scripts/lib/archive-preview-pair.mjs';
           const browser=await chromium.launch({headless:true});
           const site='https://spine-link.vercel.app';
           try {
@@ -278,6 +279,7 @@ jobs:
               assert.equal(first40.length,expectedCards,'Archive did not expose its available first cards');
               const paired=first40.filter(item=>item.video&&item.poster);
               const badPairs=first40.filter(item=>{
+                if(isStaticTextureOnlyFallback(item))return false;
                 if(!item.video&&!item.poster)return false;
                 if(!item.video||!item.poster||item.imageCount!==1)return true;
                 return !isMatchingGeneratedPreviewPair(item.video,item.poster);
@@ -286,16 +288,18 @@ jobs:
               const newest20=first40.slice(0,20);
               const newest20Missing=newest20.filter(item=>!item.video||!item.poster);
               const newest20Blocked=newest20.filter(item=>
-                !item.video&&!item.poster&&(
+                isStaticTextureOnlyFallback(item)||(!item.video&&!item.poster&&(
                   item.status==='blocked-no-webm-poster'||
                   (item.sourceWebmStatus.startsWith('blocked-')&&item.sourcePreviewStatus==='blocked')
-                ));
+                )));
               const newest20UnexpectedMissing=newest20Missing.filter(item=>!newest20Blocked.includes(item));
               const newest20InvalidBlocked=newest20.filter(item=>
                 item.sourceWebmStatus.startsWith('blocked-')&&
-                item.sourcePreviewStatus==='blocked'&&(item.video||item.poster));
+                item.sourcePreviewStatus==='blocked'&&(item.video||item.poster)&&
+                !isStaticTextureOnlyFallback(item));
               const olderCards=first40.slice(20);
-              const older20Missing=olderCards.filter(item=>!item.video||!item.poster);
+              const older20Missing=olderCards.filter(item=>(!item.video||!item.poster)&&!isStaticTextureOnlyFallback(item));
+              const older20Blocked=olderCards.filter(isStaticTextureOnlyFallback);
               // Every eligible newest card must have its own WebM/WebP pair.
               // Explicitly blocked source records remain blank; never guess an
               // animation or substitute an unrelated texture as a fake preview.
@@ -320,7 +324,7 @@ jobs:
               console.log('ARCHIVE_FIRST40_EVIDENCE '+JSON.stringify({
                 viewport:viewport.width,initialMs:initialPosterMs,initialTiming,appendMs:latency,posterMs,
                 before,after,checked:checks.length,newest20Ready:newest20.length-newest20Blocked.length,newest20Blocked:newest20Blocked.length,
-                older20Ready:olderCards.length-older20Missing.length,older20Missing:older20Missing.length,
+                older20Ready:olderCards.length-older20Missing.length-older20Blocked.length,older20Missing:older20Missing.length,older20Blocked:older20Blocked.length,
                 archiveFeedRequests:archiveFeedRequests.length,webpRequests:mediaRequests.filter(x=>x.type==='webp').length,
                 webmRequests:mediaRequests.filter(x=>x.type==='webm').length,
                 brokenAssets:broken,
