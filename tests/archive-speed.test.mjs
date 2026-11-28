@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import handler from '../api/github-archive.js';
 import { isMatchingGeneratedPreviewPair } from '../scripts/lib/archive-preview-pair.mjs';
+import { isStaticTextureOnlyFallback } from '../scripts/lib/archive-preview-pair.mjs';
 
 function response() {
   return {
@@ -673,4 +674,28 @@ test('browser proof accepts canonical and nested per-animation WebM/WebP pairs o
   assert.equal(isMatchingGeneratedPreviewPair(root+'animations/animation-0/work-anim-animation-0-preview-low.webm',root+'animations/animation-1/work-anim-animation-1-preview-low.webp'),false);
   assert.equal(isMatchingGeneratedPreviewPair(root+'animations/animation-0/work-anim-animation-0-preview-low.webm',root+'animations/animation-0/work-anim-animation-0-preview-medium.webp'),false);
   assert.equal(isMatchingGeneratedPreviewPair(root+'texture.webm',root+'texture.webp'),false);
+});
+
+
+test('archive proof distinguishes blocked source-texture fallbacks from broken generated preview pairs',()=>{
+  assert.equal(isStaticTextureOnlyFallback({
+    status:'source-texture-static',
+    video:'',
+    poster:'https://spine-link.vercel.app/assets/library_02/work/images/source.png',
+  }),true);
+  assert.equal(isStaticTextureOnlyFallback({
+    status:'source-texture-static',
+    video:'https://spine-link.vercel.app/assets/library_02/work/preview-low.webm',
+    poster:'https://spine-link.vercel.app/assets/library_02/work/images/source.png',
+  }),false);
+  assert.equal(isStaticTextureOnlyFallback({
+    status:'ready-poster-lazy-video',
+    video:'',
+    poster:'https://spine-link.vercel.app/assets/library_02/work/preview-low.webp',
+  }),false);
+  assert.equal(isStaticTextureOnlyFallback({
+    status:'source-texture-static',
+    video:'',
+    poster:'https://spine-link.vercel.app/assets/library_02/work/preview-low.webp',
+  }),false);
 });
