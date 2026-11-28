@@ -5156,6 +5156,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
       return;
     }
     let cancelled = false;
+    setIsCheckingPersistentSession(true);
     const checkSession = async () => {
       try {
         const response = await fetch("/api/github-upload", {
@@ -5169,6 +5170,8 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
           setHasPersistentGoogleSession(true);
           setGoogleUser((current) => current || storedSession.user);
           setGoogleAuthError("");
+        } else {
+          setHasPersistentGoogleSession(false);
         }
       } catch {
         // If the persistent session endpoint is unavailable, fall back to the
@@ -5179,7 +5182,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
     };
     void checkSession();
     return () => { cancelled = true; };
-  }, []);
+  }, [googleUser?.email]);
 
   // Older installations without a session cookie get one silent token renewal.
   // Once the server confirms its durable session, repeated Google prompts stop.
