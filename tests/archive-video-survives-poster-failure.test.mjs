@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const archive = fs.readFileSync(new URL('../api/github-archive.js', import.meta.url), 'utf8');
+
+function section(start, end) {
+  const from = archive.indexOf(start);
+  const to = archive.indexOf(end, from + start.length);
+  assert.notEqual(from, -1, `missing section start: ${start}`);
+  assert.notEqual(to, -1, `missing section end: ${end}`);
+  return archive.slice(from, to);
+}
+
+test('a failed WebP poster never deletes an otherwise-ready WebM source', () => {
+  const card = section('function lightweightCardHtml(', 'function imageSizeFromBuffer(');
+  assert.doesNotMatch(card, /delete c\.dataset\.videoSrc/);
+  const attach = section('function attach(card)', 'feed.querySelectorAll');
+  assert.doesNotMatch(attach, /delete card\.dataset\.videoSrc/);
+  const pagination = section('function makeCard(item,index)', 'function appendBatch(');
+  assert.doesNotMatch(pagination, /delete card\.dataset\.videoSrc/);
+});
+
+test('archive autoplay can play a verified WebM when its WebP poster failed', () => {
+  const playback = section('function startVideo(card)', 'function updateAutoplay()');
+  assert.match(playback, /ready-video-no-poster/);
+  assert.match(playback, /if \(poster &&/);
+  assert.match(playback, /card\.dataset\.videoSrc/);
+  const attach = section('function attach(card)', 'feed.querySelectorAll');
+  assert.match(attach, /ready-video-no-poster/);
+  const pagination = section('function makeCard(item,index)', 'function appendBatch(');
+  assert.match(pagination, /ready-video-no-poster/);
+});
