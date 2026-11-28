@@ -4,15 +4,15 @@ export function isMatchingGeneratedPreviewPair(videoUrl, posterUrl) {
     const poster = new URL(String(posterUrl || ""));
     const videoName = video.pathname.split("/").pop() || "";
     const posterName = poster.pathname.split("/").pop() || "";
-    const validVideo = /^(?:[^/]+-anim-animation-\\d+-)?preview-(?:medium|low)\\.webm$/i.test(videoName);
-    const validPoster = /^(?:[^/]+-anim-animation-\\d+-)?preview-(?:medium|low)\\.webp$/i.test(posterName);
+    const validVideo = /^(?:[^/]+-anim-animation-\d+-)?preview-(?:medium|low)\.webm$/i.test(videoName);
+    const validPoster = /^(?:[^/]+-anim-animation-\d+-)?preview-(?:medium|low)\.webp$/i.test(posterName);
     const sameDirectory =
       video.pathname.slice(0, video.pathname.lastIndexOf("/") + 1) ===
       poster.pathname.slice(0, poster.pathname.lastIndexOf("/") + 1);
     return video.origin === poster.origin &&
       validVideo &&
       validPoster &&
-      posterName.toLowerCase() === videoName.toLowerCase().replace(/\\.webm$/i, ".webp") &&
+      posterName.toLowerCase() === videoName.toLowerCase().replace(/\.webm$/i, ".webp") &&
       sameDirectory;
   } catch {
     return false;
