@@ -14,18 +14,18 @@ function section(start, end) {
 
 test('a failed WebP poster never deletes an otherwise-ready WebM source', () => {
   const card = section('function lightweightCardHtml(', 'function imageSizeFromBuffer(');
-  assert.doesNotMatch(card, /delete c\.dataset\.videoSrc/);
+  assert.doesNotMatch(card, /delete c\\.dataset\\.videoSrc/);
   const attach = section('function attach(card)', 'feed.querySelectorAll');
-  assert.doesNotMatch(attach, /delete card\.dataset\.videoSrc/);
+  assert.doesNotMatch(attach, /delete card\\.dataset\\.videoSrc/);
   const pagination = section('function makeCard(item,index)', '// Hold preloaded images');
-  assert.doesNotMatch(pagination, /delete card\.dataset\.videoSrc/);
+  assert.doesNotMatch(pagination, /delete card\\.dataset\\.videoSrc/);
 });
 
 test('archive autoplay can play a verified WebM when its WebP poster failed', () => {
   const playback = section('function startVideo(card)', 'function updateAutoplay()');
   assert.match(playback, /ready-video-no-poster/);
-  assert.match(playback, /if\(!poster\|\|!poster\.complete/);
-  assert.match(playback, /card\.dataset\.videoSrc/);
+  assert.match(playback, /if\\(!poster\\|\\|!poster\\.complete/);
+  assert.match(playback, /card\\.dataset\\.videoSrc/);
   const attach = section('function attach(card)', 'feed.querySelectorAll');
   assert.match(attach, /ready-video-no-poster/);
   const pagination = section('function makeCard(item,index)', '// Hold preloaded images');
@@ -36,7 +36,7 @@ test('archive accepts canonical and per-animation generated WebP poster names', 
   const validator = section('function isGeneratedPosterUrl(url)', 'function startVideo(card)');
   // The validator lives inside an HTML template literal. Decode the template
   // escapes before executing the exact client-side predicate.
-  const emittedValidator = validator.replace(/\\\\/g, '\\');
+  const emittedValidator = validator.replace(/\\\\\\\\/g, '\\\\');
   const isGeneratedPosterUrl = new Function(emittedValidator + '; return isGeneratedPosterUrl;')();
   assert.equal(isGeneratedPosterUrl('https://spine-link.vercel.app/assets/library_02/work/preview-low.webp'), true);
   assert.equal(isGeneratedPosterUrl('https://spine-link.vercel.app/assets/library_02/work/animations/animation-0/work-anim-animation-0-preview-low.webp'), true);
