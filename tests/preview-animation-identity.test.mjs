@@ -157,7 +157,7 @@ test('archive cards use the exact recorded preview animation or indexed default 
   assert.match(selected, /poster: defaultSource\?\.poster \|\| animationSource\.poster/);
   assert.match(selected, /full: defaultSource\?\.full \|\| animationSource\.full/);
   assert.match(selected, /const isPreviewTrack = Boolean\(name\.trim\(\) && previewAnimation\.trim\(\) && name === previewAnimation\)/);
-  assert.match(selected, /const useRootSource = isDefaultTrack \|\| \(isPreviewTrack && !defaultAnimation\.trim\(\)\) \|\| isUniqueInferredTrack/);
+  assert.match(selected, /const useRootSource = isDefaultTrack \|\| isPreviewTrack \|\| isUniqueInferredTrack/);
   assert.match(selected, /const defaultSource = useRootSource \? \{/);
   assert.match(selected, /entry\?\.webmPreviewMedium/);
   assert.match(selected, /entry\?\.webpPosterLow/);
