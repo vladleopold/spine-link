@@ -27,13 +27,13 @@ const conversionResponses = [];
 const conversionRequestFailures = [];
 page.on('pageerror', error => pageErrors.push(String(error)));
 page.on('requestfailed', request => {
-  if (/\\/(?:B507201|20938824)\\.(?:skel\\.json|atlas(?:\\.txt)?\\.spine43)(?:[?#]|$)/i.test(request.url())) {
+  if (/\/(?:B507201|20938824)\\.(?:skel\\.json|atlas(?:\\.txt)?\\.spine43)(?:[?#]|$)/i.test(request.url())) {
     conversionRequestFailures.push({url:request.url(),error:request.failure()?.errorText || 'unknown'});
   }
 });
 page.on('response', response => {
   const url = response.url();
-  if (!/\\/(?:B507201|20938824)\\.(?:skel\\.json|atlas(?:\\.txt)?\\.spine43)(?:[?#]|$)/i.test(url)) return;
+  if (!/\/(?:B507201|20938824)\\.(?:skel\\.json|atlas(?:\\.txt)?\\.spine43)(?:[?#]|$)/i.test(url)) return;
   conversionResponses.push((async () => {
     const headers = await response.allHeaders();
     let body = '';
