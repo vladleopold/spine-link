@@ -69,11 +69,13 @@ try {
   assert.ok(firstSession?.accessToken,'OAuth access token must be stored');
 
   // Simulate the OAuth access token expiring while the durable HttpOnly cookie remains valid.
-  await page.evaluate(() => {
+  const expiredAt = await page.evaluate(() => {
     const session = JSON.parse(localStorage.getItem('spine-link-google-session'));
     session.expiresAt = Date.now() - 1000;
     localStorage.setItem('spine-link-google-session', JSON.stringify(session));
+    return JSON.parse(localStorage.getItem('spine-link-google-session')).expiresAt;
   });
+  assert.ok(expiredAt < Date.now(), 'OAuth access token must be expired before the reload');
   const sessionResponses = [];
   page.on('response', response => {
     if (!response.url().includes('/api/github-upload')) return;
@@ -81,7 +83,7 @@ try {
       if (JSON.parse(response.request().postData() || '{}').action === 'get-session') sessionResponses.push(response);
     } catch {}
   });
-  await page.reload({waitUntil:'load'});
+  await page.goto(SITE + '/?session-check=' + Date.now(), {waitUntil:'load'});
   await page.locator('.auth-user').waitFor({state:'visible',timeout:10000});
   await page.waitForTimeout(1000);
   assert.ok(apiActions.includes('get-session'), 'App did not request its persistent session on reload. API actions: ' + JSON.stringify(apiActions) + '; stored session: ' + await page.evaluate(() => localStorage.getItem('spine-link-google-session')) + '; page errors: ' + JSON.stringify(pageErrors) + '; URL: ' + page.url());
