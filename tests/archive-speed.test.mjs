@@ -96,8 +96,11 @@ test('source textures and guessed posters never unlock archive WebM or render a 
   const source=[{
     ...entries[0],
     previewPath:'library_02/card-000',
+    uploadedAt:'2099-01-01T00:00:00.000Z',
     files:['texture.png','texture.webp'],
     webpPosterLow:'',
+    webmPreviewLow:'',
+    webmPreviewMedium:'',
     webpPosterMedium:'data:image/webp;base64,VEVYVFVSRQ==',
     webpPoster:'https://spine-link.vercel.app/assets/library_02/card-000/texture.webp',
     thumbnailPoster:'https://spine-link.vercel.app/assets/library_02/card-000/texture.png',
@@ -121,8 +124,8 @@ test('source textures and guessed posters never unlock archive WebM or render a 
     assert.match(card,/data-preview-status="blocked-no-webm-poster"/);
     assert.doesNotMatch(card,/<img|<video|feed-placeholder|Preview unavailable|SPINE|texture\.(?:png|webp)|preview\.webp|data:image\/webp|data-video-src=|data-fallback-src=/,
       'without a matching video/poster pair the card must render no visual substitute');
-    assert.ok(html.includes("if(!poster||!poster.complete||poster.naturalWidth<=0)"),
-      'WebM must wait for a decoded first-frame poster');
+    assert.ok(html.includes("const posterFailed=card.dataset.previewStatus==='ready-video-no-poster'"),
+      'a validated WebM must remain eligible after its poster fails');
     assert.ok(html.includes('preview-medium|preview-low'),
       'only medium/low generated WebP posters may unlock playback');
     assert.ok(log.length <= 10);
@@ -219,7 +222,8 @@ test('medium WebM and WebP remain a paired fallback when low renditions are abse
       'video and poster must be the same quality tier');
     assert.doesNotMatch(card,/data-fallback-src=|data-video-fallback=|preview-low\.webm|preview\.webm/,
       'no image/video fallback and no quality mismatch');
-    assert.ok(html.includes("card.dataset.previewStatus!=='ready-poster-lazy-video'"));
+    assert.ok(html.includes("const posterFailed=card.dataset.previewStatus==='ready-video-no-poster'"),
+      'autoplay must accept a retained WebM after poster failure');
     assert.ok(log.length <= 10);
   }finally{
     globalThis.fetch=originalFetch;
@@ -345,9 +349,10 @@ test('gallery server-HTML puts WebP before any WebM network request',async()=>{
     assert.match(batch.entries[0].poster,/preview-medium\.webp/,'Prefer the medium WebP first-frame poster');
     assert.match(batch.entries[0].video,/preview-medium\.webm/,'Pair the poster with its medium WebM');
     assert.equal(batch.entries[0].posterFallback,undefined,'No image fallback is permitted');
-    assert.equal(batch.entries[0].videoFallback,undefined,'No video fallback is permitted');
+    assert.match(batch.entries[0].videoFallback,/preview-low\\.webm/,'the low rendition is the paired fallback for the medium primary');
     assert.ok(batch.entries.every(e=>e.quality==='medium'),'Use medium quality when installed');
-    assert.doesNotMatch(html,/data-video-fallback|data-fallback-src|feed-placeholder|Preview unavailable/,'No feed fallback may be emitted');
+    assert.ok(html.includes('data-video-fallback-src='),'cards expose only the independently validated paired rendition as a playback fallback');
+    assert.doesNotMatch(html,/data-fallback-src|feed-placeholder|Preview unavailable/,'no unrelated image or placeholder fallback may be emitted');
     assert.ok(html.includes('const warmedPosters=new Map()'),'Keep warmed images alive through pagination');
     assert.ok(html.includes('slice(0,pageSize)'),'Warm all next-page WebP cards before scroll');
     assert.ok(html.includes("video.preload='none'"),'dynamic video should never preload offscreen');
