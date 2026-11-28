@@ -52,7 +52,12 @@ export function findMissingWebmPreviewIds(repoRoot) {
         entry.webmPreviewPath,
         ...VIDEO_FIELDS.map((field) => repoRelativePath(entry[field])),
       ].filter(Boolean);
-      if (!candidates.some((candidate) => isValidWebm(repoRoot, candidate))) missing.push(entry.id);
+      const hasValidWebm = candidates.some((candidate) => isValidWebm(repoRoot, candidate));
+      const staleStatus = entry.webmStatus !== 'ready' ||
+        (typeof entry.previewStatus === 'string' && entry.previewStatus.startsWith('blocked'));
+      // A valid file does not prove the public card can discover it. Re-dispatch
+      // records whose index still marks the video unavailable so metadata can heal.
+      if (!hasValidWebm || staleStatus) missing.push(entry.id);
     }
   }
   return [...new Set(missing)];
