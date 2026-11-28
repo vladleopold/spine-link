@@ -349,7 +349,7 @@ test('gallery server-HTML puts WebP before any WebM network request',async()=>{
     assert.match(batch.entries[0].poster,/preview-medium\.webp/,'Prefer the medium WebP first-frame poster');
     assert.match(batch.entries[0].video,/preview-medium\.webm/,'Pair the poster with its medium WebM');
     assert.equal(batch.entries[0].posterFallback,undefined,'No image fallback is permitted');
-    assert.match(batch.entries[0].videoFallback,/preview-low\\.webm/,'the low rendition is the paired fallback for the medium primary');
+    assert.ok(batch.entries[0].videoFallback.includes('/preview-low.webm'),'the low rendition is the paired fallback for the medium primary');
     assert.ok(batch.entries.every(e=>e.quality==='medium'),'Use medium quality when installed');
     assert.ok(html.includes('data-video-fallback-src='),'cards expose only the independently validated paired rendition as a playback fallback');
     assert.doesNotMatch(html,/data-fallback-src|feed-placeholder|Preview unavailable/,'no unrelated image or placeholder fallback may be emitted');
