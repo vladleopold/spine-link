@@ -71,10 +71,7 @@ function archivePreviewAnimationName(entry = {}) {
     ? Object.keys(entry.allAnimationPreviews).filter(name => name.trim())
     : [];
   if (previews.length === 1) return previews[0];
-  const animations = Array.isArray(entry?.animations) ? entry.animations.map(item =>
-    typeof item === 'string' ? item.trim() : String(item?.name || item?.animation || '').trim()
-  ).filter(Boolean) : [];
-  return animations.length === 1 ? animations[0] : '';
+  return '';
 }
 
 function selectedAnimationVideo(entry = {}, inferredAnimation = '') {
