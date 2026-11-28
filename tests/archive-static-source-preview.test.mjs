@@ -77,3 +77,13 @@ test('archive keeps a public work visible with its own source texture when motio
     else process.env.GITHUB_TOKEN = originalToken;
   }
 });
+
+test('a poster load failure never disables an independently validated WebM preview', async () => {
+  const archiveSource = (await import('node:fs')).readFileSync(new URL('../api/github-archive.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(archiveSource, /delete\s+(?:c|card)\.dataset\.videoSrc/,
+    'poster failure must not erase the independent WebM source');
+  assert.match(archiveSource, /blocked-poster-load-failed/,
+    'poster failure should remain observable for diagnostics');
+  assert.match(archiveSource, /ensureReady\(video\)/,
+    'the archive autoplay path must still initialize a retained video source');
+});
