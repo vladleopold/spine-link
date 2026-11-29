@@ -7,8 +7,13 @@ export default async function handler(request, response) {
   const id = String(request.query?.id || '').trim();
   if (!/^[a-z0-9][a-z0-9._-]{0,180}$/i.test(id)) return response.status(400).send('Invalid preview id');
 
-  // Never redirect to the shared demo clip: every entry must serve only its
-  // own media, so a missing preview resolves to 404 and the card falls back to
-  // its poster instead of borrowing another animation.
-  return response.status(404).send('Generated preview video disabled');
+  // The disabled WebM and thumbnail paths share this single route so both
+  // legacy URLs keep a deterministic 404 without consuming separate functions.
+  const format = String(request.query?.format || 'webm').toLowerCase();
+  if (format !== 'webm' && format !== 'thumbnail') {
+    return response.status(400).send('Invalid generated media format');
+  }
+  return response.status(404).send(
+    format === 'thumbnail' ? 'Generated thumbnail disabled' : 'Generated preview video disabled',
+  );
 }
