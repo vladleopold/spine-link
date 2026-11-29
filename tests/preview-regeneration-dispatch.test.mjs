@@ -11,5 +11,5 @@ test('republishing an existing ready entry still dispatches a fresh WebM export'
 });
 
 test('finalized chunked republishing cannot use stale ready metadata to skip export', () => {
-  assert.match(source, /if \(finalize && nextEntry\)\s*\{\s*dispatch = await dispatchSpineExportWebm\(settings, nextEntry, origin\);\s*\}/);
+  assert.match(source, /if \(finalize && nextEntry\)\s*\{\s*dispatch = await dispatchSpineExportWebm\(settings, nextEntry, origin\);\s*notificationQueue = await enqueueFilesReadyAfterCommit\(/);
 });
