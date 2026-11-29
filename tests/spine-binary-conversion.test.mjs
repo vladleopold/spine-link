@@ -91,6 +91,17 @@ test('accepts only the documented playback-identical Spine 3.7 skeleton scale ap
   assert.equal(result.lossCount, 3);
   assert.equal(result.maxImpact, 'control');
   assert.deepEqual(result.report, report);
+
+  // The stable code itself defines severity; some converter bindings omit
+  // the redundant severity field while preserving code, impact and remedy.
+  const compactReport = report.map(({ severity, ...entry }) => entry);
+  const compact = fakeConverter(
+    { format: 'binary', version: '3.7.93' },
+    { lossCount: 3, maxImpact: 'control', report: compactReport },
+  );
+  const compactResult = await convertLegacySpineAsset(new Uint8Array([1, 2, 3]), 'skeleton', compact);
+  assert.equal(compactResult.lossCount, 3);
+  assert.deepEqual(compactResult.report, compactReport);
 });
 
 test('does not accept skeleton scale approximations with a different impact or missing report entries', async () => {
