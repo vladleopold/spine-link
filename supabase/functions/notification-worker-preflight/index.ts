@@ -38,7 +38,8 @@ Deno.serve(async (request: Request) => {
     return json({ error: { code: "UNAUTHORIZED" } }, 401);
   }
 
-  const supabaseUrl = (Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "");
+  let supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
+  while (supabaseUrl.endsWith("/")) supabaseUrl = supabaseUrl.slice(0, -1);
   const serverKey = getServerKey();
   if (!supabaseUrl || !serverKey) {
     return json({ error: { code: "SERVER_CONFIGURATION_UNAVAILABLE" } }, 503);
@@ -49,11 +50,8 @@ Deno.serve(async (request: Request) => {
     "Content-Type": "application/json",
     Accept: "application/json",
   };
-  // Legacy service-role keys are JWTs and must also populate Authorization.
-  // Current sb_secret_* API keys belong only in apikey; Bearer would be parsed
-  // as a JWT and rejected by the Supabase gateway.
   if (serverKey.legacyJwt) {
-    authHeaders.Authorization = `Bearer ${serverKey.key}`;
+    authHeaders.Authorization = "Bearer " + serverKey.key;
   }
 
   let authResponse: Response;
@@ -79,28 +77,52 @@ Deno.serve(async (request: Request) => {
     return json({ error: { code: "UNAUTHORIZED" } }, 401);
   }
 
+  let cryptoResponse: Response;
+  try {
+    cryptoResponse = await fetch(
+      supabaseUrl + "/rest/v1/rpc/notification_worker_crypto_status",
+      { method: "POST", headers: authHeaders, body: "{}" },
+    );
+  } catch {
+    return json({ error: { code: "CRYPTO_STATUS_UNAVAILABLE" } }, 503);
+  }
+
+  if (!cryptoResponse.ok) {
+    return json({ error: { code: "CRYPTO_STATUS_UNAVAILABLE" } }, 503);
+  }
+  const cryptoRows = await cryptoResponse.json().catch(() => null);
+  const cryptoStatus = Array.isArray(cryptoRows) ? cryptoRows[0] : cryptoRows;
+  if (!cryptoStatus || typeof cryptoStatus !== "object") {
+    return json({ error: { code: "CRYPTO_STATUS_INVALID" } }, 503);
+  }
+
+  const encryptionConfigured = cryptoStatus.encryption_key_configured === true;
+  const lookupHmacConfigured = cryptoStatus.lookup_hmac_key_configured === true;
+  const vapidPublicConfigured = cryptoStatus.vapid_public_key_configured === true;
+  const vapidPrivateConfigured = cryptoStatus.vapid_private_key_configured === true;
+
   const resendKey = (Deno.env.get("RESEND_API_KEY") || "").trim();
   const fromAddress = (Deno.env.get("NOTIFICATION_FROM_EMAIL") || "").trim();
-  const encryptionKey = (Deno.env.get("NOTIFICATION_ENCRYPTION_KEY") || "").trim();
+  const vapidSubject = (Deno.env.get("VAPID_SUBJECT") || "https://spine-link.vercel.app").trim();
 
-  const vapidPublicKey = (Deno.env.get("VAPID_PUBLIC_KEY") || "").trim();
-  const vapidPrivateKey = (Deno.env.get("VAPID_PRIVATE_KEY") || "").trim();
-  const vapidSubject = (Deno.env.get("VAPID_SUBJECT") || "").trim();
-
-  const emailConfigured = Boolean(resendKey && fromAddress && encryptionKey);
-  const webPushConfigured = Boolean(
-    vapidPublicKey && vapidPrivateKey && vapidSubject && encryptionKey,
+  const emailProviderConfigured = Boolean(resendKey && fromAddress && encryptionConfigured);
+  const webPushKeysConfigured = Boolean(
+    vapidPublicConfigured && vapidPrivateConfigured && vapidSubject && encryptionConfigured,
   );
 
-  // Configuration preflight only: no outbox rows are claimed and no messages
-  // are sent. Delivery requires verified-consent E2E tests first.
+  // This endpoint is only a credential preflight; no delivery worker exists yet.
   return json({
     ok: true,
     authenticated: true,
+    crypto: {
+      encryptionKeyConfigured: encryptionConfigured,
+      lookupHmacKeyConfigured: lookupHmacConfigured,
+    },
     delivery: {
-      emailConfigured,
-      webPushConfigured,
-      ready: emailConfigured || webPushConfigured,
+      emailProviderConfigured,
+      webPushKeysConfigured,
+      workerImplemented: false,
+      ready: false,
     },
   });
 });
