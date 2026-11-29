@@ -246,6 +246,9 @@ Deno.serve(async (request: Request) => {
   }
   if (!registration.ok) return json({ error: "CONTACT_REGISTRATION_FAILED" }, 502, corsOrigin);
   const registered = await registration.json().catch(() => null);
+  if (registered === null) {
+    return json({ error: "VERIFICATION_RATE_LIMITED" }, 429, corsOrigin);
+  }
   const contactId = typeof registered === "string" ? registered : "";
   if (!/^[0-9a-f-]{36}$/i.test(contactId)) {
     return json({ error: "CONTACT_REGISTRATION_INVALID" }, 502, corsOrigin);
