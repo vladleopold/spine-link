@@ -63,6 +63,13 @@ test('Vercel revokes all owner-scoped Push records before removing the recovery 
   assert.match(handler, /Authorization:\s*'Bearer '\s*\+\s*token/);
 });
 
+test('recovery response type exposes the server-side Push revocation count', () => {
+  const start = app.indexOf('return result as { recoverySecret?');
+  const end = app.indexOf('};', start);
+  assert.ok(start >= 0 && end > start);
+  assert.match(app.slice(start, end), /revokedPushSubscriptions\?:\s*number/);
+});
+
 test('browser unsubscribes its current Push endpoint after server-side recovery revocation', () => {
   const start = app.indexOf('const revokeAnonymousRecoveryKey');
   const end = app.indexOf('const recoverAnonymousLibrary', start);
