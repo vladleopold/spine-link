@@ -390,6 +390,10 @@
   ],
   "rewrites": [
     {
+      "source": "/api/spine-runner-registration",
+      "destination": "/api/github-upload?__spine_link_runner_registration_v1=1"
+    },
+    {
       "source": "/api/agent-animation",
       "destination": "/api/github-upload?__spine_link_agent_v1=1"
     },
