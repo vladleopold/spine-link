@@ -1172,9 +1172,9 @@ async function commitGitHubChanges(settings, { writes, stagedBlobs = [], deletio
 // Receipts for the batch commit: one commit covers every path, so the per-file
 // identity is the blob sha the client hashes back into its source proof.
 async function enqueueFilesReadyAfterCommit(settings, commit, indexPath, uploadId) {
-  if (!process.env.SUPABASE_URL && !process.env.SUPABASE_SERVICE_ROLE_KEY) {
-    return { queued: false, reason: 'not_configured' };
-  }
+  // The outbox client owns configuration fallback: it uses the built-in
+  // Supabase project URL and the existing server-side GitHub token. Requiring
+  // SUPABASE_URL or a service-role key here disables that safe path in Vercel.
   try {
     const commitSha = String(commit?.sha || '');
     const treeSha = String(commit?.tree?.sha || '');
