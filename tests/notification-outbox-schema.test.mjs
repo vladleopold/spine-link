@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-const migration = fs.readFileSync(new URL('../supabase/migrations/202611290001_notification_outbox.sql', import.meta.url), 'utf8');
+const migration = fs.readFileSync(new URL('../supabase/migrations/20261129104545_notification_outbox_20261129.sql', import.meta.url), 'utf8');
 
 test('notification contact records require explicit consent and verified email before activation', () => {
   assert.match(migration, /consent_purpose\s+text\s+NOT NULL/i);
