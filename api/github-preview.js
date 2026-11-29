@@ -156,11 +156,11 @@ export function publicProjectSourceImageHtml(origin, uploadPath, entry = {}, tit
   const baseParts = basePath.split('/');
   if (
     baseParts.length !== 2 ||
-    !/^library(?:_\\d+)?$/i.test(baseParts[0]) ||
+    !/^library(?:_\d+)?$/i.test(baseParts[0]) ||
     !/^[a-z0-9][a-z0-9._-]{0,180}$/i.test(baseParts[1])
   ) return '';
 
-  const projectStem = basename(entry?.projectFile || '').replace(/\\.spine$/i, '').trim().toLowerCase();
+  const projectStem = basename(entry?.projectFile || '').replace(/\.spine$/i, '').trim().toLowerCase();
   if (!projectStem) return '';
 
   const files = Array.isArray(entry?.files) ? entry.files : [];
@@ -171,13 +171,13 @@ export function publicProjectSourceImageHtml(origin, uploadPath, entry = {}, tit
       return (
         parts.length >= 2 &&
         parts[0].toLowerCase() === 'images' &&
-        parts.every((part) => part && part !== '.' && part !== '..' && !/[\\\\\\0-\\x1f]/.test(part)) &&
-        /\\.(png|jpe?g|webp)$/i.test(basename(path))
+        parts.every((part) => part && part !== '.' && part !== '..' && !/[\u0000-\u001f]/.test(part)) &&
+        /\.(png|jpe?g|webp)$/i.test(basename(path))
       );
     });
 
   const selected = texturePaths.find((path) =>
-    basename(path).replace(/\\.[^.]+$/, '').trim().toLowerCase() === projectStem
+    basename(path).replace(/\.[^.]+$/, '').trim().toLowerCase() === projectStem
   );
   if (!selected) return '';
 
