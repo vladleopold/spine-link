@@ -3,6 +3,11 @@ import assert from 'node:assert/strict';
 import { runtimeVersionOverrideForSpineSkeleton } from '../lib/spine-runtime-file-selection.js';
 import { sanitizeSkeletonJson, sanitizeSkeletonJsonText } from '../lib/spine-json-sanitize.js';
 
+test('routes Spine 2.1 JSON skeletons through the strict 3.8 conversion runtime', () => {
+  assert.equal(runtimeVersionOverrideForSpineSkeleton('2.1.27', false), '3.8');
+  assert.equal(runtimeVersionOverrideForSpineSkeleton('2.1.27', true), '');
+});
+
 test('routes Spine 3.7 binary skeletons through the 4.3 conversion runtime', () => {
   assert.equal(runtimeVersionOverrideForSpineSkeleton('3.7.94', true), '4.3');
 });
