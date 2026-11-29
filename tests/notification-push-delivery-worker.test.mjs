@@ -21,8 +21,8 @@ test('push delivery receipts are idempotent per outbox event and subscription', 
 test('delivery context checks the live outbox lease and filters by explicit consent purpose', () => {
   assert.match(migration, /prepare_notification_push_deliveries/);
   assert.match(migration, /status = 'processing'[\s\S]*lease_token = p_lease_token/);
-  assert.match(migration, /recovery_available[\s\S]*consent_purpose = 'recovery'/);
-  assert.match(migration, /consent_purpose = 'upload_status'/);
+  assert.match(migration, /WHEN v_event_type = 'recovery_available' THEN 'recovery'/);
+  assert.match(migration, /ELSE 'upload_status'/);
   assert.match(migration, /pgp_sym_decrypt/);
 });
 
