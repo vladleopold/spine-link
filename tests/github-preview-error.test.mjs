@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import handler, { publicProjectConversionMessage } from '../api/github-preview.js';
+import handler, { publicProjectConversionMessage, publicProjectSourceImageHtml } from '../api/github-preview.js';
 
 function createResponse() {
   const headers = new Map();
@@ -157,4 +157,45 @@ test('public project conversion message keeps waiting and ready states distinct'
     publicProjectConversionMessage({conversionStatus:'ready'}),
     'Spine export is marked ready, but its runtime assets were not found.',
   );
+});
+
+
+test('source-only Spine project page renders a safe static texture preview', () => {
+  const html = publicProjectSourceImageHtml(
+    'https://spine-link.vercel.app',
+    'library_02/YanShi_003_fanji-2026-11-27T02-08-50-459Z',
+    {
+      id: 'YanShi_003_fanji-2026-11-27T02-08-50-459Z',
+      projectFile: 'YanShi_003_fanji.spine',
+      uploadedAt: '2026-11-27T02:08:50.459Z',
+      files: [
+        'YanShi_003_fanji.spine',
+        'images/YanShi_003_fanji.png',
+        'images/other-texture.webp',
+      ],
+    },
+    'YanShi_003_fanji',
+  );
+
+  assert.match(html, /<img[^>]+src="https:\/\/spine-link\.vercel\.app\/assets\/library_02\/YanShi_003_fanji-2026-11-27T02-08-50-459Z\/images\/YanShi_003_fanji\.png\?v=/);
+  assert.match(html, /Static source texture preview/);
+  assert.match(html, /not an animated Spine player/i);
+});
+
+test('source preview refuses texture paths outside images and traversal segments', () => {
+  const html = publicProjectSourceImageHtml(
+    'https://spine-link.vercel.app',
+    'library_02/YanShi_003_fanji-2026-11-27T02-08-50-459Z',
+    {
+      projectFile: 'YanShi_003_fanji.spine',
+      files: [
+        '../private.png',
+        'images/../../private.png',
+        'outside/hidden.png',
+      ],
+    },
+    'YanShi_003_fanji',
+  );
+
+  assert.equal(html, '');
 });
