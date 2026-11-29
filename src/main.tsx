@@ -1630,7 +1630,14 @@ function clearSpineCacheWorker() {
   if (!("serviceWorker" in navigator)) return;
   const clear = () => {
     navigator.serviceWorker.getRegistrations()
-      .then((registrations) => Promise.all(registrations.map((registration) => registration.unregister())))
+      .then((registrations) => Promise.all(registrations.map((registration) => {
+        const workers = [registration.active, registration.waiting, registration.installing].filter(Boolean);
+        const isNotificationWorker = workers.some((worker) =>
+          String(worker?.scriptURL || "").includes("/notification-sw.js"),
+        );
+        // Keep the consent-based push worker across app cache cleanup.
+        return isNotificationWorker ? Promise.resolve(false) : registration.unregister();
+      })))
       .then(() => caches?.keys?.())
       .then((keys) => Promise.all((keys ?? []).filter((key) => key.startsWith("spine-link-cache-")).map((key) => caches.delete(key))))
       .catch(() => undefined);
