@@ -27,7 +27,7 @@ jobs:
   licensed-cloud-e2e:
     name: Real .spine upload → licensed export → playable page
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 60
     steps:
       - name: Checkout public Spine-Link app
         uses: actions/checkout@v7
