@@ -73,7 +73,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: spine-link-licensed-e2e-\${{ github.run_id }}
+          name: spine-link-licensed-e2e-${{ github.run_id }}
           path: artifacts/spine-link-licensed-e2e.log
           if-no-files-found: warn
           retention-days: 14
@@ -85,10 +85,10 @@ jobs:
           {
             echo "## Spine-Link licensed cloud E2E"
             echo
-            echo "- Trigger: \${{ github.event_name }}"
+            echo "- Trigger: ${{ github.event_name }}"
             echo "- Runner: Ubuntu 24.04"
             echo "- Fixture: official Spine Runtimes branch 4.3 / Spineboy Essential"
-            echo "- Result: \${{ steps.e2e.outcome || 'not-started' }}"
+            echo "- Result: ${{ steps.e2e.outcome || 'not-started' }}"
             echo "- Required acceptance: licensed conversion, JSON + atlas + textures, source-byte preservation, and changing Chromium canvas frames at desktop and mobile viewports."
             echo "- Temporary test upload cleanup is handled by the E2E script in \`finally\`."
           } >> "$GITHUB_STEP_SUMMARY"
