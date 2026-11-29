@@ -1,7 +1,75 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
-import handler from '../api/github-upload.js';
+import handler, { getGitHubContent } from '../api/github-upload.js';
+
+test('falls back to public raw GitHub content on API rate limits and computes the canonical blob SHA', async () => {
+  const previousFetch = globalThis.fetch;
+  const content = Buffer.from(JSON.stringify([{ id: 'existing-entry' }]));
+  const expectedSha = createHash('sha1')
+    .update(Buffer.concat([Buffer.from('blob ' + content.length + '\\0'), content]))
+    .digest('hex');
+  let apiReads = 0;
+  let rawReads = 0;
+
+  globalThis.fetch = async (url) => {
+    const parsed = new URL(url);
+    if (parsed.hostname === 'api.github.com') {
+      apiReads++;
+      return new Response(JSON.stringify({ message: 'API rate limit exceeded for user ID 8667483' }), {
+        status: 403,
+        headers: { 'content-type': 'application/json', 'x-ratelimit-remaining': '0' },
+      });
+    }
+    if (parsed.hostname === 'raw.githubusercontent.com') {
+      rawReads++;
+      assert.equal(parsed.pathname, '/vladleopold/spine-link/main/library_02/index.json');
+      return new Response(content, { status: 200 });
+    }
+    throw new Error('Unexpected fetch: ' + parsed.href);
+  };
+
+  try {
+    const result = await getGitHubContent({
+      owner: 'vladleopold', repo: 'spine-link', branch: 'main', token: 'test-only',
+    }, 'library_02/index.json');
+    assert.equal(apiReads, 1);
+    assert.equal(rawReads, 1);
+    assert.equal(result.encoding, 'base64');
+    assert.equal(result.content, content.toString('base64'));
+    assert.equal(result.sha, expectedSha);
+    assert.deepEqual(JSON.parse(Buffer.from(result.content, 'base64').toString('utf8')), [
+      { id: 'existing-entry' },
+    ]);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test('does not use anonymous raw fallback for ordinary GitHub authorization failures', async () => {
+  const previousFetch = globalThis.fetch;
+  let rawReads = 0;
+  globalThis.fetch = async (url) => {
+    if (new URL(url).hostname === 'api.github.com') {
+      return new Response(JSON.stringify({ message: 'Resource not accessible by integration' }), {
+        status: 403,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    if (new URL(url).hostname === 'raw.githubusercontent.com') rawReads++;
+    throw new Error('Unexpected fetch: ' + url);
+  };
+
+  try {
+    await assert.rejects(
+      getGitHubContent({ owner: 'vladleopold', repo: 'spine-link', branch: 'main', token: 'test-only' }, 'library_02/index.json'),
+      /Storage read failed/,
+    );
+    assert.equal(rawReads, 0);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
 
 test('fast path uploads four Spine files concurrently and commits only once', async () => {
   const previousFetch = globalThis.fetch;
