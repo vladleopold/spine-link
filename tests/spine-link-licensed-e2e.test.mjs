@@ -29,10 +29,13 @@ test('licensed production E2E is scheduled and manually dispatchable, never PR-t
   assert.match(workflow, /package-lock\.json/);
 });
 
-test('E2E has read-only repository permission and serialized production mutation', () => {
+test('licensed E2E isolates concurrent production runs and cleans each temporary upload', () => {
   assert.match(workflow, /permissions:\n  contents: read/);
-  assert.match(workflow, /concurrency:/);
+  assert.match(workflow, /group: spine-link-licensed-cloud-e2e-\\$\\{\\{ github\\.run_id \\}\\}/);
   assert.match(workflow, /cancel-in-progress: false/);
+  assert.match(script, /const id='licensed-e2e-'/);
+  assert.match(script, /delete-entry/);
+  assert.match(script, /finally\\s*\\{/);
 });
 
 test('workflow stages the authentic licensed Spine 4.3 fixture and installs Chromium', () => {
