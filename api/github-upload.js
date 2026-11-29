@@ -6,6 +6,7 @@ import { githubMetricsCache } from '../lib/github-metrics-cache.js';
 import { runSerializedWrite } from '../lib/serialized-write-queue.js';
 import { cachedGithubText, invalidateCachedGithubText } from '../lib/github-content-cache.js';
 import { githubLibraryFoldersCache } from '../lib/github-library-folders-cache.js';
+import { libraryCollectionFromPreviewPath, isLibraryCollectionName, metricCollectionFoldersForIds, readMetricsFromPublicCollections } from '../lib/github-metrics-collections.js';
 import { verifyGoogleAccessToken } from '../lib/google-access-token.js';
 import { createGoogleSessionCookie, serializeGoogleSessionCookie, clearGoogleSessionCookie, readGoogleSessionCookie } from '../lib/google-session-cookie.js';
 import { githubErrorForResponse, shouldRetryGitHubResponse } from '../lib/github-rate-limit.js';
@@ -147,8 +148,14 @@ async function updateLibraryCollectionIndex(settings, collection, transform, mes
   throw new Error(`Could not update library index: ${collection.basePath}`);
 }
 
-/** metrics.json of the collection that holds this work, else the active folder. */
-async function metricsPathForEntry(settings, entryId) {
+/** metrics.json of the collection that holds this work. Prefer the path already on the entry. */
+async function metricsPathForEntry(settings, entryId, requestedCollectionBasePath = '') {
+  const collection = isLibraryCollectionName(requestedCollectionBasePath)
+    ? String(requestedCollectionBasePath).trim()
+    : libraryCollectionFromPreviewPath(requestedCollectionBasePath);
+  if (collection) return joinRepoPath(collection, 'metrics.json');
+
+  // Compatibility fallback for old clients that do not send the page's known shard.
   for (const folder of await collectionFoldersWithIndex(settings)) {
     const index = await getGitHubContent(settings, joinRepoPath(folder, 'index.json'));
     if (!index || index.encoding !== 'base64') continue;
@@ -162,19 +169,10 @@ async function metricsPathForEntry(settings, entryId) {
   return joinRepoPath(settings.basePath, 'metrics.json');
 }
 
-/** Metrics for these ids, merged across every collection. */
-async function readMetricsAcrossCollections(settings, ids) {
-  const wanted = new Set(sanitizeMetricIds(ids));
-  const merged = { entries: {} };
-  for (const folder of await collectionFoldersWithIndex(settings)) {
-    const { metrics } = await readMetrics(settings, joinRepoPath(folder, 'metrics.json'));
-    const entries = metrics && typeof metrics === 'object' ? metrics.entries : null;
-    if (!entries || typeof entries !== 'object') continue;
-    for (const [id, value] of Object.entries(entries)) {
-      if (!wanted.size || wanted.has(id)) merged.entries[id] = value;
-    }
-  }
-  return merged;
+/** Read only the collections represented by the visible entries. Raw GitHub CDN reads do not consume the server's authenticated API quota. */
+async function readMetricsAcrossCollections(settings, ids, collectionBasePaths = {}) {
+  const folders = metricCollectionFoldersForIds(ids, collectionBasePaths, settings.basePath);
+  return readMetricsFromPublicCollections(settings, folders);
 }
 
 async function newestLibraryBasePath(settings) {
@@ -1664,7 +1662,7 @@ export default async function handler(request, response) {
     if (action === 'get-metrics') {
       const ids = sanitizeMetricIds(body?.ids);
       const hash = metricsVisitorHash(request, body);
-      const merged = await readMetricsAcrossCollections(settings, ids);
+      const merged = await readMetricsAcrossCollections(settings, ids, body?.collectionBasePaths || {});
       response.setHeader('Cache-Control', 'no-store');
       return response.status(200).json({ ok: true, metrics: metricCountsForIds(merged, ids, hash) });
     }
@@ -1676,7 +1674,7 @@ export default async function handler(request, response) {
       const hash = metricsVisitorHash(request, body);
       // Counters are written into the collection that actually holds the work,
       // so tracking a rotated work never creates a new empty collection.
-      const metricsPath = await metricsPathForEntry(settings, entryId);
+      const metricsPath = await metricsPathForEntry(settings, entryId, body?.collectionBasePath || body?.previewPath || '');
       response.setHeader('Cache-Control', 'no-store');
 
       if (metricAction === 'view') {
