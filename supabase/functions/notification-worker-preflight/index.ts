@@ -110,7 +110,28 @@ Deno.serve(async (request: Request) => {
     vapidPublicConfigured && vapidPrivateConfigured && vapidSubject && encryptionConfigured,
   );
 
-  // This endpoint is only a credential preflight; no delivery worker exists yet.
+  let runtimeResponse: Response;
+  try {
+    runtimeResponse = await fetch(
+      supabaseUrl + "/rest/v1/rpc/notification_worker_runtime_status",
+      { method: "POST", headers: authHeaders, body: "{}" },
+    );
+  } catch {
+    return json({ error: { code: "WORKER_RUNTIME_STATUS_UNAVAILABLE" } }, 503);
+  }
+  if (!runtimeResponse.ok) {
+    return json({ error: { code: "WORKER_RUNTIME_STATUS_UNAVAILABLE" } }, 503);
+  }
+  const runtimeRows = await runtimeResponse.json().catch(() => null);
+  const runtimeStatus = Array.isArray(runtimeRows) ? runtimeRows[0] : runtimeRows;
+  if (!runtimeStatus || typeof runtimeStatus !== "object") {
+    return json({ error: { code: "WORKER_RUNTIME_STATUS_INVALID" } }, 503);
+  }
+
+  const workerScheduled = runtimeStatus.worker_scheduled === true;
+  const pushReady = webPushKeysConfigured && workerScheduled;
+
+  // Readiness is reported separately by delivery channel.
   return json({
     ok: true,
     authenticated: true,
@@ -119,10 +140,16 @@ Deno.serve(async (request: Request) => {
       lookupHmacKeyConfigured: lookupHmacConfigured,
     },
     delivery: {
-      emailProviderConfigured,
-      webPushKeysConfigured,
-      workerImplemented: false,
-      ready: false,
+      push: {
+        keysConfigured: webPushKeysConfigured,
+        workerImplemented: true,
+        scheduled: workerScheduled,
+        ready: pushReady,
+      },
+      email: {
+        providerConfigured: emailProviderConfigured,
+        ready: false,
+      },
     },
   });
 });
