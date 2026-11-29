@@ -36,6 +36,6 @@ test('outbox claim uses row locks and a bounded retry lease', () => {
 
 test('all notification data is inaccessible to browser roles', () => {
   assert.match(migration, /ENABLE ROW LEVEL SECURITY/i);
-  assert.match(migration, /REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon, authenticated/i);
+  assert.match(migration, /REVOKE ALL ON TABLE public\\.notification_contacts FROM anon, authenticated/i);\n  assert.match(migration, /REVOKE ALL ON TABLE public\\.notification_push_subscriptions FROM anon, authenticated/i);\n  assert.match(migration, /REVOKE ALL ON TABLE public\\.notification_outbox FROM anon, authenticated/i);
   assert.match(migration, /service_role/i);
 });
