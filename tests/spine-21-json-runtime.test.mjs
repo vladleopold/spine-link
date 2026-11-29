@@ -21,6 +21,20 @@ runtimeSource.skins.default._0001_anniu2.weighted_mesh_smoke = {
   vertices: [1, 0, -10, -10, 1, 1, 1, 10, -10, 1, 1, 2, 0, 10, 1],
   hull: 3,
 };
+runtimeSource.events = { footstep: { int: 2, float: 0.5, string: 'step' } };
+runtimeSource.animations.animation.slots = {
+  _0000_anniu1: {
+    color: [{ time: 0, color: 'ffffffff', curve: 'stepped' }, { time: 0.5, color: 'ff0000ff' }],
+    attachment: [{ time: 0, name: '_0000_anniu1' }, { time: 0.5, name: null }],
+  },
+};
+runtimeSource.animations.animation.draworder = [
+  { time: 0, offsets: [{ slot: '_0000_anniu1', offset: 1 }] },
+  { time: 0.5, offsets: [] },
+];
+runtimeSource.animations.animation.events = [
+  { time: 0.25, name: 'footstep', int: 3, float: 1.25, string: 'left' },
+];
 const converted = convertSpine21JsonTo38(runtimeSource);
 assert.equal(converted.ok, true, JSON.stringify(converted.losses));
 const atlasText = "\nanniu.png\nsize: 216,161\nformat: RGBA8888\nfilter: Linear,Linear\nrepeat: none\n_0000_anniu1\n  rotate: false\n  xy: 2, 55\n  size: 206, 48\n  orig: 206, 48\n  offset: 0, 0\n  index: -1\n_0001_anniu2\n  rotate: false\n  xy: 2, 2\n  size: 165, 51\n  orig: 165, 51\n  offset: 0, 0\n  index: -1\n_0002_anniu3\n  rotate: false\n  xy: 2, 105\n  size: 212, 54\n  orig: 212, 54\n  offset: 0, 0\n  index: -1\n";
@@ -91,6 +105,22 @@ test('real anniu 2.1.27 conversion loads in Spine 3.8, exposes all clips and ren
     const loaded = await page.evaluate(() => window.__load);
     assert.equal(loaded.status, 'ready', loaded.error || 'Spine runtime did not load');
     assert.deepEqual(loaded.names, ['animation', 'animation2', 'animation3']);
+    const timelineChecks = await page.evaluate(() => {
+      const data = window.__spinePlayer.skeleton.data;
+      const animation = data.findAnimation('animation');
+      const types = animation.timelines.map((timeline) => timeline.constructor.name);
+      return {
+        hasSlotColor: types.some((name) => name === 'ColorTimeline'),
+        hasAttachment: types.some((name) => name === 'AttachmentTimeline'),
+        hasDrawOrder: types.some((name) => name === 'DrawOrderTimeline'),
+        hasEvent: types.some((name) => name === 'EventTimeline'),
+        eventDefinition: data.findEvent('footstep')?.stringValue,
+      };
+    });
+    assert.deepEqual(timelineChecks, {
+      hasSlotColor: true, hasAttachment: true, hasDrawOrder: true,
+      hasEvent: true, eventDefinition: 'step',
+    }, 'Spine 3.8 must parse slot, draw-order and event timelines');
     const meshChecks = await page.evaluate(() => {
       const skin = window.__spinePlayer.skeleton.data.findSkin('default');
       const slots = window.__spinePlayer.skeleton.data.slots;
