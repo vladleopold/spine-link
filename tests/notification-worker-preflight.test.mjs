@@ -53,7 +53,8 @@ test('preflight reports push and email readiness independently', () => {
   assert.match(worker, /scheduled:\s*workerScheduled/);
   assert.match(worker, /ready:\s*pushReady/);
   assert.match(worker, /providerConfigured:\s*emailProviderConfigured/);
-  assert.match(worker, /workerImplemented:\s*true/);\n  assert.match(worker, /ready:\s*emailProviderConfigured && encryptionConfigured && lookupHmacConfigured && workerScheduled/);
+  assert.match(worker, /workerImplemented:\s*true/);
+  assert.match(worker, /ready:\s*emailProviderConfigured && encryptionConfigured && lookupHmacConfigured && workerScheduled/);
   assert.doesNotMatch(worker, /claim_notification_outbox/);
   assert.doesNotMatch(worker, /net\.http_post/);
   assert.doesNotMatch(worker, /JSON\.stringify\([^)]*(?:resendKey|encryptionKey|vapidPrivateKey)/i);
