@@ -38,6 +38,7 @@ test('E2E uses the production upload API and awaits the licensed export result',
   assert.match(script, /https:\/\/spine-link\.vercel\.app/);
   assert.match(script, /stage-blob/);
   assert.match(script, /background-finalize-fast/);
+  assert.match(script, /finalized\.dispatch\?\.status,'dispatched'/);
   assert.match(script, /get-entry/);
   assert.match(script, /conversionStatus,'ready'/);
   assert.match(script, /status==='failed'/);
