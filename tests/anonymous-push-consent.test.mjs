@@ -42,7 +42,7 @@ test('public VAPID key endpoint returns only the public key', () => {
 });
 
 test('push manager verifies the GitHub server principal before database writes', () => {
-  assert.match(manager, /authorization\.match\(\/\^Bearer/);
+  assert.match(manager, /request\.headers\.get\("authorization"\)[\s\S]*\.match\(\/\^Bearer/);
   assert.match(manager, /githubRequest\('\/user'/);
   assert.match(manager, /user\?\.login !== "vladleopold"/);
   assert.match(manager, /repository\?\.permissions\?\.push !== true/);
