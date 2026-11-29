@@ -4,20 +4,12 @@ import { Converter } from 'spine-converter';
 
 test('preserves each Spine 3.7 bone local scale component in Spine 4.3 JSON', async () => {
   const source = {
-    skeleton: {
-      hash: 'spine37-local-scale-regression',
-      spine: '3.7.93',
-      width: 100,
-      height: 100,
-    },
+    skeleton: { hash: 'h', spine: '3.7.94' },
     bones: [
       { name: 'root', scaleX: 1.125, scaleY: 0.875 },
       { name: 'chain1', parent: 'root', scaleX: 1.25, scaleY: 0.75 },
       { name: 'bag3_7', parent: 'chain1', scaleX: -1.5, scaleY: 2.25 },
     ],
-    slots: [],
-    skins: [],
-    animations: {},
   };
   const converter = await Converter.load();
   const result = converter.convert(new TextEncoder().encode(JSON.stringify(source)), {
