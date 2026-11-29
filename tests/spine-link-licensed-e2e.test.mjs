@@ -38,6 +38,12 @@ test('workflow executes the real production E2E and retains diagnostics on failu
   assert.match(workflow, /GITHUB_STEP_SUMMARY/);
 });
 
+test('licensed E2E reports executor failure without waiting for conversion timeout', () => {
+  assert.match(script, /api\\.github\\.com\\/repos\\/vladleopold\\/spine\\/actions\\/runs/);
+  assert.match(script, /Spine-Link project export/);
+  assert.match(script, /executor.*failed|failed.*executor/i);
+});
+
 test('E2E uses the production upload API and awaits the licensed export result', () => {
   assert.match(script, /https:\/\/spine-link\.vercel\.app/);
   assert.match(script, /stage-blob/);
