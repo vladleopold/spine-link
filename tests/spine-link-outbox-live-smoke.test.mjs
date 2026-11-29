@@ -81,7 +81,7 @@ test('honours a primary GitHub rate-limit reset slightly longer than one hour', 
 
 test('per-action collection settings override the workflow default', () => {
   assert.match(workflow, /settings:body\?\.settings\?\?settings/);
-  assert.match(workflow, /action:'get-entry'[^]*settings:\{\.\.\.settings,basePath:actualPath\.split\('\\/'\)\[0\]\}/);
+  assert.match(workflow, /action:'get-entry'[^]*settings:collectionSettings/);
 });
 
 test('failed production smoke always attempts to delete its published fixture', () => {
