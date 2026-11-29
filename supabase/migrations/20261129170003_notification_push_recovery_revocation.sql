@@ -1,7 +1,7 @@
 -- Revoking an anonymous recovery key must revoke any push subscriptions
 -- associated with the account's uploads before private recovery metadata is removed.
--- Clear encrypted endpoint payloads and pending delivery receipts so no later
--- worker invocation can deliver notifications from a revoked consent scope.
+-- Purge encrypted endpoints and pending delivery receipts for every scoped row,
+-- including subscriptions revoked by an older application version.
 
 CREATE OR REPLACE FUNCTION public.revoke_notification_push_uploads(
   p_upload_ids text[]
@@ -12,7 +12,7 @@ SECURITY DEFINER
 SET search_path = pg_catalog, public
 AS $$
 DECLARE
-  v_revoked_ids uuid[];
+  v_subscription_ids uuid[];
   v_revoked_count integer := 0;
 BEGIN
   IF p_upload_ids IS NULL
@@ -34,26 +34,29 @@ BEGIN
       USING ERRCODE = '22023';
   END IF;
 
-  WITH revoked AS (
-    UPDATE public.notification_push_subscriptions AS subscription
-    SET revoked_at = coalesce(subscription.revoked_at, now()),
-        subscription_ciphertext = ''::bytea
-    WHERE subscription.upload_id = ANY(p_upload_ids)
-      AND subscription.revoked_at IS NULL
-    RETURNING subscription.id
-  )
-  SELECT coalesce(array_agg(revoked.id), ARRAY[]::uuid[])
-  INTO v_revoked_ids
-  FROM revoked;
+  SELECT coalesce(array_agg(subscription.id), ARRAY[]::uuid[])
+  INTO v_subscription_ids
+  FROM public.notification_push_subscriptions AS subscription
+  WHERE subscription.upload_id = ANY(p_upload_ids);
+
+  SELECT count(*)::integer
+  INTO v_revoked_count
+  FROM public.notification_push_subscriptions AS subscription
+  WHERE subscription.upload_id = ANY(p_upload_ids)
+    AND subscription.revoked_at IS NULL;
+
+  UPDATE public.notification_push_subscriptions AS subscription
+  SET revoked_at = coalesce(subscription.revoked_at, now()),
+      subscription_ciphertext = ''::bytea
+  WHERE subscription.id = ANY(v_subscription_ids);
 
   UPDATE public.notification_push_deliveries AS delivery
   SET status = 'dead',
       last_error = 'push_consent_revoked',
       updated_at = now()
-  WHERE delivery.subscription_id = ANY(v_revoked_ids)
+  WHERE delivery.subscription_id = ANY(v_subscription_ids)
     AND delivery.status = 'pending';
 
-  v_revoked_count := cardinality(v_revoked_ids);
   RETURN v_revoked_count;
 END;
 $$;
