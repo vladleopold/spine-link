@@ -68,7 +68,7 @@ page.on('response', response => {
             rotation: bone.rotation ?? 0,
           }))
         : [],
-      animationCount: Array.isArray(json?.animations) ? Object.keys(json.animations).length : 0,
+      animationCount: json?.animations && typeof json.animations === 'object' ? Object.keys(json.animations).length : 0,
     };
   })());
 });
