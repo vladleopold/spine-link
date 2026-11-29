@@ -378,3 +378,42 @@ test('resolves the active library once and lets a multi-file project reuse its c
     else process.env.GITHUB_BASE_PATH = previousGithubBasePath;
   }
 });
+
+
+test('write-preflight reads never trust public raw CDN when GitHub API is rate limited', async () => {
+  const previousFetch = globalThis.fetch;
+  let apiReads = 0;
+  let rawReads = 0;
+  globalThis.fetch = async (url) => {
+    const parsed = new URL(url);
+    if (parsed.hostname === 'api.github.com') {
+      apiReads++;
+      return new Response(JSON.stringify({ message: 'API rate limit exceeded' }), {
+        status: 403,
+        headers: { 'content-type': 'application/json', 'x-ratelimit-remaining': '0', 'retry-after': '120' },
+      });
+    }
+    if (parsed.hostname === 'raw.githubusercontent.com') {
+      rawReads++;
+      return new Response('stale cached content', { status: 200 });
+    }
+    throw new Error('Unexpected fetch: ' + parsed.href);
+  };
+
+  try {
+    await assert.rejects(
+      getGitHubContent({
+        owner: 'vladleopold', repo: 'spine-link', branch: 'main', token: 'test-only',
+      }, 'library_02/upload/images/portal-flare1.png', { allowPublicFallback: false }),
+      (error) => {
+        assert.equal(error.statusCode, 429);
+        assert.equal(error.retryAfter, 120);
+        return true;
+      },
+    );
+    assert.equal(apiReads, 1);
+    assert.equal(rawReads, 0, 'write preflight must not use a potentially stale CDN object SHA');
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
