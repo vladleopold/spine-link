@@ -2,10 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-const migration = fs.readFileSync(
+const baseMigration = fs.readFileSync(
   new URL('../supabase/migrations/20261129143000_notification_push_subscriptions.sql', import.meta.url),
   'utf8',
 );
+const deliveryMigration = fs.readFileSync(
+  new URL('../supabase/migrations/20261129145000_notification_push_delivery_worker.sql', import.meta.url),
+  'utf8',
+);
+const migration = baseMigration + '\n' + deliveryMigration;
 
 test('push subscriptions can belong directly to an upload with explicit consent metadata', () => {
   assert.match(migration, /ADD COLUMN IF NOT EXISTS upload_id text/);
