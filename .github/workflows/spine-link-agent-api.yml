@@ -25,6 +25,7 @@ on:
       - 'tests/spine-link-agent-sdk.test.mjs'
       - 'tests/agent-animation-api.test.mjs'
       - 'tests/preview-animation-identity.test.mjs'
+      - 'tests/project-import-dispatch.test.mjs'
       - 'scripts/spine-link-agent-publish.mjs'
       - 'docs/agent-animation-api.md'
       - 'vercel.json'
@@ -36,6 +37,7 @@ on:
       - 'lib/google-session.d.ts'
       - 'src/SpineApp.tsx'
       - 'tests/google-auth-guard.test.mjs'
+      - 'tests/project-import-dispatch.test.mjs'
       - '.github/workflows/spine-link-agent-api.yml'
   workflow_dispatch:
 
