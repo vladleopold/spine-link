@@ -9,7 +9,11 @@ test('licensed production E2E is scheduled and manually dispatchable, never PR-t
   assert.match(workflow, /^on:\n  workflow_dispatch:/m);
   assert.match(workflow, /schedule:\n\s+- cron:/);
   assert.doesNotMatch(workflow, /^  pull_request:/m);
-  assert.doesNotMatch(workflow, /^  push:/m);
+  assert.match(workflow, /^  push:\n    branches: \[main\]\n    paths:/m);
+  assert.match(workflow, /api\/github-upload\.js/);
+  assert.match(workflow, /api\/github-preview\.js/);
+  assert.match(workflow, /src\/\*\*/);
+  assert.match(workflow, /package-lock\.json/);
 });
 
 test('E2E has read-only repository permission and serialized production mutation', () => {
