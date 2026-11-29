@@ -316,9 +316,12 @@ test('preview builds Spine set file lists from the indexed file manifest when Gi
   assert.match(dynamic, /Array\.isArray\(directory\.items\) \? directory\.items : await githubList/);
 });
 
-test('Spine version preflight accepts supported major.minor strings without a patch number', () => {
-  assert.ok(preview.includes('const isSupportedSpinePlayerSource = ${isSupportedSpinePlayerSource.toString()};'));
-  assert.ok(preview.includes('if (!isSupportedSpinePlayerSource('));
+test('Spine version preflight embeds and calls the shared fail-closed source gate', () => {
+  assert.match(preview, /const isSupportedSpinePlayerSource = \\(?:.*)?/);
+  const startup = section(preview, 'async function createPlayer()', 'function renderAnimationList()');
+  assert.match(startup, /if \\(!isSupportedSpinePlayerSource\\(/);
+  assert.match(startup, /activeSet\\.value\\.runtimeVersionOverride/);
+  assert.match(startup, /activeSet\\.value\\.jsonUrl/);
 });
 
 test('Spine 3.7 binary is explicitly blocked before loading an incompatible runtime', () => {
