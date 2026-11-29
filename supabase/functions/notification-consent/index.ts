@@ -4,7 +4,7 @@ import {
   supabaseServiceHeaders,
 } from "./crypto.mjs";
 
-const NOTIFICATION_DELIVERY_WORKER_IMPLEMENTED = false;
+const NOTIFICATION_DELIVERY_WORKER_IMPLEMENTED = true;
 
 const json = (body: unknown, status = 200, origin = "") =>
   new Response(JSON.stringify(body), {
