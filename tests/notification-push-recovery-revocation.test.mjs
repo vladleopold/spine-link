@@ -24,6 +24,9 @@ test('bulk push revocation only updates active subscriptions in the supplied upl
   assert.match(migration, /UPDATE public\.notification_push_subscriptions/i);
   assert.match(migration, /upload_id = ANY\(p_upload_ids\)/i);
   assert.match(migration, /revoked_at IS NULL/i);
+  assert.match(migration, /subscription_ciphertext = ''::bytea/i);
+  assert.match(migration, /delivery\.status = 'dead'/i);
+  assert.match(migration, /delivery\.subscription_id = ANY\(v_subscription_ids\)/i);
   assert.match(migration, /cardinality\(p_upload_ids\) < 1/i);
   assert.match(migration, /cardinality\(p_upload_ids\) > 100/i);
 });
