@@ -1641,6 +1641,9 @@ export default async function handler(request, response) {
           ? await dispatchSpineProjectExport(settings, nextEntry, origin)
           : { status: 'unavailable', error: 'Spine Editor export disabled' }
         : await dispatchSpineExportWebm(settings, nextEntry, origin);
+      const notificationQueue = await enqueueFilesReadyAfterCommit(
+        settings, commit, indexPath, uploadId,
+      );
       if (dispatch?.status === 'failed') {
         console.error('[UPLOAD] Preview dispatch failed for committed upload', uploadId,
           String(dispatch.error || '').slice(0, 300));
@@ -1648,6 +1651,7 @@ export default async function handler(request, response) {
       return response.status(200).json({
         ok: true, path: workPath, indexed: true,
         dispatch,
+        notificationQueue,
         requiresSpineExport: isEditorProject,
         files: prepared.receipts.map((item, i) => ({ ...item, name: relativeFiles[i] })),
         github: { commitSha: String(commit?.commit?.sha || commit?.sha || '') },
@@ -2099,8 +2103,12 @@ export default async function handler(request, response) {
           writes.filter((write) => assetPaths.includes(write.path))),
       ];
 
+      let notificationQueue = { queued: false, reason: 'not_applicable' };
       if (finalize && nextEntry) {
         dispatch = await dispatchSpineExportWebm(settings, nextEntry, origin);
+        notificationQueue = await enqueueFilesReadyAfterCommit(
+          settings, commit, joinRepoPath(settings.basePath, 'index.json'), String(nextEntry.id || ''),
+        );
       }
 
       return response.status(200).json({
@@ -2110,6 +2118,7 @@ export default async function handler(request, response) {
         anchor,
         dataScience,
         dispatch,
+        notificationQueue,
         receipts,
         github: { commitSha: String(commit?.sha || ''), commitUrl: String(commit?.html_url || '') },
       });
