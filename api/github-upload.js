@@ -1,4 +1,5 @@
 import agentAnimationHandler from '../lib/agent-animation.js';
+import { createSpineRunnerRegistrationHandler } from '../lib/spine-runner-registration.js';
 import { createPublicUploaderEvidence } from '../lib/source-proof-privacy.js';
 import { mergeCollectionEntries } from '../lib/library-accounts.js';
 import { createRecoverySecret, normalizeRecoverySecret, hashRecoverySecret, addRecoveryHashToOwnedEntries, recoverEntriesByRecoveryHash, revokeRecoveryHashFromOwnedEntries, stripPrivateOwnerMetadata } from '../lib/anonymous-recovery.js';
@@ -10,6 +11,8 @@ import { libraryCollectionFromPreviewPath, isLibraryCollectionName, metricCollec
 import { verifyGoogleAccessToken } from '../lib/google-access-token.js';
 import { createGoogleSessionCookie, serializeGoogleSessionCookie, clearGoogleSessionCookie, readGoogleSessionCookie } from '../lib/google-session-cookie.js';
 import { githubErrorForResponse, shouldRetryGitHubResponse } from '../lib/github-rate-limit.js';
+const spineRunnerRegistrationHandler = createSpineRunnerRegistrationHandler();
+
 const defaultOwner = 'vladleopold';
 const defaultRepo = 'spine';
 const defaultBranch = 'main';
@@ -1301,8 +1304,11 @@ async function prepareStagedAssets(settings, uploadId, workPath, singles = [], a
 }
 
 export default async function handler(request, response) {
-  // Keep the public agent endpoint inside this existing Vercel function;
+  // Keep lightweight bootstrap endpoints inside existing Vercel functions;
   // the Hobby deployment limit is 12 serverless functions.
+  if (String(request.query?.__spine_link_runner_registration_v1 || '') === '1') {
+    return spineRunnerRegistrationHandler(request, response);
+  }
   if (String(request.query?.__spine_link_agent_v1 || '') === '1' ||
       /^\/api\/agent-animation(?:[/?]|$)/.test(String(request.url || ''))) {
     return agentAnimationHandler(request, response);
