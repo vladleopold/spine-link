@@ -139,7 +139,7 @@ test('push worker claims only eligible, consent-matching events and leaves verif
   assert.match(migration, /notification_push_subscriptions/);
   assert.match(migration, /consent_purpose = CASE/);
   assert.match(migration, /NOT EXISTS \([\s\S]*notification_contacts[\s\S]*status = 'verified'/);
-  assert.match(migration, /upload_id = candidate\.upload_id/);
+  assert.match(migration, /subscription.upload_id = item.upload_id/);
 });
 
 test('subscription decryption happens only inside the service-role RPC', () => {
