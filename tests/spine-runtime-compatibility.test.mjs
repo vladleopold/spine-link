@@ -25,6 +25,10 @@ test('accepts Spine 2.1 only when the source is a converted 3.8 JSON asset', () 
   assert.equal(isSupportedSpinePlayerSource(
     '2.2.0', false, '3.8', '/assets/anniu.json.spine38?v=fixture',
   ), false, 'other 2.x versions must remain blocked');
+  assert.equal(isSupportedSpinePlayerSource('3.8', false, '', '/assets/legacy.json'), true,
+    'supported major.minor 3.8 exports remain accepted');
+  assert.equal(isSupportedSpinePlayerSource('4.3', false, '', '/assets/current.json'), true,
+    'supported major.minor 4.3 exports remain accepted');
 });
 
 test('routes Spine 3.7 binary skeletons through the 4.3 conversion runtime', () => {
