@@ -73,7 +73,7 @@ test('email delivery can proceed when Web Push VAPID credentials are absent', ()
   assert.match(worker, /vapid: VapidCredentials \| null/);
   assert.match(worker, /if \(!vapid\)[\s\S]{0,160}pushPending\+\+/);
   assert.match(worker, /get_notification_vapid_credentials/);
-  assert.match(worker, /catch \{\s*vapidRows = \[\];\s*\}/);
+  assert.match(worker, /catch \{[\s\S]{0,200}vapidRows = \[\];\s*\}/);
   assert.doesNotMatch(worker, /VAPID_CREDENTIALS_UNAVAILABLE/);
 });
 
