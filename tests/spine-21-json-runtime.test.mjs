@@ -29,7 +29,7 @@ runtimeSource.animations.animation.slots = {
   },
 };
 runtimeSource.animations.animation.draworder = [
-  { time: 0, offsets: [{ slot: '_0000_anniu1', offset: 1 }] },
+  { time: 0, offsets: [{ slot: '_0000_anniu1', offset: -1 }] },
   { time: 0.5, offsets: [] },
 ];
 runtimeSource.animations.animation.events = [
