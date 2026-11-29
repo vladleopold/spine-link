@@ -79,19 +79,28 @@ test('permission errors preserve HTTP 403 instead of becoming rate limits', () =
 });
 
 
-test('GitHub Contents reads stop after a secondary rate-limit body even without rate headers', async () => {
+test('GitHub Contents rate limits try the public CDN once and preserve 429 when it is unavailable', async () => {
   const originalFetch = globalThis.fetch;
-  let calls = 0;
-  globalThis.fetch = async () => {
-    calls++;
-    return new Response(JSON.stringify({ message: 'API rate limit exceeded' }), { status: 403 });
+  let apiCalls = 0;
+  let rawCalls = 0;
+  globalThis.fetch = async (url) => {
+    if (new URL(url).hostname === 'api.github.com') {
+      apiCalls++;
+      return new Response(JSON.stringify({ message: 'API rate limit exceeded' }), { status: 403 });
+    }
+    if (new URL(url).hostname === 'raw.githubusercontent.com') {
+      rawCalls++;
+      return new Response('temporarily unavailable', { status: 503 });
+    }
+    throw new Error('Unexpected fetch: ' + url);
   };
   try {
     await assert.rejects(
       () => getGitHubContent({ owner: 'vladleopold', repo: 'spine', branch: 'main', token: 'test-token' }, 'library/index.json'),
       error => error.statusCode === 429 && error.status === 403,
     );
-    assert.equal(calls, 1);
+    assert.equal(apiCalls, 1);
+    assert.equal(rawCalls, 1);
   } finally {
     globalThis.fetch = originalFetch;
   }

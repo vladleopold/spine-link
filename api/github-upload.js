@@ -9,7 +9,7 @@ import { githubLibraryFoldersCache } from '../lib/github-library-folders-cache.j
 import { libraryCollectionFromPreviewPath, isLibraryCollectionName, metricCollectionFoldersForIds, readMetricsFromPublicCollections } from '../lib/github-metrics-collections.js';
 import { verifyGoogleAccessToken } from '../lib/google-access-token.js';
 import { createGoogleSessionCookie, serializeGoogleSessionCookie, clearGoogleSessionCookie, readGoogleSessionCookie } from '../lib/google-session-cookie.js';
-import { githubErrorForResponse, shouldRetryGitHubResponse } from '../lib/github-rate-limit.js';
+import { githubErrorForResponse, isGitHubRateLimitResponse, shouldRetryGitHubResponse } from '../lib/github-rate-limit.js';
 const defaultOwner = 'vladleopold';
 const defaultRepo = 'spine';
 const defaultBranch = 'main';
@@ -938,6 +938,30 @@ function githubFailure(verb, path, response, detail = '') {
   return githubErrorForResponse({ verb, path, response, message: detail });
 }
 
+async function readPublicGitHubContentAfterRateLimit(settings, path) {
+  const encodedBranch = encodeURIComponent(settings.branch).replace(/%2F/g, '/');
+  const encodedPath = cleanRepoPath(path).split('/').map(encodeURIComponent).join('/');
+  const rawUrl = 'https://raw.githubusercontent.com/' +
+    encodeURIComponent(settings.owner) + '/' + encodeURIComponent(settings.repo) + '/' +
+    encodedBranch + '/' + encodedPath + '?t=' + Date.now();
+
+  const response = await fetch(rawUrl, { signal: AbortSignal.timeout(12000) });
+  if (!response.ok) return undefined;
+
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const blobHeader = Buffer.from('blob ' + bytes.length + '\0', 'utf8');
+  const sha = createHash('sha1').update(Buffer.concat([blobHeader, bytes])).digest('hex');
+  return {
+    name: cleanRepoPath(path).split('/').at(-1) || '',
+    path: cleanRepoPath(path),
+    sha,
+    size: bytes.length,
+    encoding: 'base64',
+    content: bytes.toString('base64'),
+    download_url: rawUrl,
+  };
+}
+
 export async function getGitHubContent(settings, path) {
   const encodedPath = encodeURIComponent(path).replace(/%2F/g, '/');
   let response = null;
@@ -957,6 +981,17 @@ export async function getGitHubContent(settings, path) {
     if (attempt < GITHUB_RETRY_ATTEMPTS - 1) await new Promise(resolve => setTimeout(resolve, githubRetryDelay(attempt)));
   }
   if (response.status === 404) return null;
+  if (!response.ok && isGitHubRateLimitResponse(response, responseDetail)) {
+    // Public library content can still be read from GitHub's CDN when the
+    // authenticated REST quota is exhausted. Keep the canonical Git blob SHA
+    // so callers that subsequently write the index retain optimistic locking.
+    try {
+      const fallback = await readPublicGitHubContentAfterRateLimit(settings, path);
+      if (fallback) return fallback;
+    } catch {
+      // Preserve the original 429-class API error when the CDN is unavailable.
+    }
+  }
   if (!response.ok) throw withGitHubStatus(githubFailure('read', path, response, responseDetail), response, responseDetail);
   const data = await response.json();
   if (data?.encoding !== 'base64' || !data?.content) {
