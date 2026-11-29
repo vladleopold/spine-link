@@ -247,8 +247,10 @@ test('resolves the active library once and lets a multi-file project reuse its c
   const previousFetch = globalThis.fetch;
   const previousToken = process.env.GITHUB_TOKEN;
   const previousLibraryBasePath = process.env.LIBRARY_BASE_PATH;
+  const previousGithubBasePath = process.env.GITHUB_BASE_PATH;
   process.env.GITHUB_TOKEN = 'test-only';
   delete process.env.LIBRARY_BASE_PATH;
+  delete process.env.GITHUB_BASE_PATH;
   let rootReads = 0;
   let rawIndexReads = 0;
   const json = (data, status = 200) => new Response(JSON.stringify(data), { status });
@@ -304,5 +306,7 @@ test('resolves the active library once and lets a multi-file project reuse its c
     else process.env.GITHUB_TOKEN = previousToken;
     if (previousLibraryBasePath === undefined) delete process.env.LIBRARY_BASE_PATH;
     else process.env.LIBRARY_BASE_PATH = previousLibraryBasePath;
+    if (previousGithubBasePath === undefined) delete process.env.GITHUB_BASE_PATH;
+    else process.env.GITHUB_BASE_PATH = previousGithubBasePath;
   }
 });
