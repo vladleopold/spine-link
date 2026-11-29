@@ -61,7 +61,7 @@ Deno.serve(async (request: Request) => {
 
   let result: Response;
   try {
-    result = await fetch(supabaseUrl + "/rest/v1/rpc/get_notification_crypto_status", {
+    result = await fetch(supabaseUrl + "/rest/v1/rpc/get_notification_vapid_public_key", {
       method: "POST",
       headers,
       body: "{}",
@@ -71,16 +71,11 @@ Deno.serve(async (request: Request) => {
     return json({ error: { code: "CONFIG_LOOKUP_UNAVAILABLE" } }, 503);
   }
   if (!result.ok) return json({ error: { code: "CONFIG_LOOKUP_UNAVAILABLE" } }, 503);
-  const status = await result.json().catch(() => null);
-  if (!status || status.vapidConfigured !== true ||
-      typeof status.vapidPublicKey !== "string" ||
-      !/^[A-Za-z0-9_-]{87}$/.test(status.vapidPublicKey)) {
+  const publicKey = await result.json().catch(() => null);
+  if (typeof publicKey !== "string" || !/^[A-Za-z0-9_-]{87}$/.test(publicKey)) {
     return json({ error: { code: "PUSH_NOT_CONFIGURED" } }, 503);
   }
 
   // A VAPID public key is intentionally public. The private key remains in Vault.
-  return json({
-    publicKey: status.vapidPublicKey,
-    subject: APP_ORIGIN,
-  });
+  return json({ publicKey, subject: APP_ORIGIN });
 });
