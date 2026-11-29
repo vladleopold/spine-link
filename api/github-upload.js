@@ -23,6 +23,7 @@ import { metricCountsForIds, parseMetricsJson, sanitizeMetricId, sanitizeMetricI
 import { appendAssetVersion, assetVersionForEntry } from '../lib/asset-version.js';
 import { inspectRuntimeAssetBundle, inspectRuntimeAssetSet } from '../lib/runtime-acceptance.js';
 import { isValidSpineAtlasHeader } from '../lib/spine-atlas-integrity.js';
+import { enqueueFilesReadyNotification } from '../lib/notification-outbox-client.js';
 
 const CENSORSHIP_FILE = 'library/censorship.json';
 
@@ -1173,6 +1174,31 @@ async function commitGitHubChanges(settings, { writes, stagedBlobs = [], deletio
 
 // Receipts for the batch commit: one commit covers every path, so the per-file
 // identity is the blob sha the client hashes back into its source proof.
+async function enqueueFilesReadyAfterCommit(settings, commit, indexPath, uploadId) {
+  if (!process.env.SUPABASE_URL && !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    return { queued: false, reason: 'not_configured' };
+  }
+  try {
+    const commitSha = String(commit?.sha || '');
+    const treeSha = String(commit?.tree?.sha || '');
+    if (!/^[a-f0-9]{40}$/i.test(commitSha) || !/^[a-f0-9]{40}$/i.test(treeSha)) {
+      throw new Error('GitHub did not return a verified commit/tree receipt');
+    }
+    const tree = await githubApi(settings, 'GET',
+      '/repos/' + settings.owner + '/' + settings.repo + '/git/trees/' + treeSha + '?recursive=1');
+    const indexBlob = (Array.isArray(tree?.tree) ? tree.tree : [])
+      .find(item => item?.type === 'blob' && item.path === indexPath);
+    const indexSha = String(indexBlob?.sha || '');
+    if (!/^[a-f0-9]{40}$/i.test(indexSha)) {
+      throw new Error('Committed library index blob receipt is missing');
+    }
+    return await enqueueFilesReadyNotification({ uploadId, commitSha, indexSha });
+  } catch (error) {
+    console.error('[UPLOAD] files_ready outbox enqueue failed:', String(error?.message || error).slice(0, 500));
+    return { queued: false, reason: 'enqueue_failed' };
+  }
+}
+
 function publicBatchReceipts(commit, writes) {
   const commitSha = String(commit?.sha || '');
   const commitUrl = String(commit?.html_url || '');
