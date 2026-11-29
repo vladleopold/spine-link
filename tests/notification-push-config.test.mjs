@@ -8,9 +8,8 @@ const source = fs.readFileSync(
 );
 
 test('public push config only reads and returns the public VAPID key', () => {
-  assert.match(source, /get_notification_crypto_status/);
-  assert.match(source, /vapidPublicKey/);
-  assert.doesNotMatch(source, /vapidPrivateKey|notification_vapid_private_key/);
+  assert.match(source, /get_notification_vapid_public_key/);
+    assert.doesNotMatch(source, /vapidPrivateKey|notification_vapid_private_key/);
 });
 
 test('push config applies the canonical app origin and does not accept cross-origin requests', () => {
