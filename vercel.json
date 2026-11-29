@@ -467,7 +467,7 @@
     },
     {
       "source": "/assets/library/:id/generated-preview.webp",
-      "destination": "/api/github-generated-thumbnail?id=:id"
+      "destination": "/api/github-generated-preview-webm?id=:id&format=thumbnail"
     },
     {
       "source": "/assets/library/:id/generated-preview.webm",
