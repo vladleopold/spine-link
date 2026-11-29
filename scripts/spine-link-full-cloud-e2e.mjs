@@ -7,6 +7,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
+import { retryRateLimitedE2EAction } from './lib/e2e-rate-limit-retry.mjs';
 
 const site='https://spine-link.vercel.app';
 const id='licensed-e2e-'+new Date().toISOString().replace(/[:.]/g,'-');
@@ -25,17 +26,41 @@ assert.equal(imageFiles.length>=30,true,'expected authentic official image folde
 let collection='',basePath='',published=false,deleted=false;
 
 async function call(action,body, collectionOverride='') {
-  const result=await fetch(site+'/api/github-upload',{
-    method:'POST',
-    headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({action,anonymousAccount,settings:{
-      ...settings,...(collectionOverride?{basePath:collectionOverride}:{})},...body}),
-    signal:AbortSignal.timeout(110000),
+  const requestBody = JSON.stringify({
+    action,
+    anonymousAccount,
+    settings: {
+      ...settings,
+      ...(collectionOverride ? { basePath: collectionOverride } : {}),
+    },
+    ...body,
   });
-  const text=await result.text();
-  let data;try{data=JSON.parse(text)}catch{data={error:text.slice(0,300)}}
-  if(!result.ok || !data.ok) throw Error(action+' HTTP '+result.status+' '+JSON.stringify(data).slice(0,500));
-  return data;
+  return retryRateLimitedE2EAction(action, async () => {
+    const result = await fetch(site + '/api/github-upload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: requestBody,
+      signal: AbortSignal.timeout(110000),
+    });
+    const text = await result.text();
+    let data;
+    try { data = JSON.parse(text); }
+    catch { data = { error: text.slice(0, 300) }; }
+    return {
+      status: result.status,
+      ok: result.ok,
+      retryAfter: result.headers.get('Retry-After'),
+      data,
+    };
+  }, {
+    maxAttempts: 2,
+    maxWaitSeconds: 1800,
+    sleep: delay,
+    onRetry: ({ action: retryAction, retryAfterSeconds }) => {
+      console.warn('GitHub API rate limit while ' + retryAction +
+        '; waiting ' + retryAfterSeconds + 's for reset before one safe retry');
+    },
+  });
 }
 
 async function stage(file) {
