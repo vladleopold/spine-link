@@ -6806,7 +6806,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
                     Revoke push subscription
                   </button>
                 </div>
-                <p>Permission is requested only after you choose Enable. Your recovery key is used once to verify ownership and is never stored by this browser.</p>
+                <p>Permission is requested only after you choose Enable. Your recovery key is used once to verify ownership and is never stored by this browser. The push endpoint is HMAC-indexed and the encrypted subscription is linked only to your verified uploads. Messages contain generic upload-status or recovery updates; revoke access here at any time.</p>
               </div>
               {recoveryError && <div className="library-error">{recoveryError}</div>}
               {recoveryStatus && <div className="anonymous-recovery-status" role="status">{recoveryStatus}</div>}
