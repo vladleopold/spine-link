@@ -9,7 +9,7 @@ const migration = fs.readFileSync(
 
 test('push subscriptions can belong directly to an upload with explicit consent metadata', () => {
   assert.match(migration, /ADD COLUMN IF NOT EXISTS upload_id text/);
-  assert.match(migration, /ALTER COLUMN contact_id DROP NOT NULL/);
+  assert.match(migration, /ALTER COLUMN contact_id DROP NOT NULL[\s\S]*ALTER COLUMN upload_id SET NOT NULL[\s\S]*ALTER COLUMN consent_purpose SET NOT NULL[\s\S]*ALTER COLUMN consented_at SET NOT NULL/);
   assert.match(migration, /consent_purpose/);
   assert.match(migration, /consented_at timestamptz/);
   assert.match(migration, /notification_push_upload_endpoint_active_idx/);
@@ -20,6 +20,7 @@ test('push subscription registration validates endpoint, keys, purpose and uploa
   assert.match(migration, /p_consent_purpose NOT IN \('upload_status', 'recovery'\)/);
   assert.match(migration, /endpoint_value !~ '\^https:\/\//);
   assert.match(migration, /p256dh_value !~/);
+  assert.match(migration, /octet_length\(p_subscription::text\) > 8192/);
   assert.match(migration, /p256dh_value IS NULL OR p256dh_value !~/);
   assert.match(migration, /auth_value IS NULL OR auth_value !~/);
   assert.match(migration, /p_consent_purpose IS NULL OR p_consent_purpose NOT IN/);
