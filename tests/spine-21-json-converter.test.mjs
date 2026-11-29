@@ -169,3 +169,60 @@ test('rejects invalid slot references, event references and draw order offsets',
   assert.ok(result.losses.some((loss) => loss.reason === 'unknown-event-reference'));
   assert.ok(result.losses.some((loss) => loss.reason === 'invalid-draw-order-offset'));
 });
+
+
+test('converts Spine 2.1 FFD timelines into Spine 3.8 mesh deform timelines', () => {
+  const source = structuredClone(anniu);
+  source.skins.default._0000_anniu1.mesh = {
+    type: 'mesh', uvs: [0, 0, 1, 0, 1, 1, 0, 1],
+    triangles: [0, 1, 2, 2, 3, 0],
+    vertices: [-10, -10, 10, -10, 10, 10, -10, 10], hull: 4,
+  };
+  source.skins.default._0001_anniu2.weighted = {
+    type: 'mesh', uvs: [0, 0, 1, 0, 1, 1], triangles: [0, 1, 2],
+    vertices: [1, 0, -10, -10, 1, 1, 1, 10, -10, 1, 1, 2, 0, 10, 1], hull: 3,
+  };
+  source.animations.animation.ffd = {
+    default: {
+      _0000_anniu1: {
+        mesh: [
+          { time: 0, vertices: [0, 0, 1, 2, 3, 4, 0, 0] },
+          { time: 0.5, offset: 2, vertices: [5, 6] },
+        ],
+      },
+      _0001_anniu2: {
+        weighted: [{ time: 0, offset: 2, vertices: [7, 8] }],
+      },
+    },
+  };
+  const result = convertSpine21JsonTo38(source);
+  assert.equal(result.ok, true, JSON.stringify(result.losses));
+  const deform = result.data.animations.animation.deform;
+  assert.deepEqual(deform.default._0000_anniu1.mesh, source.animations.animation.ffd.default._0000_anniu1.mesh);
+  assert.deepEqual(deform.default._0001_anniu2.weighted, source.animations.animation.ffd.default._0001_anniu2.weighted);
+  assert.equal(result.data.animations.animation.ffd, undefined);
+});
+
+test('rejects FFD timelines that reference non-mesh attachments or exceed deform vertex bounds', () => {
+  const source = structuredClone(anniu);
+  source.skins.default._0000_anniu1.mesh = {
+    type: 'mesh', uvs: [0, 0, 1, 0], triangles: [0, 1, 1],
+    vertices: [0, 0, 1, 0], hull: 2,
+  };
+  source.animations.animation.ffd = {
+    default: {
+      _0000_anniu1: {
+        mesh: [{ time: 0, offset: 3, vertices: [1, 2] }],
+        missing: [{ time: 0, vertices: [1, 2] }],
+      },
+      _0001_anniu2: {
+        region: [{ time: 0, vertices: [1, 2] }],
+      },
+    },
+  };
+  const result = convertSpine21JsonTo38(source);
+  assert.equal(result.ok, false);
+  assert.ok(result.losses.some((loss) => loss.reason === 'unknown-deform-attachment-reference'));
+  assert.ok(result.losses.some((loss) => loss.reason === 'invalid-deform-vertex-range'));
+  assert.equal(result.data, null);
+});

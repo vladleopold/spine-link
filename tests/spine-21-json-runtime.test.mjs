@@ -22,6 +22,19 @@ runtimeSource.skins.default._0001_anniu2.weighted_mesh_smoke = {
   hull: 3,
 };
 runtimeSource.events = { footstep: { int: 2, float: 0.5, string: 'step' } };
+runtimeSource.animations.animation.ffd = {
+  default: {
+    _0000_anniu1: {
+      mesh_smoke: [
+        { time: 0, vertices: [0, 0, 0, 0, 0, 0, 0, 0] },
+        { time: 0.5, vertices: [0, 0, 1, 1, 0, 0, 0, 0] },
+      ],
+    },
+    _0001_anniu2: {
+      weighted_mesh_smoke: [{ time: 0, offset: 2, vertices: [1, 1] }],
+    },
+  },
+};
 runtimeSource.animations.animation.slots = {
   _0000_anniu1: {
     color: [{ time: 0, color: 'ffffffff', curve: 'stepped' }, { time: 0.5, color: 'ff0000ff' }],
@@ -117,12 +130,13 @@ test('real anniu 2.1.27 conversion loads in Spine 3.8, exposes all clips and ren
         hasAttachment: types.some((name) => name === 'AttachmentTimeline'),
         hasDrawOrder: types.some((name) => name === 'DrawOrderTimeline'),
         hasEvent: types.some((name) => name === 'EventTimeline'),
+        hasDeform: types.some((name) => name === 'DeformTimeline'),
         eventDefinition: data.findEvent('footstep')?.stringValue,
       };
     });
     assert.deepEqual(timelineChecks, {
       hasSlotColor: true, hasAttachment: true, hasDrawOrder: true,
-      hasEvent: true, eventDefinition: 'step',
+      hasEvent: true, hasDeform: true, eventDefinition: 'step',
     }, 'Spine 3.8 must parse slot, draw-order and event timelines');
     const meshChecks = await page.evaluate(() => {
       const skin = window.__spinePlayer.skeleton.data.findSkin('default');
