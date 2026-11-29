@@ -1501,8 +1501,8 @@ export default async function handler(request, response) {
       const validatedAssetContents = new Map();
       if (body?.entry?.sourceKind !== 'spine-project') {
         for (const asset of prepared.committed) {
-          if (!/\\.(?:atlas(?:\\.txt|\\.docx)?|json)$/i.test(asset.path)) continue;
-          if (/\\.atlas(?:\\.txt|\\.docx)?$/i.test(asset.path) && (asset.bytes < 24 || asset.bytes > 2_000_000)) {
+          if (!/\.(?:atlas(?:\.txt|\.docx)?|json)$/i.test(asset.path)) continue;
+          if (/\.atlas(?:\.txt|\.docx)?$/i.test(asset.path) && (asset.bytes < 24 || asset.bytes > 2_000_000)) {
             return response.status(422).json({ error: 'Invalid Spine atlas size or format' });
           }
           const blob = await githubApi(settings, 'GET',
@@ -1510,13 +1510,13 @@ export default async function handler(request, response) {
           if (blob?.encoding !== 'base64' || !blob.content) {
             return response.status(422).json({ error: 'Staged Spine asset could not be validated' });
           }
-          const bytes = Buffer.from(String(blob.content).replace(/\\s/g, ''), 'base64');
+          const bytes = Buffer.from(String(blob.content).replace(/\s/g, ''), 'base64');
           if (bytes.byteLength !== asset.bytes ||
               createHash('sha256').update(bytes).digest('hex') !== asset.sha256) {
             return response.status(422).json({ error: 'Staged Spine asset checksum mismatch' });
           }
           const content = bytes.toString('utf8');
-          if (/\\.atlas(?:\\.txt|\\.docx)?$/i.test(asset.path) && !isValidSpineAtlasHeader(content)) {
+          if (/\.atlas(?:\.txt|\.docx)?$/i.test(asset.path) && !isValidSpineAtlasHeader(content)) {
             return response.status(422).json({
               error: 'Invalid Spine atlas: expected text page declarations and image filenames',
               acceptance: 'rejected-corrupt-atlas',
