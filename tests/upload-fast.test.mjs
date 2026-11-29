@@ -7,7 +7,7 @@ test('falls back to public raw GitHub content on API rate limits and computes th
   const previousFetch = globalThis.fetch;
   const content = Buffer.from(JSON.stringify([{ id: 'existing-entry' }]));
   const expectedSha = createHash('sha1')
-    .update(Buffer.concat([Buffer.from('blob ' + content.length + '\\0'), content]))
+    .update(Buffer.concat([Buffer.from('blob ' + content.length + '\0'), content]))
     .digest('hex');
   let apiReads = 0;
   let rawReads = 0;
