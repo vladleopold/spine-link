@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { inspectSpine37RuntimeControlState } from '../lib/spine37-runtime-control.js';
 
 const previewSource = readFileSync(new URL('../api/github-preview.js', import.meta.url), 'utf8');
+const appSource = readFileSync(new URL('../src/SpineApp.tsx', import.meta.url), 'utf8');
 
 test('accepts only the identity runtime scale used by Spine-Link previews', () => {
   assert.deepEqual(
@@ -41,4 +42,10 @@ test('the production preview enforces identity runtime scale before reporting re
   const readyIndex = previewSource.indexOf('playerContainer.dataset.previewStatus = "ready"');
   assert.ok(guardIndex >= 0 && readyIndex > guardIndex,
     'the converted 3.7 preview must fail closed before it can become ready');
+});
+
+test('Spine-Link player code does not mutate whole-skeleton scale or flip at runtime', () => {
+  const runtimeMutation = /(?:skeleton|(?:loadedPlayer|player)\\.skeleton)\\.(?:scaleX|scaleY|flipX|flipY)\\s*=|(?:skeleton|(?:loadedPlayer|player)\\.skeleton)\\.setScale\\s*\\(/;
+  assert.doesNotMatch(previewSource, runtimeMutation);
+  assert.doesNotMatch(appSource, runtimeMutation);
 });
