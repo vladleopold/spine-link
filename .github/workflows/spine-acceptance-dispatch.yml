@@ -36,7 +36,7 @@ jobs:
           const route=s.slice(s.indexOf("if (action === 'background-finalize-fast')"),
             s.indexOf("if (action === 'background-finalize-index')"));
           assert.match(route,/await dispatchSpineExportWebm\(settings, nextEntry, origin\)/);
-          assert.match(route,/inspectRuntimeAssetSet\(relativeFiles\)/);
+          assert.match(route,/inspectRuntimeAssetBundle\(runtimeBundleFiles\)/);
           assert.doesNotMatch(route,/dispatchSpineExportWebm\(settings, nextEntry, origin\)\.catch/);
           console.log('PASS no orphaned asynchronous preview dispatch on main upload route');
           JS
