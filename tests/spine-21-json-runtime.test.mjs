@@ -78,9 +78,11 @@ test('real anniu 2.1.27 conversion loads in Spine 3.8, exposes all clips and ren
     assert.deepEqual(loaded.names, ['animation', 'animation2', 'animation3']);
 
     await page.waitForTimeout(250);
-    const visiblePixels = await page.locator('#player canvas').evaluate(async (canvas) => {
+    const canvasLocator = page.locator('#player canvas');
+    const canvasShot = await canvasLocator.screenshot();
+    const visiblePixels = await page.evaluate(async (imageBase64) => {
       const image = new Image();
-      image.src = canvas.toDataURL();
+      image.src = 'data:image/png;base64,' + imageBase64;
       await image.decode();
       const probe = document.createElement('canvas');
       probe.width = image.width;
@@ -91,15 +93,21 @@ test('real anniu 2.1.27 conversion loads in Spine 3.8, exposes all clips and ren
       let count = 0;
       for (let i = 3; i < pixels.length; i += 4) if (pixels[i] > 0) count++;
       return count;
-    });
-    const canvasSize = await page.locator('#player canvas').evaluate((canvas) => ({ width: canvas.width, height: canvas.height }));
-    assert.ok(visiblePixels > 0, 'runtime canvas must contain rendered texture pixels; canvas=' + JSON.stringify(canvasSize));
+    }, canvasShot.toString('base64'));
+    const diagnostics = await page.evaluate(() => ({
+      canvas: { width: document.querySelector('#player canvas')?.width, height: document.querySelector('#player canvas')?.height },
+      slots: window.__spinePlayer.skeleton.slots.map((slot) => ({
+        name: slot.data.name,
+        attachment: slot.attachment ? slot.attachment.name : null,
+      })),
+    }));
+    assert.ok(visiblePixels > 0, 'runtime canvas must contain rendered texture pixels; ' + JSON.stringify(diagnostics));
 
     await page.waitForTimeout(180);
-    const frameA = await page.locator('#player canvas').evaluate((canvas) => canvas.toDataURL());
+    const frameA = await canvasLocator.screenshot();
     await page.waitForTimeout(220);
-    const frameB = await page.locator('#player canvas').evaluate((canvas) => canvas.toDataURL());
-    assert.notEqual(frameA, frameB, 'animation must produce pixel changes over time');
+    const frameB = await canvasLocator.screenshot();
+    assert.notDeepEqual(frameA, frameB, 'animation must produce pixel changes over time');
 
     for (const name of ['animation2', 'animation3']) {
       const selected = await page.evaluate((animationName) => {
