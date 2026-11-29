@@ -26,8 +26,8 @@ test('service-role credentials are read only inside the Edge Function', () => {
 
 test('modern Supabase secret keys use apikey only while legacy JWTs keep Bearer fallback', () => {
   assert.match(source, /const current = String\(keys\.default \|\| ''\)\.trim\(\)/);
-  assert.match(source, /return \{ url, key: current, legacyJwt: false \}/);
-  assert.match(source, /return legacy \? \{ url, key: legacy, legacyJwt: true \} : null/);
+  assert.match(source, /database = \{ url: supabaseUrl, key: current, legacyJwt: false \}/);
+  assert.match(source, /database = \{ url: supabaseUrl, key: legacy, legacyJwt: true \}/);
   assert.match(source, /if \(database\.legacyJwt\) headers\.Authorization = "Bearer " \+ database\.key/);
   assert.doesNotMatch(source, /Authorization:\s*'Bearer '\s*\+\s*serviceKey/);
 });
