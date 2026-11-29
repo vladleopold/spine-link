@@ -1184,11 +1184,21 @@ async function enqueueFilesReadyAfterCommit(settings, commit, indexPath, uploadI
     if (!/^[a-f0-9]{40}$/i.test(commitSha) || !/^[a-f0-9]{40}$/i.test(treeSha)) {
       throw new Error('GitHub did not return a verified commit/tree receipt');
     }
-    const tree = await githubApi(settings, 'GET',
-      '/repos/' + settings.owner + '/' + settings.repo + '/git/trees/' + treeSha + '?recursive=1');
-    const indexBlob = (Array.isArray(tree?.tree) ? tree.tree : [])
-      .find(item => item?.type === 'blob' && item.path === indexPath);
-    const indexSha = String(indexBlob?.sha || '');
+    // Walk one tree level at a time. Recursive Git Trees responses are
+    // truncated for large repositories; a shallow path walk remains complete.
+    const parts = indexPath.split('/').filter(Boolean);
+    let currentTreeSha = treeSha;
+    let indexSha = '';
+    for (let position = 0; position < parts.length; position += 1) {
+      const tree = await githubApi(settings, 'GET',
+        '/repos/' + settings.owner + '/' + settings.repo + '/git/trees/' + currentTreeSha);
+      const item = (Array.isArray(tree?.tree) ? tree.tree : [])
+        .find(candidate => candidate?.path === parts[position]);
+      if (!item) break;
+      if (position === parts.length - 1 && item.type === 'blob') indexSha = String(item.sha || '');
+      else if (item.type === 'tree') currentTreeSha = String(item.sha || '');
+      else break;
+    }
     if (!/^[a-f0-9]{40}$/i.test(indexSha)) {
       throw new Error('Committed library index blob receipt is missing');
     }
