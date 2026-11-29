@@ -1,0 +1,279 @@
+-- Issue #43: per-recipient idempotent Web Push delivery receipts and worker RPCs.
+
+ALTER TABLE public.notification_outbox
+  DROP CONSTRAINT notification_outbox_status_check;
+
+ALTER TABLE public.notification_outbox
+  ADD CONSTRAINT notification_outbox_status_check
+  CHECK (status IN ('pending', 'processing', 'sent', 'dead', 'skipped'));
+
+ALTER TABLE public.notification_outbox
+  ADD CONSTRAINT skipped_outbox_has_timestamp
+  CHECK (status <> 'skipped' OR sent_at IS NOT NULL);
+
+CREATE TABLE IF NOT EXISTS public.notification_push_deliveries (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  outbox_id uuid NOT NULL REFERENCES public.notification_outbox(id) ON DELETE CASCADE,
+  subscription_id uuid NOT NULL REFERENCES public.notification_push_subscriptions(id) ON DELETE CASCADE,
+  status text NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'sent', 'dead')),
+  attempt_count integer NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
+  provider_message_id text,
+  last_error text,
+  sent_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (outbox_id, subscription_id),
+  CHECK (status <> 'sent' OR sent_at IS NOT NULL)
+);
+
+CREATE INDEX IF NOT EXISTS notification_push_deliveries_pending_idx
+  ON public.notification_push_deliveries (outbox_id, status)
+  WHERE status = 'pending';
+
+CREATE INDEX IF NOT EXISTS notification_push_deliveries_subscription_idx
+  ON public.notification_push_deliveries (subscription_id, created_at DESC);
+
+ALTER TABLE public.notification_push_deliveries ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.notification_push_deliveries FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.notification_push_deliveries TO service_role;
+
+CREATE OR REPLACE FUNCTION public.get_notification_vapid_credentials()
+RETURNS TABLE (
+  public_key text,
+  private_key text,
+  subject text
+)
+LANGUAGE sql
+SECURITY DEFINER
+STABLE
+SET search_path = pg_catalog, vault
+AS $$
+  SELECT
+    (SELECT decrypted_secret FROM vault.decrypted_secrets
+      WHERE name = 'notification_vapid_public_key' LIMIT 1),
+    (SELECT decrypted_secret FROM vault.decrypted_secrets
+      WHERE name = 'notification_vapid_private_key' LIMIT 1),
+    'https://spine-link.vercel.app'::text;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_notification_vapid_credentials()
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_notification_vapid_credentials()
+  TO service_role;
+
+CREATE OR REPLACE FUNCTION public.prepare_notification_push_deliveries(
+  p_outbox_id uuid,
+  p_lease_token uuid
+)
+RETURNS TABLE (
+  subscription_id uuid,
+  status text,
+  subscription_data jsonb
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, vault, extensions, public
+AS $$
+DECLARE
+  v_upload_id text;
+  v_event_type text;
+  v_consent_purpose text;
+  v_encryption_key text;
+BEGIN
+  SELECT item.upload_id, item.event_type
+  INTO v_upload_id, v_event_type
+  FROM public.notification_outbox AS item
+  WHERE item.id = p_outbox_id
+    AND item.status = 'processing'
+    AND item.lease_token = p_lease_token
+    AND item.locked_until > now()
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'outbox item is not leased or lease token is stale'
+      USING ERRCODE = 'P0002';
+  END IF;
+
+  v_consent_purpose := CASE
+    WHEN v_event_type = 'recovery_available' THEN 'recovery'
+    ELSE 'upload_status'
+  END;
+
+  INSERT INTO public.notification_push_deliveries (outbox_id, subscription_id)
+  SELECT p_outbox_id, subscription.id
+  FROM public.notification_push_subscriptions AS subscription
+  WHERE subscription.upload_id = v_upload_id
+    AND subscription.consent_purpose = v_consent_purpose
+    AND subscription.revoked_at IS NULL
+  ON CONFLICT (outbox_id, subscription_id) DO NOTHING;
+
+  IF EXISTS (
+    SELECT 1
+    FROM public.notification_push_deliveries AS delivery
+    WHERE delivery.outbox_id = p_outbox_id
+      AND delivery.status = 'pending'
+  ) THEN
+    SELECT decrypted_secret
+    INTO v_encryption_key
+    FROM vault.decrypted_secrets
+    WHERE name = 'notification_encryption_key'
+    LIMIT 1;
+
+    IF v_encryption_key IS NULL THEN
+      RAISE EXCEPTION 'notification encryption key is unavailable'
+        USING ERRCODE = '55000';
+    END IF;
+  END IF;
+
+  RETURN QUERY
+  SELECT
+    delivery.subscription_id,
+    delivery.status,
+    CASE
+      WHEN delivery.status = 'pending' THEN
+        extensions.pgp_sym_decrypt(subscription.subscription_ciphertext, v_encryption_key)::jsonb
+      ELSE NULL::jsonb
+    END
+  FROM public.notification_push_deliveries AS delivery
+  JOIN public.notification_push_subscriptions AS subscription
+    ON subscription.id = delivery.subscription_id
+  WHERE delivery.outbox_id = p_outbox_id
+  ORDER BY delivery.created_at, delivery.subscription_id;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.prepare_notification_push_deliveries(uuid, uuid)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.prepare_notification_push_deliveries(uuid, uuid)
+  TO service_role;
+
+CREATE OR REPLACE FUNCTION public.record_notification_push_result(
+  p_outbox_id uuid,
+  p_lease_token uuid,
+  p_subscription_id uuid,
+  p_success boolean,
+  p_permanent boolean,
+  p_revoke_subscription boolean,
+  p_provider_message_id text,
+  p_error text
+)
+RETURNS text
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+DECLARE
+  v_status text;
+BEGIN
+  IF p_success IS NULL OR p_permanent IS NULL OR p_revoke_subscription IS NULL
+     OR (p_success AND p_permanent)
+     OR (p_revoke_subscription AND (p_success OR NOT p_permanent)) THEN
+    RAISE EXCEPTION 'invalid push delivery result'
+      USING ERRCODE = '22023';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.notification_outbox AS item
+    WHERE item.id = p_outbox_id
+      AND item.status = 'processing'
+      AND item.lease_token = p_lease_token
+      AND item.locked_until > now()
+  ) THEN
+    RAISE EXCEPTION 'outbox item is not leased or lease token is stale'
+      USING ERRCODE = 'P0002';
+  END IF;
+
+  UPDATE public.notification_push_deliveries AS delivery
+  SET status = CASE
+        WHEN p_success THEN 'sent'
+        WHEN p_permanent THEN 'dead'
+        ELSE 'pending'
+      END,
+      attempt_count = delivery.attempt_count + 1,
+      provider_message_id = CASE
+        WHEN p_success THEN left(p_provider_message_id, 500)
+        ELSE delivery.provider_message_id
+      END,
+      last_error = CASE
+        WHEN p_success THEN NULL
+        ELSE left(coalesce(p_error, 'push delivery failed'), 2000)
+      END,
+      sent_at = CASE WHEN p_success THEN now() ELSE NULL END,
+      updated_at = now()
+  WHERE delivery.outbox_id = p_outbox_id
+    AND delivery.subscription_id = p_subscription_id
+    AND delivery.status = 'pending'
+  RETURNING delivery.status INTO v_status;
+
+  IF v_status IS NULL THEN
+    RAISE EXCEPTION 'push delivery receipt is missing or already finalized'
+      USING ERRCODE = 'P0002';
+  END IF;
+
+  IF p_revoke_subscription THEN
+    UPDATE public.notification_push_subscriptions
+    SET revoked_at = now()
+    WHERE id = p_subscription_id
+      AND revoked_at IS NULL;
+  END IF;
+
+  RETURN v_status;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.record_notification_push_result(uuid, uuid, uuid, boolean, boolean, boolean, text, text)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.record_notification_push_result(uuid, uuid, uuid, boolean, boolean, boolean, text, text)
+  TO service_role;
+
+CREATE OR REPLACE FUNCTION public.skip_notification_push_delivery(
+  p_outbox_id uuid,
+  p_lease_token uuid,
+  p_reason text
+)
+RETURNS public.notification_outbox
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+DECLARE
+  result_row public.notification_outbox;
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM public.notification_push_deliveries
+    WHERE outbox_id = p_outbox_id
+  ) THEN
+    RAISE EXCEPTION 'cannot skip an outbox event with recipient receipts'
+      USING ERRCODE = '22023';
+  END IF;
+
+  UPDATE public.notification_outbox
+  SET status = 'skipped',
+      sent_at = now(),
+      provider_message_id = NULL,
+      last_error = left(coalesce(p_reason, 'No consented push recipients'), 500),
+      locked_until = NULL,
+      lease_token = NULL,
+      updated_at = now()
+  WHERE id = p_outbox_id
+    AND status = 'processing'
+    AND lease_token = p_lease_token
+    AND locked_until > now()
+  RETURNING * INTO result_row;
+
+  IF result_row.id IS NULL THEN
+    RAISE EXCEPTION 'outbox item is not leased or lease token is stale'
+      USING ERRCODE = 'P0002';
+  END IF;
+
+  RETURN result_row;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.skip_notification_push_delivery(uuid, uuid, text)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.skip_notification_push_delivery(uuid, uuid, text)
+  TO service_role;
