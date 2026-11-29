@@ -35,6 +35,9 @@ test('workflow executes the real production E2E and retains diagnostics on failu
   assert.match(workflow, /tee artifacts\/spine-link-licensed-e2e\.log/);
   assert.match(workflow, /if: always\(\)/);
   assert.match(workflow, /actions\/upload-artifact@v4/);
+  assert.match(workflow, /name: spine-link-licensed-e2e-\$\{\{ github\.run_id \}\}/);
+  assert.doesNotMatch(workflow, /\\\$\{\{/);
+  assert.match(workflow, /Trigger: \$\{\{ github\.event_name \}\}/);
   assert.match(workflow, /GITHUB_STEP_SUMMARY/);
 });
 
