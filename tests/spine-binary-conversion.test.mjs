@@ -76,3 +76,41 @@ test('loads the packaged Spine converter WebAssembly module in Node', async () =
   assert.equal(typeof converter.detect, 'function');
   assert.equal(typeof converter.convert, 'function');
 });
+
+test('accepts only the documented playback-identical Spine 3.7 skeleton scale approximation and retains its report', async () => {
+  const report = [
+    { code: 'skeleton.scale.approximated', severity: 'approximated', path: 'bones.root', impact: 'control', remedy: 'none' },
+    { code: 'skeleton.scale.approximated', severity: 'approximated', path: 'bones.chain1', impact: 'control', remedy: 'none' },
+    { code: 'skeleton.scale.approximated', severity: 'approximated', path: 'bones.bag3_7', impact: 'control', remedy: 'none' },
+  ];
+  const converter = fakeConverter(
+    { format: 'binary', version: '3.7.93' },
+    { lossCount: 3, maxImpact: 'control', report },
+  );
+  const result = await convertLegacySpineAsset(new Uint8Array([1, 2, 3]), 'skeleton', converter);
+  assert.equal(result.lossCount, 3);
+  assert.equal(result.maxImpact, 'control');
+  assert.deepEqual(result.report, report);
+});
+
+test('does not accept skeleton scale approximations with a different impact or missing report entries', async () => {
+  const poseLoss = fakeConverter(
+    { format: 'binary', version: '3.7.93' },
+    { lossCount: 1, maxImpact: 'pose', report: [
+      { code: 'skeleton.scale.approximated', severity: 'approximated', path: 'bones.root', impact: 'pose', remedy: 'none' },
+    ] },
+  );
+  await assert.rejects(
+    convertLegacySpineAsset(new Uint8Array([1, 2, 3]), 'skeleton', poseLoss),
+    /SPINE_CONVERSION_LOSS_REJECTED/,
+  );
+
+  const incompleteReport = fakeConverter(
+    { format: 'binary', version: '3.7.93' },
+    { lossCount: 1, maxImpact: 'control', report: [] },
+  );
+  await assert.rejects(
+    convertLegacySpineAsset(new Uint8Array([1, 2, 3]), 'skeleton', incompleteReport),
+    /SPINE_CONVERSION_LOSS_REJECTED/,
+  );
+});
