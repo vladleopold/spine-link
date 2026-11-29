@@ -962,7 +962,7 @@ async function readPublicGitHubContentAfterRateLimit(settings, path) {
   };
 }
 
-export async function getGitHubContent(settings, path) {
+export async function getGitHubContent(settings, path, { allowPublicFallback = true } = {}) {
   const encodedPath = encodeURIComponent(path).replace(/%2F/g, '/');
   let response = null;
   let responseDetail = '';
@@ -981,7 +981,7 @@ export async function getGitHubContent(settings, path) {
     if (attempt < GITHUB_RETRY_ATTEMPTS - 1) await new Promise(resolve => setTimeout(resolve, githubRetryDelay(attempt)));
   }
   if (response.status === 404) return null;
-  if (!response.ok && isGitHubRateLimitResponse(response, responseDetail)) {
+  if (!response.ok && allowPublicFallback && isGitHubRateLimitResponse(response, responseDetail)) {
     // Public library content can still be read from GitHub's CDN when the
     // authenticated REST quota is exhausted. Keep the canonical Git blob SHA
     // so callers that subsequently write the index retain optimistic locking.
@@ -1899,7 +1899,7 @@ export default async function handler(request, response) {
       const contentBase64 = String(file?.contentBase64 || body?.contentBase64 || '');
       const message = String(body?.message || `${commitPrefix}: ${path.split('/').pop() || 'file'}`);
       if (!path || !contentBase64) return response.status(400).json({ error: 'Invalid file payload' });
-      const existingFile = await getGitHubContent(settings, path);
+      const existingFile = await getGitHubContent(settings, path, { allowPublicFallback: false });
       const writeResult = await putGitHubContent(settings, path, contentBase64, message, existingFile?.sha, origin);
       return response.status(200).json({
         ok: true,
@@ -1923,7 +1923,7 @@ export default async function handler(request, response) {
       const chunkPath = /(^|\/)[^/]+\.__chunks\/\d{5}$/.test(filePath)
         ? filePath
         : `${filePath}.__chunks/${String(chunkIndex).padStart(5, '0')}`;
-      const existingChunk = await getGitHubContent(settings, chunkPath);
+      const existingChunk = await getGitHubContent(settings, chunkPath, { allowPublicFallback: false });
       const writeResult = await putGitHubContent(settings, chunkPath, contentBase64, message, existingChunk?.sha, origin);
       return response.status(200).json({
         ok: true,
@@ -1952,7 +1952,7 @@ export default async function handler(request, response) {
         fullBase64 += String(chunk.content).replace(/\s/g, '');
         chunkShas.push(chunk.sha);
       }
-      const existingFile = await getGitHubContent(settings, filePath);
+      const existingFile = await getGitHubContent(settings, filePath, { allowPublicFallback: false });
       const writeResult = await putGitHubContent(settings, filePath, fullBase64, `${commitPrefix}: reassembled ${filePath}`, existingFile?.sha, origin);
       for (let i = 0; i < chunkCount; i++) {
         const chunkPath = `${filePath}.__chunks/${String(i).padStart(5, '0')}`;
