@@ -616,6 +616,9 @@ export default async function handler(request, response) {
       response.setHeader('X-Spine-Link-Converted', 'spine-3.7-to-4.3-json');
       response.setHeader('X-Spine-Link-Conversion-Loss-Count', String(converted.lossCount));
       response.setHeader('X-Spine-Link-Conversion-Max-Impact', converted.maxImpact);
+      response.setHeader('X-Spine-Link-Conversion-Reported-Loss-Count', String(converted.reportedLossCount));
+      response.setHeader('X-Spine-Link-Conversion-Reported-Max-Impact', converted.reportedMaxImpact);
+      response.setHeader('X-Spine-Link-Conversion-Accepted-Control-Count', String(converted.acceptedControlCount));
       if (converted.report?.length) {
         response.setHeader('X-Spine-Link-Conversion-Warnings', converted.report
           .filter((entry) => entry && entry.severity !== 'rewritten')
