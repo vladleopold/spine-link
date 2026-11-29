@@ -743,6 +743,11 @@ jobs:
       - name: Verify production Spine 2.1.27 anniu preview and all animations
         if: always()
         run: node tests/spine21-production-preview.e2e.mjs
+      - name: Verify public incomplete Spine project explains missing sequence frames
+        if: always()
+        env:
+          SITE: https://spine-link.vercel.app
+        run: node tests/public-incomplete-spine-preview.e2e.mjs
       - name: Verify production rejects invalid Google credentials
         if: always()
         shell: bash
