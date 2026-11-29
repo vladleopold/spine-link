@@ -207,7 +207,7 @@ Deno.serve(async (request: Request) => {
     return json({ error: "EXPLICIT_CONSENT_REQUIRED" }, 400, corsOrigin);
   }
   const uploadId = typeof body.uploadId === "string" ? body.uploadId.trim() : "";
-  if (!uploadId || uploadId.length > 220 || /[\\u0000-\\u001f]/.test(uploadId)) {
+  if (!uploadId || uploadId.length > 220 || /[\u0000-\u001f]/.test(uploadId)) {
     return json({ error: "INVALID_UPLOAD_ID" }, 400, corsOrigin);
   }
 
