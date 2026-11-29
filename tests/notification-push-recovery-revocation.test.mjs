@@ -70,6 +70,6 @@ test('browser unsubscribes its current Push endpoint after server-side recovery 
   const handler = app.slice(start, end);
   assert.match(handler, /getRegistration\(["']\/["']\)/);
   assert.match(handler, /pushManager\.getSubscription\(\)/);
-  assert.match(handler, /subscription\?\.unsubscribe\(\)/);
+  assert.match(handler, /subscription\\.unsubscribe\\(\\)/);
   assert.match(handler, /setIsPushConsentChecked\(false\)/);
 });
