@@ -173,3 +173,56 @@ REVOKE ALL ON FUNCTION public.record_notification_email_result(uuid, uuid, uuid,
 GRANT EXECUTE ON FUNCTION public.prepare_notification_email_deliveries(uuid, uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.notification_email_contact_is_eligible(uuid, uuid, uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.record_notification_email_result(uuid, uuid, uuid, boolean, boolean, text, text) TO service_role;
+
+
+-- Never let a push-only path mark a shared event skipped while email receipts exist.
+CREATE OR REPLACE FUNCTION public.skip_notification_push_delivery(
+  p_outbox_id uuid,
+  p_lease_token uuid,
+  p_reason text
+)
+RETURNS public.notification_outbox
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+DECLARE
+  result_row public.notification_outbox;
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM public.notification_push_deliveries
+    WHERE outbox_id = p_outbox_id
+  ) OR EXISTS (
+    SELECT 1 FROM public.notification_email_deliveries
+    WHERE outbox_id = p_outbox_id
+  ) THEN
+    RAISE EXCEPTION 'cannot skip an outbox event with recipient receipts'
+      USING ERRCODE = '22023';
+  END IF;
+
+  UPDATE public.notification_outbox
+  SET status = 'skipped',
+      sent_at = now(),
+      provider_message_id = NULL,
+      last_error = left(coalesce(p_reason, 'No consented recipients'), 500),
+      locked_until = NULL,
+      lease_token = NULL,
+      updated_at = now()
+  WHERE id = p_outbox_id
+    AND status = 'processing'
+    AND lease_token = p_lease_token
+    AND locked_until > now()
+  RETURNING * INTO result_row;
+
+  IF result_row.id IS NULL THEN
+    RAISE EXCEPTION 'outbox item is not leased or lease token is stale'
+      USING ERRCODE = 'P0002';
+  END IF;
+  RETURN result_row;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.skip_notification_push_delivery(uuid, uuid, text)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.skip_notification_push_delivery(uuid, uuid, text)
+  TO service_role;
