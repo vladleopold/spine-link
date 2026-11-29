@@ -2,6 +2,7 @@ import { metricCountsForId, parseMetricsJson } from '../lib/spine-metrics.js';
 import { cacheProfiles, setCacheHeaders, setNoStoreHeaders } from '../lib/cache-headers.js';
 import { appendAssetVersion, assetVersionForEntry } from '../lib/asset-version.js';
 import { cachedGithubText } from '../lib/github-content-cache.js';
+import { libraryCollectionFromPreviewPath } from '../lib/github-metrics-collections.js';
 
 const defaultOwner = 'vladleopold';
 const defaultRepo = 'spine';
@@ -388,13 +389,14 @@ function createLibraryHtml({ origin, publicOwnerId, entries: entriesWithFallback
       const metric = metricCountsForId(metrics, likeId);
       const likeCount = metric.likes;
       const viewCount = metric.views;
+      const metricCollectionBasePath = libraryCollectionFromPreviewPath(entry?.previewPath || '');
       const thumbnailStyle = thumbnail || thumbnailPoster ? ` style="--library-thumbnail: url('${escapeHtml(thumbnailPoster || thumbnail)}')"` : '';
       // The profile page is a video gallery for Google video search: every work
       // is presented as a moving clip. First click on the clip plays it; the
       // second click — the dedicated "Spine" button — sends the user to the
       // interactive Spine animation page (/p/<id>) for that exact video.
       const previewMedia = `<video class="library-card-webm"${webmPreview ? ` src="${escapeHtml(webmPreview)}" data-video-src="${escapeHtml(webmPreview)}" data-video-fallbacks="${webmPreviewFallbacks}"` : ''}${thumbnailPoster || thumbnail ? ` poster="${escapeHtml(thumbnailPoster || thumbnail)}"` : ''} muted playsinline preload="metadata" autoplay aria-label="${itemTitle} video preview"></video>`;
-      const likeButton = isPortfolioMode ? `<button class="portfolio-like-button" type="button" data-metric-id="${escapeHtml(likeId)}" data-metric-like data-metric-current-likes="${likeCount}" data-metric-current-views="${viewCount}" aria-pressed="false" title="Like"><span data-metric-like-icon aria-hidden="true">♡</span><strong data-metric-likes>${likeCount}</strong></button>` : '';
+      const likeButton = isPortfolioMode ? `<button class="portfolio-like-button" type="button" data-metric-id="${escapeHtml(likeId)}" data-metric-base-path="${escapeHtml(metricCollectionBasePath)}" data-metric-like data-metric-current-likes="${likeCount}" data-metric-current-views="${viewCount}" aria-pressed="false" title="Like"><span data-metric-like-icon aria-hidden="true">♡</span><strong data-metric-likes>${likeCount}</strong></button>` : '';
       const cardSizeMode = entry.cardSize && entry.cardSize !== 'auto' ? 'manual' : 'auto';
       return `<article class="library-card ${libraryCardSizeClass(entry, index)}" data-entry-id="${entryId}" data-card-size-mode="${cardSizeMode}"${thumbnailStyle}>
         ${likeButton}
@@ -411,7 +413,7 @@ function createLibraryHtml({ origin, publicOwnerId, entries: entriesWithFallback
               <span class="library-card-date">${escapeHtml(dateText)}</span>
             </div>
             ${entry.note ? `<p>${escapeHtml(entry.note)}</p>` : ''}
-            <div class="library-card-meta" data-metric-id="${entryId}" data-metric-label="stats" aria-label="${likeCount} likes and ${viewCount} views"><span><span aria-hidden="true">◉</span> <strong data-metric-views>${viewCount}</strong> views</span><span>${files} files</span></div>
+            <div class="library-card-meta" data-metric-id="${entryId}" data-metric-base-path="${escapeHtml(metricCollectionBasePath)}" data-metric-label="stats" aria-label="${likeCount} likes and ${viewCount} views"><span><span aria-hidden="true">◉</span> <strong data-metric-views>${viewCount}</strong> views</span><span>${files} files</span></div>
           </div>
         </a>
       </article>`;
