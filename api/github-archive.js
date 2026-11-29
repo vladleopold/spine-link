@@ -2509,9 +2509,9 @@ function archiveVideoHtml({ origin, entry, metrics }) {
         <div class="watch-copy">
           <h1>${title}</h1>
           <p>${escapeHtml(description)}</p>
-          <div class="metric-row" data-metric-id="${safeEntryId}" data-metric-label="stats" aria-label="${metric.likes} likes and ${metric.views} views">
-            <span class="metric-pill metric-like-button" data-metric-id="${safeEntryId}" data-metric-like data-metric-current-likes="${metric.likes}" data-metric-current-views="${metric.views}" role="button" tabindex="0" aria-pressed="false" title="Like"><span data-metric-like-icon aria-hidden="true">♡</span><strong data-metric-likes>${metric.likes}</strong></span>
-            <span class="metric-pill" data-metric-id="${safeEntryId}" data-metric-current-likes="${metric.likes}" data-metric-current-views="${metric.views}"><span aria-hidden="true">◉</span><strong data-metric-views>${metric.views}</strong><span> views</span></span>
+          <div class="metric-row" data-metric-id="${safeEntryId}" data-metric-base-path="${escapeHtml(libraryCollectionFromPreviewPath(entry?.previewPath || ''))}" data-metric-label="stats" aria-label="${metric.likes} likes and ${metric.views} views">
+            <span class="metric-pill metric-like-button" data-metric-id="${safeEntryId}" data-metric-base-path="${escapeHtml(libraryCollectionFromPreviewPath(entry?.previewPath || ''))}" data-metric-like data-metric-current-likes="${metric.likes}" data-metric-current-views="${metric.views}" role="button" tabindex="0" aria-pressed="false" title="Like"><span data-metric-like-icon aria-hidden="true">♡</span><strong data-metric-likes>${metric.likes}</strong></span>
+            <span class="metric-pill" data-metric-id="${safeEntryId}" data-metric-base-path="${escapeHtml(libraryCollectionFromPreviewPath(entry?.previewPath || ''))}" data-metric-current-likes="${metric.likes}" data-metric-current-views="${metric.views}"><span aria-hidden="true">◉</span><strong data-metric-views>${metric.views}</strong><span> views</span></span>
           </div>
           ${sourceProofUrl || blockchainAnchorUrl ? `<div class="proof-panel">
             ${sourceProofUrl ? `<a href="${escapeHtml(sourceProofUrl)}" target="_blank" rel="noreferrer">source-proof.json${proofHash ? `<code>${escapeHtml(shortHash(proofHash))}</code>` : ''}</a>` : ''}
