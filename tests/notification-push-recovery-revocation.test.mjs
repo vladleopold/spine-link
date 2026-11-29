@@ -20,7 +20,7 @@ function readRecoveryRevocationMigration() {
 
 test('bulk push revocation only updates active subscriptions in the supplied upload scope', () => {
   const migration = readRecoveryRevocationMigration();
-  assert.match(migration, /CREATE OR REPLACE FUNCTION public\.revoke_notification_push_uploads\(p_upload_ids text\[\]\)/i);
+  assert.match(migration, /CREATE OR REPLACE FUNCTION public\.revoke_notification_push_uploads\(\s*p_upload_ids text\[\]\s*\)/i);
   assert.match(migration, /UPDATE public\.notification_push_subscriptions/i);
   assert.match(migration, /upload_id = ANY\(p_upload_ids\)/i);
   assert.match(migration, /revoked_at IS NULL/i);
@@ -77,6 +77,6 @@ test('browser unsubscribes its current Push endpoint after server-side recovery 
   const handler = app.slice(start, end);
   assert.match(handler, /getRegistration\(["']\/["']\)/);
   assert.match(handler, /pushManager\.getSubscription\(\)/);
-  assert.match(handler, /subscription\\.unsubscribe\\(\\)/);
+  assert.match(handler, /subscription\.unsubscribe\(\)/);
   assert.match(handler, /setIsPushConsentChecked\(false\)/);
 });
