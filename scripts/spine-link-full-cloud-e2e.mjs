@@ -60,6 +60,49 @@ async function stageAll(files, concurrency=4) {
   }));
   return out;
 }
+
+async function licensedExecutorFailure(dispatchedAt) {
+  const base = 'https://api.github.com/repos/vladleopold/spine';
+  let runsResponse;
+  try {
+    runsResponse = await fetch(base + '/actions/runs?branch=main&event=repository_dispatch&per_page=20', {
+      headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch (error) {
+    console.warn('Could not inspect public executor status:', String(error));
+    return null;
+  }
+  if (!runsResponse.ok) {
+    console.warn('Public executor status lookup returned HTTP', runsResponse.status);
+    return null;
+  }
+  const payload = await runsResponse.json();
+  const matches = (payload.workflow_runs || [])
+    .filter(run => run.event === 'repository_dispatch' &&
+      run.name === 'Spine-Link project export • public Ubuntu executor' &&
+      Date.parse(run.created_at) >= dispatchedAt - 15000)
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  const run = matches[0];
+  if (!run || run.status !== 'completed' || run.conclusion === 'success') return null;
+
+  const jobsResponse = await fetch(base + '/actions/runs/' + run.id + '/jobs?per_page=100', {
+    headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+    signal: AbortSignal.timeout(15000),
+  });
+  let failedSteps = [];
+  if (jobsResponse.ok) {
+    const jobsPayload = await jobsResponse.json();
+    failedSteps = (jobsPayload.jobs || [])
+      .filter(job => job.conclusion === 'failure')
+      .flatMap(job => (job.steps || [])
+        .filter(step => step.conclusion === 'failure')
+        .map(step => job.name + ': ' + step.name));
+  }
+  return 'Licensed public executor run ' + run.id + ' concluded ' + run.conclusion +
+    (failedSteps.length ? ' (' + failedSteps.join('; ') + ')' : '');
+}
+
 async function assertHttpAsset(asset) {
   assert.ok(asset && !asset.includes('..'));
   const response=await fetch(site+'/assets/'+collection+'/'+asset,{
@@ -88,8 +131,10 @@ try {
   assert.equal(finalized.dispatch?.status,'dispatched',
     'Public licensed Spine executor dispatch failed: '+JSON.stringify(finalized.dispatch));
   console.log('Uploaded project: '+collection);
+  const executorDispatchAt=Date.now();
   const deadline=Date.now()+11*60*1000;
   let entry;
+  let lastExecutorCheck=0;
   while(Date.now()<deadline){
     const current=await call('get-entry',{entryId:id},basePath);
     entry=current.entry;
@@ -98,6 +143,11 @@ try {
     if(status==='ready')break;
     if(status==='failed')throw Error('Licensed editor failed: '+String(entry?.conversionError||'unknown'));
     if(status==='needs-editor')throw Error('Licensed CI not connected; project returned needs-editor');
+    if(Date.now()-lastExecutorCheck>=30000){
+      lastExecutorCheck=Date.now();
+      const executorError=await licensedExecutorFailure(executorDispatchAt);
+      if(executorError)throw Error('Licensed executor failed: '+executorError);
+    }
     await delay(15000);
   }
   assert.equal(entry?.conversionStatus,'ready','Timed out waiting for 3Spine-core editor export');
