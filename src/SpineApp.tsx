@@ -3124,11 +3124,13 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
 
   useEffect(() => {
     const ids = Array.from(new Set(libraryEntries.map((entry) => entry.id).filter(Boolean)));
-    const collectionBasePaths = Object.fromEntries(
-      libraryEntries
-        .map((entry) => [entry.id, String(entry.previewPath || '').split('/')[0]])
-        .filter(([id, basePath]) => Boolean(id) && /^library(?:_\d+)?$/.test(basePath)),
-    );
+    const collectionBasePaths: Record<string, string> = {};
+    libraryEntries.forEach((entry) => {
+      const basePath = String(entry.previewPath || '').split('/')[0];
+      if (entry.id && /^library(?:_\d+)?$/.test(basePath)) {
+        collectionBasePaths[entry.id] = basePath;
+      }
+    });
     const collectionBasePath = Object.values(collectionBasePaths)[0] || '';
     if (!ids.length) {
       setEntryMetrics({});
