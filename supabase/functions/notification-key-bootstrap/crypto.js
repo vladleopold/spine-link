@@ -4,12 +4,11 @@ function toBase64Url(bytes) {
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
-export async function createNotificationKeyMaterial(cryptoImpl = globalThis.crypto) {
-  if (!cryptoImpl?.subtle || typeof cryptoImpl.getRandomValues !== "function") {
-    throw new Error("Web Crypto is required to provision notification keys");
+export async function createVapidKeyPair(cryptoImpl = globalThis.crypto) {
+  if (!cryptoImpl?.subtle) {
+    throw new Error("Web Crypto is required to generate VAPID keys");
   }
 
-  const encryptionBytes = cryptoImpl.getRandomValues(new Uint8Array(32));
   const keyPair = await cryptoImpl.subtle.generateKey(
     { name: "ECDSA", namedCurve: "P-256" },
     true,
@@ -26,7 +25,6 @@ export async function createNotificationKeyMaterial(cryptoImpl = globalThis.cryp
   }
 
   return {
-    encryptionKey: toBase64Url(encryptionBytes),
     vapidPublicKey: toBase64Url(publicBytes),
     vapidPrivateKey: privateJwk.d,
   };
