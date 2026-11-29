@@ -401,26 +401,33 @@ test('first eligible embedded-batch poster is preloaded when initial cards are b
   }
 });
 
-test('production deploys are queued instead of cancelled by later workflow_run completions',()=>{
-  const workflow=fs.readFileSync(new URL('../.github/workflows/vercel-deploy-and-alias.yml',import.meta.url),'utf8');
-  assert.match(workflow,/concurrency:\s*\n\s+group:\s*spine-link-production\s*\n\s+cancel-in-progress:\s*false/,
-    'a later skipped/failed workflow_run must not cancel an already validated deployment');
-  assert.match(workflow,/github\.event\.workflow_run\.conclusion == 'success' && github\.event\.workflow_run\.head_branch == 'main'/,
-    'only successful main-branch CI may deploy');
-  assert.match(workflow,/Ensure source has not changed since the successful CI run/,
-    'queued deploys must still reject stale tested source');
-  assert.match(workflow,/commits\/\$deploy_sha\/status/,
-    'deduplication must inspect the exact source commit, not a workflow conclusion');
-  assert.match(workflow,/context == "Vercel" and \.state == "success"/,
-    'only an explicit successful Vercel production status may deduplicate a commit');
-  assert.ok(workflow.indexOf('context == "Vercel"') < workflow.indexOf('latest_failure='),
-    'an already-deployed commit must be recognized before applying the 24-hour quota cooldown');
-  assert.match(workflow,/name: Record verified production deployment on commit/,
-    'a production status may be written only after deploy and production smoke steps pass');
-  assert.match(workflow,/statuses:\s*write/,
-    'the deploy workflow needs permission to record its verified production status');
-  assert.doesNotMatch(workflow,/last_success=.*status=success/,
-    'a skipped workflow run must never be mistaken for a production deployment');
+test('production verification waits for the exact Vercel Git Integration deployment without CLI secrets', () => {
+  const workflow = fs.readFileSync(new URL('../.github/workflows/vercel-deploy-and-alias.yml', import.meta.url), 'utf8');
+  const gate = fs.readFileSync(new URL('../scripts/vercel-git-deployment-status.mjs', import.meta.url), 'utf8');
+  assert.match(workflow, /concurrency:\\s*\\n\\s+group:\\s*spine-link-production\\s*\\n\\s+cancel-in-progress:\\s*false/,
+    'a later workflow completion must not cancel an in-flight production verification');
+  assert.match(workflow, /github\\.event\\.workflow_run\\.conclusion == 'success' && github\\.event\\.workflow_run\\.head_branch == 'main'/,
+    'only successful main-branch CI may trigger a workflow_run verification');
+  assert.match(workflow, /Ensure source has not changed since the successful CI run/,
+    'queued verifications must still reject stale tested source');
+  assert.match(workflow, /name: Wait for Vercel Git Integration deployment/,
+    'the release must wait for Vercel to finish building the exact Git commit');
+  assert.match(workflow, /node scripts\\/vercel-git-deployment-status\\.mjs/,
+    'the built-in GitHub token must check the Vercel commit status');
+  assert.match(workflow, /DEPLOY_SHA:\\s*\\$\\{\\{ github\\.event\\.workflow_run\\.head_sha \\|\\| github\\.sha \\}\\}/,
+    'the gate must check the exact tested or dispatched source commit');
+  assert.match(gate, /item\\.context === 'Vercel'/,
+    'only the Vercel Git Integration status may release the smoke-test gate');
+  assert.match(gate, /'\\/commits\\/' \\+ sha \\+ '\\/status'/,
+    'the status lookup must be pinned to the selected full commit SHA');
+  assert.ok(workflow.indexOf('Wait for Vercel Git Integration deployment') < workflow.indexOf('Verify poster-first archive on production'),
+    'production smoke tests must not run before Vercel reports READY');
+  assert.match(workflow, /name: Record verified production deployment on commit/,
+    'the workflow records verified production only after all smoke tests pass');
+  assert.match(workflow, /statuses:\\s*write/,
+    'the workflow needs permission to record its verified production status');
+  assert.doesNotMatch(workflow, /secrets\\.VERCEL_TOKEN|secrets\\.VERCEL_SCOPE|\\bVERCEL_TOKEN\\b|\\bVERCEL_SCOPE\\b|\\bvercel\\s+(?:deploy|alias|promote)\\b/,
+    'Git Integration must remove personal Vercel CLI credentials and manual aliasing');
 });
 
 test('preview sidebar keeps all supporting panels below the animation picker on desktop',()=>{
