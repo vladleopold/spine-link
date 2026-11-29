@@ -55,7 +55,8 @@ CREATE TABLE IF NOT EXISTS public.notification_outbox (
     CHECK (status IN ('pending', 'processing', 'sent', 'dead')),
   attempt_count integer NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
   next_attempt_at timestamptz NOT NULL DEFAULT now(),
-  locked_until timestamptz,\n  lease_token uuid,
+  locked_until timestamptz,
+  lease_token uuid,\n  lease_token uuid,
   last_error text,
   provider_message_id text,
   commit_receipt jsonb,
@@ -150,7 +151,13 @@ LANGUAGE sql
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
-  WITH candidates AS (
+  WITH expired AS (
+    UPDATE public.notification_outbox
+    SET status = 'dead', locked_until = NULL, lease_token = NULL,
+        last_error = coalesce(last_error, 'worker lease expired at retry limit'), updated_at = now()
+    WHERE status = 'processing' AND locked_until < now() AND attempt_count >= 12
+    RETURNING id
+  ), candidates AS (
     SELECT id
     FROM public.notification_outbox
     WHERE (
@@ -159,6 +166,7 @@ AS $$
     )
       AND next_attempt_at <= now()
       AND attempt_count < 12
+      AND NOT EXISTS (SELECT 1 FROM expired WHERE expired.id = notification_outbox.id)
     ORDER BY next_attempt_at, created_at
     FOR UPDATE SKIP LOCKED
     LIMIT greatest(1, least(coalesce(p_limit, 20), 100))
@@ -167,6 +175,7 @@ AS $$
   SET status = 'processing',
       attempt_count = item.attempt_count + 1,
       locked_until = now() + make_interval(secs => greatest(30, least(coalesce(p_lease_seconds, 120), 900))),
+      lease_token = gen_random_uuid(),
       updated_at = now()
   FROM candidates
   WHERE item.id = candidates.id
@@ -175,6 +184,7 @@ $$;
 
 CREATE OR REPLACE FUNCTION public.finish_notification_delivery(
   p_outbox_id uuid,
+  p_lease_token uuid,
   p_success boolean,
   p_provider_message_id text DEFAULT NULL,
   p_error text DEFAULT NULL
@@ -201,6 +211,7 @@ BEGIN
         ELSE now() + make_interval(secs => least(21600, (30 * power(2, least(attempt_count, 10)))::integer))
       END,
       locked_until = NULL,
+      lease_token = NULL,
       updated_at = now()
   WHERE id = p_outbox_id AND status = 'processing' AND lease_token = p_lease_token
   RETURNING * INTO result_row;
@@ -217,7 +228,7 @@ REVOKE ALL ON FUNCTION public.claim_notification_outbox(integer, integer) FROM P
 REVOKE ALL ON FUNCTION public.finish_notification_delivery(uuid, uuid, boolean, text, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.enqueue_upload_notification(text, text, jsonb, jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.claim_notification_outbox(integer, integer) TO service_role;
-GRANT EXECUTE ON FUNCTION public.finish_notification_delivery(uuid, boolean, text, text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.finish_notification_delivery(uuid, uuid, boolean, text, text) TO service_role;
 ),\n  -- Must be HMAC-SHA-256 with a server-only key, never a plain email hash.
   consent_purpose text NOT NULL CHECK (consent_purpose IN ('upload_status', 'recovery')),
   consented_at timestamptz NOT NULL,
@@ -426,7 +437,7 @@ $$;
 
 REVOKE ALL ON FUNCTION public.enqueue_upload_notification(text, text, jsonb, jsonb) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.claim_notification_outbox(integer, integer) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.finish_notification_delivery(uuid, boolean, text, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.finish_notification_delivery(uuid, uuid, boolean, text, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.enqueue_upload_notification(text, text, jsonb, jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.claim_notification_outbox(integer, integer) TO service_role;
 GRANT EXECUTE ON FUNCTION public.finish_notification_delivery(uuid, boolean, text, text) TO service_role;
