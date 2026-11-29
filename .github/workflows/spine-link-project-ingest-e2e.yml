@@ -105,17 +105,14 @@ jobs:
             assert.deepEqual(indexed.entry.files,['spine.spine','images/fool_demo_fx.png']);
             assert.equal(indexed.entry.projectFile,'spine.spine');
             const page=await fetch(site+'/p/'+id,{headers:{'Cache-Control':'no-cache'},signal:AbortSignal.timeout(60000)});
-            const html=await page.text();
-            assert.equal(page.status,200);
-            assert.ok(html.includes('Spine Editor 4.3.26 export')||html.includes('licensed Spine Editor'));
-            assert.ok(!html.includes('Preview not found'));
+            assert.equal(page.status,404,'Hidden smoke fixture must not be exposed as a public project page');
             const image=await fetch(site+'/assets/'+actualPath+'/images/fool_demo_fx.png',{signal:AbortSignal.timeout(60000)});
             assert.equal(image.status,200);
             assert.equal((await image.arrayBuffer()).byteLength,originals[1].bytes.length);
             const original=await fetch(site+'/assets/'+actualPath+'/spine.spine',{signal:AbortSignal.timeout(60000)});
             assert.equal(original.status,200);
             assert.equal((await original.arrayBuffer()).byteLength,originals[0].bytes.length);
-            console.log('PASS source project + nested images + status page + source download, '+((Date.now()-started)/1000).toFixed(2)+'s');
+            console.log('PASS source project + nested images + hidden page + source download, '+((Date.now()-started)/1000).toFixed(2)+'s');
             const deletion=await call({action:'delete-entry',entryId:id,collectionBasePath,
               settings:collectionSettings});
             assert.equal(deletion.deleted,id);assert.equal(deletion.filesDeleted,true);deleted=true;
