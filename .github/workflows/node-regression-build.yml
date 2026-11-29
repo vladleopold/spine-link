@@ -25,6 +25,8 @@ concurrency:
 jobs:
   test-and-build:
     runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.59.1-noble
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -33,7 +35,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      # The pinned Playwright image already includes Chromium and its system dependencies.
       - name: Run browser and unit tests
         run: |
           npm run dev -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/spine-link-vite.log 2>&1 &
