@@ -29,6 +29,31 @@ test('waits for the GitHub primary rate-limit reset before retrying a pre-commit
   assert.deepEqual(sleeps, [1_730_000]);
 });
 
+test('allows five bounded attempts when the primary reset keeps moving', async () => {
+  let calls = 0;
+  const sleeps = [];
+  const result = await retryRateLimitedE2EAction('background-finalize-fast', async () => {
+    calls++;
+    return calls < 5
+      ? {
+          status: 429,
+          ok: false,
+          data: {
+            error: 'Storage read failed for library_02/index.json: 403 (API rate limit exceeded)',
+            retryAfter: calls === 1 ? 163 : 1,
+          },
+        }
+      : { status: 200, ok: true, data: { ok: true, indexed: true } };
+  }, {
+    maxAttempts: 5,
+    maxWaitSeconds: 3600,
+    sleep: async ms => sleeps.push(ms),
+  });
+  assert.equal(result.indexed, true);
+  assert.equal(calls, 5);
+  assert.deepEqual(sleeps, [163_000, 1_000, 1_000, 1_000]);
+});
+
 test('does not replay a finalizer after a write/dispatch stage rate limit', async () => {
   let calls = 0;
   await assert.rejects(

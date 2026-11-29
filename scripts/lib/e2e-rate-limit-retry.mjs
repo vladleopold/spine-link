@@ -19,7 +19,7 @@ export async function retryRateLimitedE2EAction(action, invoke, {
   sleep = wait,
   onRetry = () => {},
 } = {}) {
-  const attempts = Math.max(1, Math.min(3, Number(maxAttempts) || 1));
+  const attempts = Math.max(1, Math.min(5, Number(maxAttempts) || 1));
 
   for (let attempt = 1; attempt <= attempts; attempt++) {
     const result = await invoke();
