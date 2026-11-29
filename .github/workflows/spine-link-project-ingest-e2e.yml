@@ -4,13 +4,17 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/spine-link-project-ingest-e2e.yml'
+      - 'api/github-upload.js'
+      - 'lib/notification-outbox-client.js'
+      - 'src/upload-finalize-retry.ts'
+      - 'supabase/functions/notification-enqueue/index.ts'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   import-project:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -22,6 +26,7 @@ jobs:
           import fs from 'node:fs';
           import crypto from 'node:crypto';
           import assert from 'node:assert/strict';
+          import { retryRateLimitedE2EAction } from './scripts/lib/e2e-rate-limit-retry.mjs';
           const site='https://spine-link.vercel.app';
           const id='project-import-e2e-'+new Date().toISOString().replace(/[:.]/g,'-');
           const uploadedAt=new Date().toISOString();
@@ -58,8 +63,24 @@ jobs:
               sourceKind:'spine-project',projectFile:'spine.spine',imagesRoot:'images',testOnly:true,
               hiddenFromPublicLibrary:true,
               conversionStatus:'pending',files:['spine.spine','images/fool_demo_fx.png']};
-            const result=await call({action:'background-finalize-fast',uploadId:id,uploadPath:actualPath,
-              uploadedAt,entry,stagedBlobs:receipts,stagedAssemblies:[],commitPrefix:'Project import test'});
+            const result=await retryRateLimitedE2EAction('background-finalize-fast', async () => {
+              const response=await fetch(site+'/api/github-upload',{
+                method:'POST',headers:{'Content-Type':'application/json'},
+                body:JSON.stringify({action:'background-finalize-fast',uploadId:id,uploadPath:actualPath,
+                  uploadedAt,entry,stagedBlobs:receipts,stagedAssemblies:[],commitPrefix:'Project import test',
+                  anonymousAccount:account,settings}),
+                signal:AbortSignal.timeout(110000)
+              });
+              const raw=await response.text();
+              let data;try{data=JSON.parse(raw)}catch{data={error:raw.slice(0,300)}}
+              return {status:response.status,ok:response.ok,retryAfter:response.headers.get('Retry-After'),data};
+            },{
+              maxAttempts:5,
+              maxWaitSeconds:3600,
+              onRetry:({attempt,retryAfterSeconds})=>console.log(
+                'RETRY_PRECOMMIT_FINALIZATION attempt='+attempt+' waitSeconds='+retryAfterSeconds
+              )
+            });
             published=true;
             assert.equal(result.indexed,true);
             assert.equal(result.requiresSpineExport,true);
