@@ -35,7 +35,7 @@ CREATE OR REPLACE FUNCTION public.claim_push_notification_outbox(
 RETURNS SETOF public.notification_outbox
 LANGUAGE sql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = pg_catalog, public, pg_temp
 AS $$
   WITH expired AS (
     UPDATE public.notification_outbox
