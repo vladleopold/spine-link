@@ -23,6 +23,9 @@ const conversionDiagnosticHeaderNames = [
   'X-Spine-Link-Converted',
   'X-Spine-Link-Conversion-Loss-Count',
   'X-Spine-Link-Conversion-Max-Impact',
+  'X-Spine-Link-Conversion-Reported-Loss-Count',
+  'X-Spine-Link-Conversion-Reported-Max-Impact',
+  'X-Spine-Link-Conversion-Accepted-Control-Count',
   'X-Spine-Link-Conversion-Warnings',
 ];
 
@@ -422,7 +425,7 @@ export default async function handler(request, response) {
   response.setHeader('Access-Control-Allow-Origin', '*');
   response.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
   response.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-  response.setHeader('Access-Control-Expose-Headers', 'X-Spine-Link-Converted, X-Spine-Link-Conversion-Loss-Count, X-Spine-Link-Conversion-Max-Impact, X-Spine-Link-Conversion-Warnings, X-Spine-Link-Conversion-Policy');
+  response.setHeader('Access-Control-Expose-Headers', 'X-Spine-Link-Converted, X-Spine-Link-Conversion-Loss-Count, X-Spine-Link-Conversion-Max-Impact, X-Spine-Link-Conversion-Reported-Loss-Count, X-Spine-Link-Conversion-Reported-Max-Impact, X-Spine-Link-Conversion-Accepted-Control-Count, X-Spine-Link-Conversion-Warnings, X-Spine-Link-Conversion-Policy');
 
   if (request.method === 'OPTIONS') {
     return response.status(204).end();
@@ -452,7 +455,7 @@ export default async function handler(request, response) {
   const convertTo43 = spineRuntimeRequest === '4.3';
   const extractUnitySkeleton = spineRuntimeRequest === '4.2' && /\.(?:skel|bytes|json)\.json$/i.test(assetPath);
   const convertedSkeleton = convertTo43 && /\.skel\.json$/i.test(assetPath);
-  if (convertTo43) response.setHeader('X-Spine-Link-Conversion-Policy', 'spine37-scale-control-v2');
+  if (convertTo43) response.setHeader('X-Spine-Link-Conversion-Policy', 'spine37-identity-runtime-control-v3');
   const convertedSpine21Json = spineRuntimeRequest === '2.1-to-3.8' && /\.json\.spine38$/i.test(assetPath);
   const convertedAtlas = convertTo43 && /\.atlas(?:\.txt)?\.spine43$/i.test(assetPath);
   const sourcePath = convertedSpine21Json
@@ -533,6 +536,9 @@ export default async function handler(request, response) {
           response.setHeader('X-Spine-Link-Converted', 'spine-3.7-to-4.3-json');
           response.setHeader('X-Spine-Link-Conversion-Loss-Count', String(converted.lossCount));
           response.setHeader('X-Spine-Link-Conversion-Max-Impact', converted.maxImpact);
+          response.setHeader('X-Spine-Link-Conversion-Reported-Loss-Count', String(converted.reportedLossCount));
+          response.setHeader('X-Spine-Link-Conversion-Reported-Max-Impact', converted.reportedMaxImpact);
+          response.setHeader('X-Spine-Link-Conversion-Accepted-Control-Count', String(converted.acceptedControlCount));
           if (converted.report?.length) {
             response.setHeader('X-Spine-Link-Conversion-Warnings', converted.report
               .filter((entry) => entry && entry.severity !== 'rewritten')
@@ -545,6 +551,9 @@ export default async function handler(request, response) {
           response.setHeader('X-Spine-Link-Converted', 'spine-atlas-to-4.3');
           response.setHeader('X-Spine-Link-Conversion-Loss-Count', String(converted.lossCount));
           response.setHeader('X-Spine-Link-Conversion-Max-Impact', converted.maxImpact);
+          response.setHeader('X-Spine-Link-Conversion-Reported-Loss-Count', String(converted.reportedLossCount));
+          response.setHeader('X-Spine-Link-Conversion-Reported-Max-Impact', converted.reportedMaxImpact);
+          response.setHeader('X-Spine-Link-Conversion-Accepted-Control-Count', String(converted.acceptedControlCount));
           if (converted.report?.length) {
             response.setHeader('X-Spine-Link-Conversion-Warnings', converted.report
               .filter((entry) => entry && entry.severity !== 'rewritten')
