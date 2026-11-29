@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const source = fs.readFileSync(new URL('../supabase/functions/notification-enqueue/index.ts', import.meta.url), 'utf8');
+
+test('notification enqueue edge function authenticates the repository owner server token', () => {
+  assert.match(source, /request\.headers\.get\('authorization'\)/);
+  assert.match(source, /githubRequest\('\/user', githubToken\)/);
+  assert.match(source, /user\?\.login !== 'vladleopold'/);
+  assert.match(source, /repository\?\.permissions\?\.push !== true/);
+});
+
+test('notification enqueue accepts only a validated files-ready commit and index receipt', () => {
+  assert.match(source, /SHA40\.test\(commitSha\)/);
+  assert.match(source, /SHA40\.test\(indexSha\)/);
+  assert.match(source, /p_event_type:\s*'files_ready'/);
+  assert.match(source, /p_commit_receipt:\s*\{\s*commit_sha:\s*commitSha,\s*index_sha:\s*indexSha/s);
+});
+
+test('service-role credentials are read only inside the Edge Function', () => {
+  assert.match(source, /Deno\.env\.get\('SUPABASE_SERVICE_ROLE_KEY'\)/);
+  assert.match(source, /Deno\.env\.get\('SUPABASE_SECRET_KEYS'\)/);
+  assert.doesNotMatch(source, /SUPABASE_SERVICE_ROLE_KEY\s*:/);
+});
