@@ -83,7 +83,7 @@ test('update-index routes proprietary .spine projects to the licensed editor exp
       projectFile: 'hero.spine',
       imagesRoot: 'images',
       editorVersion: '4.3.26',
-      origin: 'http://localhost',
+      origin: 'https://localhost',
     });
     assert.equal(commits.length, 1);
   } finally {
