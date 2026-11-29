@@ -241,3 +241,68 @@ test('licensed Spine project upload dispatches directly to the public storage ex
     else process.env.SPINE_PROJECT_EXPORT_ENABLED = previousExportEnabled;
   }
 });
+
+
+test('resolves the active library once and lets a multi-file project reuse its collection path', async () => {
+  const previousFetch = globalThis.fetch;
+  const previousToken = process.env.GITHUB_TOKEN;
+  const previousLibraryBasePath = process.env.LIBRARY_BASE_PATH;
+  process.env.GITHUB_TOKEN = 'test-only';
+  delete process.env.LIBRARY_BASE_PATH;
+  let rootReads = 0;
+  let rawIndexReads = 0;
+  const json = (data, status = 200) => new Response(JSON.stringify(data), { status });
+  globalThis.fetch = async (url, options = {}) => {
+    const parsed = new URL(url);
+    const method = options.method || 'GET';
+    if (parsed.href === 'https://api.github.com/repos/e2e-test/cache-test/contents/?ref=main') {
+      rootReads++;
+      return json([{ name: 'library_07', type: 'dir' }]);
+    }
+    if (parsed.href === 'https://raw.githubusercontent.com/e2e-test/cache-test/main/library_07/index.json') {
+      rawIndexReads++;
+      return new Response('[]', { status: 200 });
+    }
+    if (parsed.pathname.endsWith('/git/blobs') && method === 'POST') return json({ sha: 'a'.repeat(40) });
+    return json({ message: 'unexpected test request: ' + parsed.href }, 404);
+  };
+  const call = async body => {
+    let status, data;
+    const response = {
+      setHeader() {},
+      status(code) { status = code; return this; },
+      json(value) { data = value; return this; },
+    };
+    await handler({ method: 'POST', headers: { host: 'localhost' }, body }, response);
+    return { status, data };
+  };
+  try {
+    const resolved = await call({
+      action: 'get-active-library',
+      anonymousAccount: { id: 'anon_library_resolution_test' },
+      settings: { owner: 'e2e-test', repo: 'cache-test', branch: 'main', basePath: '' },
+    });
+    assert.equal(resolved.status, 200, JSON.stringify(resolved.data));
+    assert.equal(resolved.data.basePath, 'library_07');
+
+    const staged = await call({
+      action: 'stage-blob',
+      anonymousAccount: { id: 'anon_library_resolution_test' },
+      settings: { owner: 'e2e-test', repo: 'cache-test', branch: 'main', basePath: resolved.data.basePath },
+      uploadId: 'rate-limit-test',
+      entryId: 'rate-limit-test',
+      uploadPath: resolved.data.basePath + '/rate-limit-test',
+      path: resolved.data.basePath + '/rate-limit-test/images/texture.png',
+      contentBase64: Buffer.from('texture').toString('base64'),
+    });
+    assert.equal(staged.status, 200, JSON.stringify(staged.data));
+    assert.equal(rootReads, 1, 'active library must be resolved exactly once per import');
+    assert.equal(rawIndexReads, 1, 'active library index must be checked only during resolution');
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (previousToken === undefined) delete process.env.GITHUB_TOKEN;
+    else process.env.GITHUB_TOKEN = previousToken;
+    if (previousLibraryBasePath === undefined) delete process.env.LIBRARY_BASE_PATH;
+    else process.env.LIBRARY_BASE_PATH = previousLibraryBasePath;
+  }
+});
