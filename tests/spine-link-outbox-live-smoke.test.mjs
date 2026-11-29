@@ -6,9 +6,9 @@ import { retryRateLimitedE2EAction } from '../scripts/lib/e2e-rate-limit-retry.m
 const workflow = fs.readFileSync('.github/workflows/spine-link-project-ingest-e2e.yml', 'utf8');
 
 test('production project-ingest smoke asserts a durable files_ready outbox receipt', () => {
-  assert.match(workflow, /assert\.equal\(result\.notificationQueue\?\.queued,true/);
-  assert.match(workflow, /notificationQueue\?\.id/);
-  assert.match(workflow, /notificationQueue\?\.status,'pending'/);
+  assert.match(workflow, /assert\\.equal\\(result\\.notificationQueue\\?\\.queued,true/);
+  assert.match(workflow, /notificationQueue\\?\\.id/);
+  assert.match(workflow, /notificationQueue\\?\\.status,'pending'/);
   assert.match(workflow, /FILES_READY_OUTBOX_RECEIPT/);
 });
 
@@ -16,15 +16,15 @@ test('outbox smoke uses an isolated hidden testOnly project without starting a l
   assert.match(workflow, /testOnly:true/);
   assert.match(workflow, /hiddenFromPublicLibrary:true/);
   assert.match(workflow, /delete-entry/);
-  assert.match(workflow, /finally\s*\{/);
+  assert.match(workflow, /finally\\s*\\{/);
   assert.doesNotMatch(workflow, /SPINE_LICENSE|VAPID_PRIVATE_KEY|RESEND_API_KEY|SENDGRID_API_KEY/);
 });
 
 test('live outbox acceptance runs only from a trusted main push or manual dispatch', () => {
-  assert.match(workflow, /^  push:\n    branches: \[main\]/m);
+  assert.match(workflow, /^  push:\\n    branches: \\[main\\]/m);
   assert.match(workflow, /^  workflow_dispatch:/m);
   assert.doesNotMatch(workflow, /^  pull_request:/m);
-  assert.match(workflow, /permissions:\n  contents: read/m);
+  assert.match(workflow, /permissions:\\n  contents: read/m);
 });
 
 test('caps cumulative wait across repeated rate-limit responses', async () => {
@@ -80,22 +80,24 @@ test('honours a primary GitHub rate-limit reset slightly longer than one hour', 
 });
 
 test('per-action collection settings override the workflow default', () => {
-  assert.match(workflow, /settings:body\?\.settings\?\?settings/);
-  assert.match(workflow, /action:'get-entry'[^]*settings:\{\.\.\.settings,basePath:actualPath\.split\('\\/'\)\[0\]\}/);
+  assert.match(workflow, /settings:body\\?\\.settings\\?\\?settings/);
+  assert.ok(workflow.includes("const collectionSettings={...settings,basePath:collectionBasePath};"));
+  assert.ok(workflow.includes("action:'get-entry'"));
+  assert.ok(workflow.includes('settings:collectionSettings'));
 });
 
 test('failed production smoke always attempts to delete its published fixture', () => {
-  assert.match(workflow, /if\(published&&!deleted\)\s*\{[^]*action:'delete-entry'/);
+  assert.match(workflow, /if\\(published&&!deleted\\)\\s*\\{[^]*action:'delete-entry'/);
   assert.match(workflow, /Unable to delete failed test upload/);
   assert.match(workflow, /update-entry-visibility/);
 });
 
 test('production outbox smoke has a full primary-rate-limit reset budget', () => {
-  assert.match(workflow, /retryRateLimitedE2EAction\('background-finalize-fast'/);
+  assert.match(workflow, /retryRateLimitedE2EAction\\('background-finalize-fast'/);
   assert.match(workflow, /maxAttempts:5/);
   assert.match(workflow, /maxWaitSeconds:4500/);
   assert.match(workflow, /RETRY_PRECOMMIT_FINALIZATION/);
   assert.match(workflow, /timeout-minutes: 100/);
-  assert.match(workflow, /src\/upload-finalize-retry\.ts/);
-  assert.match(workflow, /lib\/notification-outbox-client\.js/);
+  assert.match(workflow, /src\\/upload-finalize-retry\\.ts/);
+  assert.match(workflow, /lib\\/notification-outbox-client\\.js/);
 });
