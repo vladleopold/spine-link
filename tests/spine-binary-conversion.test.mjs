@@ -30,7 +30,7 @@ test('converts Spine 3.7 binary skeleton data to Spine 4.3 JSON', async () => {
 test('rejects any conversion result that reports data loss', async () => {
   const converter = fakeConverter(
     { format: 'binary', version: '3.7.94' },
-    { lossCount: 1, maxImpact: 'pose', report: [{ code: 'physics.dropped' }] },
+    { lossCount: 1, maxImpact: 'pose', report: [{ code: 'physics.dropped', path: 'physics.hair', impact: 'pose', remedy: 'none' }] },
   );
   await assert.rejects(
     convertLegacySpineAsset(new Uint8Array([1, 2, 3]), 'skeleton', converter),
