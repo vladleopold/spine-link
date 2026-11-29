@@ -20,7 +20,9 @@ test('real anniu 2.1.27 conversion loads in Spine 3.8, exposes all clips and ren
       response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
       response.end(`<!doctype html><html><head><link rel="stylesheet" href="/runtime.css"></head><body><div id="player" style="width:800px;height:600px"></div><script src="/runtime.js"></script><script>
         window.__load = { status: 'pending' };
-        window.__spinePlayer = new SpinePlayer('player', {
+        try {
+          if (typeof SpinePlayer !== 'function') throw new Error('SpinePlayer global is unavailable');
+          window.__spinePlayer = new SpinePlayer('player', {
           jsonUrl: '/anniu.json',
           atlasUrl: '/anniu.atlas',
           animation: 'animation',
@@ -40,7 +42,10 @@ test('real anniu 2.1.27 conversion loads in Spine 3.8, exposes all clips and ren
           error: function(error) {
             window.__load = { status: 'error', error: String(error && error.message || error) };
           }
-        });
+          });
+        } catch (error) {
+          window.__load = { status: 'error', error: String(error && error.message || error) };
+        }
       </script></body></html>`);
       return;
     }
