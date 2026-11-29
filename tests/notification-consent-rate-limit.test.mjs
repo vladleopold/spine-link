@@ -22,6 +22,8 @@ test('verification delivery is limited to one email per minute and three per hou
   assert.match(migration, /interval '1 hour'/i);
   assert.match(migration, /send_count\s*<\s*3/i);
   assert.match(migration, /notification-verification-limits-cleanup/);
+  assert.match(migration, /DO \\$\\$/);
+  assert.match(migration, /cron\.schedule/);
   assert.match(migration, /interval '24 hours'/i);
   assert.match(migration, /RETURNING email_lookup_hmac INTO rate_limit_key/);
   assert.match(migration, /IF rate_limit_key IS NULL THEN\s+RETURN NULL/s);
