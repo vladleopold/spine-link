@@ -85,6 +85,8 @@ try {
   },basePath);
   assert.equal(finalized.indexed,true);
   published=true;
+  assert.equal(finalized.dispatch?.status,'dispatched',
+    'Public licensed Spine executor dispatch failed: '+JSON.stringify(finalized.dispatch));
   console.log('Uploaded project: '+collection);
   const deadline=Date.now()+11*60*1000;
   let entry;
