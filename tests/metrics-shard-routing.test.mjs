@@ -32,7 +32,7 @@ test('shared metrics client sends per-entry collection paths for reads, likes an
   assert.match(metricsClient, /function collectionBasePathsFor\(ids\)/);
   assert.match(metricsClient, /collectionBasePaths,/);
   assert.match(metricsClient, /collectionBasePath,/);
-  assert.match(metricsClient, /data-metric-base-path/);
+  assert.match(metricsClient, /dataset\\.metricBasePath/);
   assert.match(metricsClient, /action: "track-metric"/);
 });
 
