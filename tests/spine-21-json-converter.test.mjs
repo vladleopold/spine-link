@@ -144,7 +144,7 @@ test('converts draw order offsets and event definitions/timelines', () => {
   const source = structuredClone(anniu);
   source.events = { footstep: { int: 2, float: 0.5, string: 'step' } };
   source.animations.animation.draworder = [
-    { time: 0, offsets: [{ slot: '_0000_anniu1', offset: 1 }] },
+    { time: 0, offsets: [{ slot: '_0000_anniu1', offset: -1 }] },
     { time: 0.5, offsets: [] },
   ];
   source.animations.animation.events = [
