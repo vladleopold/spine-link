@@ -109,6 +109,7 @@ Deno.serve(async (request: Request) => {
   const webPushKeysConfigured = Boolean(
     vapidPublicConfigured && vapidPrivateConfigured && vapidSubject && encryptionConfigured,
   );
+  const webPushReady = webPushKeysConfigured;
 
   // Push delivery is implemented; email delivery remains separately gated.
   return json({
@@ -123,9 +124,9 @@ Deno.serve(async (request: Request) => {
       webPushKeysConfigured,
       pushWorkerImplemented: true,
       emailWorkerImplemented: false,
-      webPushReady: webPushKeysConfigured,
+      webPushReady,
       emailReady: false,
-      ready: webPushKeysConfigured,
+      ready: webPushReady,
     },
   });
 });
