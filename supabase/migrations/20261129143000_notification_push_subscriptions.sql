@@ -63,7 +63,7 @@ BEGIN
     RAISE EXCEPTION 'one to one hundred upload ids are required' USING ERRCODE = '22023';
   END IF;
 
-  IF p_consent_purpose NOT IN ('upload_status', 'recovery') THEN
+  IF p_consent_purpose IS NULL OR p_consent_purpose NOT IN ('upload_status', 'recovery') THEN
     RAISE EXCEPTION 'unsupported push consent purpose' USING ERRCODE = '22023';
   END IF;
 
@@ -76,9 +76,432 @@ BEGIN
   auth_value := p_subscription#>>'{keys,auth}';
 
   IF endpoint_value IS NULL OR length(endpoint_value) > 2048
-     OR endpoint_value !~ '^https://[^[:space:]]+$'
-     OR p256dh_value !~ '^[A-Za-z0-9_-]{80,100}$'
-     OR auth_value !~ '^[A-Za-z0-9_-]{16,32}$' THEN
+     OR endpoint_value !~ '^https://[^[:space:]]+
+    RAISE EXCEPTION 'invalid Web Push subscription payload' USING ERRCODE = '22023';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM unnest(p_upload_ids) AS ids(upload_id)
+    WHERE nullif(trim(ids.upload_id), '') IS NULL
+       OR length(trim(ids.upload_id)) > 220
+       OR ids.upload_id ~ '[[:cntrl:]]'
+  ) THEN
+    RAISE EXCEPTION 'invalid upload id' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT decrypted_secret INTO encryption_key
+  FROM vault.decrypted_secrets
+  WHERE name = 'notification_encryption_key'
+  LIMIT 1;
+
+  SELECT decrypted_secret INTO lookup_key
+  FROM vault.decrypted_secrets
+  WHERE name = 'notification_lookup_hmac_key'
+  LIMIT 1;
+
+  IF encryption_key IS NULL OR lookup_key IS NULL THEN
+    RAISE EXCEPTION 'notification cryptographic keys are unavailable'
+      USING ERRCODE = '55000';
+  END IF;
+
+  endpoint_digest := encode(
+    extensions.hmac(convert_to(endpoint_value, 'UTF8'), decode(lookup_key, 'hex'), 'sha256'),
+    'hex'
+  );
+  encrypted_subscription := extensions.pgp_sym_encrypt(
+    p_subscription::text,
+    encryption_key,
+    'cipher-algo=aes256'
+  );
+
+  INSERT INTO public.notification_push_subscriptions (
+    upload_id,
+    contact_id,
+    endpoint_hash,
+    subscription_ciphertext,
+    permission_granted_at,
+    consent_purpose,
+    consented_at
+  )
+  SELECT DISTINCT
+    trim(ids.upload_id),
+    NULL,
+    endpoint_digest,
+    encrypted_subscription,
+    now(),
+    p_consent_purpose,
+    now()
+  FROM unnest(p_upload_ids) AS ids(upload_id)
+  ON CONFLICT (upload_id, endpoint_hash)
+    WHERE revoked_at IS NULL AND upload_id IS NOT NULL
+  DO UPDATE SET
+    subscription_ciphertext = EXCLUDED.subscription_ciphertext,
+    permission_granted_at = EXCLUDED.permission_granted_at,
+    consent_purpose = EXCLUDED.consent_purpose,
+    consented_at = EXCLUDED.consented_at;
+
+  GET DIAGNOSTICS registered_count = ROW_COUNT;
+  RETURN registered_count;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.revoke_notification_push_subscriptions(
+  p_upload_ids text[],
+  p_endpoint text
+)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, vault, extensions, public
+AS $$
+DECLARE
+  lookup_key text;
+  endpoint_digest text;
+  revoked_count integer := 0;
+BEGIN
+  IF p_upload_ids IS NULL OR cardinality(p_upload_ids) < 1 OR cardinality(p_upload_ids) > 100
+     OR p_endpoint IS NULL OR length(p_endpoint) > 2048
+     OR p_endpoint !~ '^https://[^[:space:]]+$' THEN
+    RAISE EXCEPTION 'invalid push revocation request' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT decrypted_secret INTO lookup_key
+  FROM vault.decrypted_secrets
+  WHERE name = 'notification_lookup_hmac_key'
+  LIMIT 1;
+
+  IF lookup_key IS NULL THEN
+    RAISE EXCEPTION 'notification lookup key is unavailable' USING ERRCODE = '55000';
+  END IF;
+
+  endpoint_digest := encode(
+    extensions.hmac(convert_to(p_endpoint, 'UTF8'), decode(lookup_key, 'hex'), 'sha256'),
+    'hex'
+  );
+
+  UPDATE public.notification_push_subscriptions
+  SET revoked_at = now()
+  WHERE upload_id = ANY(p_upload_ids)
+    AND endpoint_hash = endpoint_digest
+    AND revoked_at IS NULL;
+
+  GET DIAGNOSTICS revoked_count = ROW_COUNT;
+  RETURN revoked_count;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.get_notification_vapid_public_key()
+RETURNS text
+LANGUAGE sql
+SECURITY DEFINER
+STABLE
+SET search_path = pg_catalog, vault
+AS $$
+  SELECT decrypted_secret
+  FROM vault.decrypted_secrets
+  WHERE name = 'notification_vapid_public_key'
+  LIMIT 1;
+$$;
+
+REVOKE ALL ON FUNCTION public.register_notification_push_subscriptions(text[], jsonb, text)
+  FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.revoke_notification_push_subscriptions(text[], text)
+  FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.get_notification_vapid_public_key()
+  FROM PUBLIC;
+
+GRANT EXECUTE ON FUNCTION public.register_notification_push_subscriptions(text[], jsonb, text)
+  TO service_role;
+GRANT EXECUTE ON FUNCTION public.revoke_notification_push_subscriptions(text[], text)
+  TO service_role;
+GRANT EXECUTE ON FUNCTION public.get_notification_vapid_public_key()
+  TO anon, authenticated;
+
+     OR p256dh_value IS NULL OR p256dh_value !~ '^[A-Za-z0-9_-]{80,100}
+    RAISE EXCEPTION 'invalid Web Push subscription payload' USING ERRCODE = '22023';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM unnest(p_upload_ids) AS ids(upload_id)
+    WHERE nullif(trim(ids.upload_id), '') IS NULL
+       OR length(trim(ids.upload_id)) > 220
+       OR ids.upload_id ~ '[[:cntrl:]]'
+  ) THEN
+    RAISE EXCEPTION 'invalid upload id' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT decrypted_secret INTO encryption_key
+  FROM vault.decrypted_secrets
+  WHERE name = 'notification_encryption_key'
+  LIMIT 1;
+
+  SELECT decrypted_secret INTO lookup_key
+  FROM vault.decrypted_secrets
+  WHERE name = 'notification_lookup_hmac_key'
+  LIMIT 1;
+
+  IF encryption_key IS NULL OR lookup_key IS NULL THEN
+    RAISE EXCEPTION 'notification cryptographic keys are unavailable'
+      USING ERRCODE = '55000';
+  END IF;
+
+  endpoint_digest := encode(
+    extensions.hmac(convert_to(endpoint_value, 'UTF8'), decode(lookup_key, 'hex'), 'sha256'),
+    'hex'
+  );
+  encrypted_subscription := extensions.pgp_sym_encrypt(
+    p_subscription::text,
+    encryption_key,
+    'cipher-algo=aes256'
+  );
+
+  INSERT INTO public.notification_push_subscriptions (
+    upload_id,
+    contact_id,
+    endpoint_hash,
+    subscription_ciphertext,
+    permission_granted_at,
+    consent_purpose,
+    consented_at
+  )
+  SELECT DISTINCT
+    trim(ids.upload_id),
+    NULL,
+    endpoint_digest,
+    encrypted_subscription,
+    now(),
+    p_consent_purpose,
+    now()
+  FROM unnest(p_upload_ids) AS ids(upload_id)
+  ON CONFLICT (upload_id, endpoint_hash)
+    WHERE revoked_at IS NULL AND upload_id IS NOT NULL
+  DO UPDATE SET
+    subscription_ciphertext = EXCLUDED.subscription_ciphertext,
+    permission_granted_at = EXCLUDED.permission_granted_at,
+    consent_purpose = EXCLUDED.consent_purpose,
+    consented_at = EXCLUDED.consented_at;
+
+  GET DIAGNOSTICS registered_count = ROW_COUNT;
+  RETURN registered_count;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.revoke_notification_push_subscriptions(
+  p_upload_ids text[],
+  p_endpoint text
+)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, vault, extensions, public
+AS $$
+DECLARE
+  lookup_key text;
+  endpoint_digest text;
+  revoked_count integer := 0;
+BEGIN
+  IF p_upload_ids IS NULL OR cardinality(p_upload_ids) < 1 OR cardinality(p_upload_ids) > 100
+     OR p_endpoint IS NULL OR length(p_endpoint) > 2048
+     OR p_endpoint !~ '^https://[^[:space:]]+$' THEN
+    RAISE EXCEPTION 'invalid push revocation request' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT decrypted_secret INTO lookup_key
+  FROM vault.decrypted_secrets
+  WHERE name = 'notification_lookup_hmac_key'
+  LIMIT 1;
+
+  IF lookup_key IS NULL THEN
+    RAISE EXCEPTION 'notification lookup key is unavailable' USING ERRCODE = '55000';
+  END IF;
+
+  endpoint_digest := encode(
+    extensions.hmac(convert_to(p_endpoint, 'UTF8'), decode(lookup_key, 'hex'), 'sha256'),
+    'hex'
+  );
+
+  UPDATE public.notification_push_subscriptions
+  SET revoked_at = now()
+  WHERE upload_id = ANY(p_upload_ids)
+    AND endpoint_hash = endpoint_digest
+    AND revoked_at IS NULL;
+
+  GET DIAGNOSTICS revoked_count = ROW_COUNT;
+  RETURN revoked_count;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.get_notification_vapid_public_key()
+RETURNS text
+LANGUAGE sql
+SECURITY DEFINER
+STABLE
+SET search_path = pg_catalog, vault
+AS $$
+  SELECT decrypted_secret
+  FROM vault.decrypted_secrets
+  WHERE name = 'notification_vapid_public_key'
+  LIMIT 1;
+$$;
+
+REVOKE ALL ON FUNCTION public.register_notification_push_subscriptions(text[], jsonb, text)
+  FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.revoke_notification_push_subscriptions(text[], text)
+  FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.get_notification_vapid_public_key()
+  FROM PUBLIC;
+
+GRANT EXECUTE ON FUNCTION public.register_notification_push_subscriptions(text[], jsonb, text)
+  TO service_role;
+GRANT EXECUTE ON FUNCTION public.revoke_notification_push_subscriptions(text[], text)
+  TO service_role;
+GRANT EXECUTE ON FUNCTION public.get_notification_vapid_public_key()
+  TO anon, authenticated;
+
+     OR auth_value IS NULL OR auth_value !~ '^[A-Za-z0-9_-]{16,32}
+    RAISE EXCEPTION 'invalid Web Push subscription payload' USING ERRCODE = '22023';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM unnest(p_upload_ids) AS ids(upload_id)
+    WHERE nullif(trim(ids.upload_id), '') IS NULL
+       OR length(trim(ids.upload_id)) > 220
+       OR ids.upload_id ~ '[[:cntrl:]]'
+  ) THEN
+    RAISE EXCEPTION 'invalid upload id' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT decrypted_secret INTO encryption_key
+  FROM vault.decrypted_secrets
+  WHERE name = 'notification_encryption_key'
+  LIMIT 1;
+
+  SELECT decrypted_secret INTO lookup_key
+  FROM vault.decrypted_secrets
+  WHERE name = 'notification_lookup_hmac_key'
+  LIMIT 1;
+
+  IF encryption_key IS NULL OR lookup_key IS NULL THEN
+    RAISE EXCEPTION 'notification cryptographic keys are unavailable'
+      USING ERRCODE = '55000';
+  END IF;
+
+  endpoint_digest := encode(
+    extensions.hmac(convert_to(endpoint_value, 'UTF8'), decode(lookup_key, 'hex'), 'sha256'),
+    'hex'
+  );
+  encrypted_subscription := extensions.pgp_sym_encrypt(
+    p_subscription::text,
+    encryption_key,
+    'cipher-algo=aes256'
+  );
+
+  INSERT INTO public.notification_push_subscriptions (
+    upload_id,
+    contact_id,
+    endpoint_hash,
+    subscription_ciphertext,
+    permission_granted_at,
+    consent_purpose,
+    consented_at
+  )
+  SELECT DISTINCT
+    trim(ids.upload_id),
+    NULL,
+    endpoint_digest,
+    encrypted_subscription,
+    now(),
+    p_consent_purpose,
+    now()
+  FROM unnest(p_upload_ids) AS ids(upload_id)
+  ON CONFLICT (upload_id, endpoint_hash)
+    WHERE revoked_at IS NULL AND upload_id IS NOT NULL
+  DO UPDATE SET
+    subscription_ciphertext = EXCLUDED.subscription_ciphertext,
+    permission_granted_at = EXCLUDED.permission_granted_at,
+    consent_purpose = EXCLUDED.consent_purpose,
+    consented_at = EXCLUDED.consented_at;
+
+  GET DIAGNOSTICS registered_count = ROW_COUNT;
+  RETURN registered_count;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.revoke_notification_push_subscriptions(
+  p_upload_ids text[],
+  p_endpoint text
+)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, vault, extensions, public
+AS $$
+DECLARE
+  lookup_key text;
+  endpoint_digest text;
+  revoked_count integer := 0;
+BEGIN
+  IF p_upload_ids IS NULL OR cardinality(p_upload_ids) < 1 OR cardinality(p_upload_ids) > 100
+     OR p_endpoint IS NULL OR length(p_endpoint) > 2048
+     OR p_endpoint !~ '^https://[^[:space:]]+$' THEN
+    RAISE EXCEPTION 'invalid push revocation request' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT decrypted_secret INTO lookup_key
+  FROM vault.decrypted_secrets
+  WHERE name = 'notification_lookup_hmac_key'
+  LIMIT 1;
+
+  IF lookup_key IS NULL THEN
+    RAISE EXCEPTION 'notification lookup key is unavailable' USING ERRCODE = '55000';
+  END IF;
+
+  endpoint_digest := encode(
+    extensions.hmac(convert_to(p_endpoint, 'UTF8'), decode(lookup_key, 'hex'), 'sha256'),
+    'hex'
+  );
+
+  UPDATE public.notification_push_subscriptions
+  SET revoked_at = now()
+  WHERE upload_id = ANY(p_upload_ids)
+    AND endpoint_hash = endpoint_digest
+    AND revoked_at IS NULL;
+
+  GET DIAGNOSTICS revoked_count = ROW_COUNT;
+  RETURN revoked_count;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.get_notification_vapid_public_key()
+RETURNS text
+LANGUAGE sql
+SECURITY DEFINER
+STABLE
+SET search_path = pg_catalog, vault
+AS $$
+  SELECT decrypted_secret
+  FROM vault.decrypted_secrets
+  WHERE name = 'notification_vapid_public_key'
+  LIMIT 1;
+$$;
+
+REVOKE ALL ON FUNCTION public.register_notification_push_subscriptions(text[], jsonb, text)
+  FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.revoke_notification_push_subscriptions(text[], text)
+  FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.get_notification_vapid_public_key()
+  FROM PUBLIC;
+
+GRANT EXECUTE ON FUNCTION public.register_notification_push_subscriptions(text[], jsonb, text)
+  TO service_role;
+GRANT EXECUTE ON FUNCTION public.revoke_notification_push_subscriptions(text[], text)
+  TO service_role;
+GRANT EXECUTE ON FUNCTION public.get_notification_vapid_public_key()
+  TO anon, authenticated;
+ THEN
     RAISE EXCEPTION 'invalid Web Push subscription payload' USING ERRCODE = '22023';
   END IF;
 
