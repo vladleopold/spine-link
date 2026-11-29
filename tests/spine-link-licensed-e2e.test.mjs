@@ -35,7 +35,7 @@ test('licensed E2E isolates concurrent production runs and cleans each temporary
   assert.match(workflow, /cancel-in-progress: false/);
   assert.match(script, /const id='licensed-e2e-'/);
   assert.match(script, /delete-entry/);
-  assert.match(script, /finally\\s*\\{/);
+  assert.match(script, /finally\s*\{/);
 });
 
 test('workflow stages the authentic licensed Spine 4.3 fixture and installs Chromium', () => {
