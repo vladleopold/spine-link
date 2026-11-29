@@ -26,7 +26,7 @@ jobs:
       - name: Require real source triad, reject orphan skeleton and unsafe paths
         run: |
           node --check api/github-upload.js
-          node tests/runtime-acceptance.test.mjs
+          node --test tests/runtime-acceptance.test.mjs tests/runtime-asset-bundle.test.mjs
       - name: Confirm preview dispatch cannot be orphaned after serverless exit
         run: |
           node --input-type=module <<'JS'
