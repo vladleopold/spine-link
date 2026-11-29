@@ -11,6 +11,7 @@ test('update-index routes proprietary .spine projects to the licensed editor exp
 
   const dispatches = [];
   const commits = [];
+  let indexedEntries = [];
   const indexPath = '/repos/e2e-test/project-dispatch/contents/library_02/index.json';
   const json = (value, status = 200) => new Response(JSON.stringify(value), { status });
 
@@ -21,11 +22,13 @@ test('update-index routes proprietary .spine projects to the licensed editor exp
       return json({
         sha: 'index-before',
         encoding: 'base64',
-        content: Buffer.from('[]', 'utf8').toString('base64'),
+        content: Buffer.from(JSON.stringify(indexedEntries), 'utf8').toString('base64'),
       });
     }
     if (request.pathname === indexPath && method === 'PUT') {
-      commits.push(JSON.parse(options.body));
+      const body = JSON.parse(options.body);
+      commits.push(body);
+      indexedEntries = JSON.parse(Buffer.from(body.content, 'base64').toString('utf8'));
       return json({ content: { sha: 'index-after' }, commit: { sha: 'commit-after' } });
     }
     if (request.pathname === '/repos/e2e-test/project-dispatch/dispatches' && method === 'POST') {
@@ -63,6 +66,20 @@ test('update-index routes proprietary .spine projects to the licensed editor exp
   };
 
   try {
+    const uploading = await request({
+      id: 'project-dispatch-test',
+      previewPath: 'library_02/project-dispatch-test',
+      sourceKind: 'spine-project',
+      projectFile: 'hero.spine',
+      imagesRoot: 'images',
+      files: ['hero.spine', 'images/body.png'],
+      conversionStatus: 'uploading',
+    });
+
+    assert.equal(uploading.status, 200, JSON.stringify(uploading.data));
+    assert.equal(uploading.data.dispatch?.status, 'not-dispatched');
+    assert.equal(dispatches.length, 0, 'an incomplete upload must not start the licensed editor');
+
     const project = await request({
       id: 'project-dispatch-test',
       previewPath: 'library_02/project-dispatch-test',
@@ -85,7 +102,19 @@ test('update-index routes proprietary .spine projects to the licensed editor exp
       editorVersion: '4.3.26',
       origin: 'https://localhost',
     });
-    assert.equal(commits.length, 1);
+    assert.equal(commits.length, 2, 'uploading and pending states are both persisted');
+    const duplicatePending = await request({
+      id: 'project-dispatch-test',
+      previewPath: 'library_02/project-dispatch-test',
+      sourceKind: 'spine-project',
+      projectFile: 'hero.spine',
+      imagesRoot: 'images',
+      files: ['hero.spine', 'images/body.png'],
+      conversionStatus: 'pending',
+    });
+    assert.equal(duplicatePending.status, 200, JSON.stringify(duplicatePending.data));
+    assert.equal(duplicatePending.data.dispatch?.status, 'not-dispatched');
+    assert.equal(dispatches.length, 1, 'already-queued pending entries must not dispatch a duplicate worker');
   } finally {
     globalThis.fetch = previousFetch;
     if (previousToken === undefined) delete process.env.GITHUB_TOKEN;
