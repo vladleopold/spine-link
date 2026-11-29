@@ -29,7 +29,6 @@ test('worker authenticates a Vault token before reporting provider configuration
   assert.match(worker, /x-notification-worker-token/);
   assert.match(worker, /verify_notification_worker_token/);
   assert.match(worker, /SUPABASE_SECRET_KEYS/);
-  assert.match(worker, /apikey:\s*serviceKey/);
   assert.match(worker, /apikey:\s*serverKey\.key/);
   assert.match(worker, /if\s*\(serverKey\.legacyJwt\)[\s\S]*authHeaders\.Authorization\s*=\s*`Bearer \$\{serverKey\.key\}`/i);
 });
