@@ -403,6 +403,7 @@ export default async function handler(request, response) {
   response.setHeader('Access-Control-Allow-Origin', '*');
   response.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
   response.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  response.setHeader('Access-Control-Expose-Headers', 'X-Spine-Link-Converted, X-Spine-Link-Conversion-Loss-Count, X-Spine-Link-Conversion-Max-Impact, X-Spine-Link-Conversion-Warnings');
 
   if (request.method === 'OPTIONS') {
     return response.status(204).end();
@@ -511,12 +512,24 @@ export default async function handler(request, response) {
           response.setHeader('X-Spine-Link-Converted', 'spine-3.7-to-4.3-json');
           response.setHeader('X-Spine-Link-Conversion-Loss-Count', String(converted.lossCount));
           response.setHeader('X-Spine-Link-Conversion-Max-Impact', converted.maxImpact);
+          if (converted.report?.length) {
+            response.setHeader('X-Spine-Link-Conversion-Warnings', converted.report
+              .filter((entry) => entry && entry.severity !== 'rewritten')
+              .map((entry) => `${entry.code || 'unknown'}@${entry.path || 'unknown'}:${entry.impact || 'unknown'}`)
+              .join(','));
+          }
         } else if (convertedAtlas) {
           const converted = await convertLegacySpineAsset(buffer, 'atlas');
           buffer = converted.buffer;
           response.setHeader('X-Spine-Link-Converted', 'spine-atlas-to-4.3');
           response.setHeader('X-Spine-Link-Conversion-Loss-Count', String(converted.lossCount));
           response.setHeader('X-Spine-Link-Conversion-Max-Impact', converted.maxImpact);
+          if (converted.report?.length) {
+            response.setHeader('X-Spine-Link-Conversion-Warnings', converted.report
+              .filter((entry) => entry && entry.severity !== 'rewritten')
+              .map((entry) => `${entry.code || 'unknown'}@${entry.path || 'unknown'}:${entry.impact || 'unknown'}`)
+              .join(','));
+          }
         }
         if (isSkeletonJsonPath(assetPath)) buffer = sanitizeSkeletonJsonBuffer(buffer);
         if (isAtlasPath(assetPath)) {
@@ -569,12 +582,24 @@ export default async function handler(request, response) {
       response.setHeader('X-Spine-Link-Converted', 'spine-3.7-to-4.3-json');
       response.setHeader('X-Spine-Link-Conversion-Loss-Count', String(converted.lossCount));
       response.setHeader('X-Spine-Link-Conversion-Max-Impact', converted.maxImpact);
+      if (converted.report?.length) {
+        response.setHeader('X-Spine-Link-Conversion-Warnings', converted.report
+          .filter((entry) => entry && entry.severity !== 'rewritten')
+          .map((entry) => `${entry.code || 'unknown'}@${entry.path || 'unknown'}:${entry.impact || 'unknown'}`)
+          .join(','));
+      }
     } else if (convertedAtlas) {
       const converted = await convertLegacySpineAsset(buffer, 'atlas');
       buffer = converted.buffer;
       response.setHeader('X-Spine-Link-Converted', 'spine-atlas-to-4.3');
       response.setHeader('X-Spine-Link-Conversion-Loss-Count', String(converted.lossCount));
       response.setHeader('X-Spine-Link-Conversion-Max-Impact', converted.maxImpact);
+      if (converted.report?.length) {
+        response.setHeader('X-Spine-Link-Conversion-Warnings', converted.report
+          .filter((entry) => entry && entry.severity !== 'rewritten')
+          .map((entry) => `${entry.code || 'unknown'}@${entry.path || 'unknown'}:${entry.impact || 'unknown'}`)
+          .join(','));
+      }
     }
     if (isSkeletonJsonPath(assetPath)) buffer = sanitizeSkeletonJsonBuffer(buffer);
     if (/\.dds$/i.test(assetPath)) {

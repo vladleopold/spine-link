@@ -48,6 +48,8 @@ page.on('response', response => {
       contentType: headers['content-type'] || '',
       converted: headers['x-spine-link-converted'] || '',
       conversionLossCount: headers['x-spine-link-conversion-loss-count'] || '',
+      conversionMaxImpact: headers['x-spine-link-conversion-max-impact'] || '',
+      conversionWarnings: headers['x-spine-link-conversion-warnings'] || '',
       bodyBytes: Buffer.byteLength(body),
       bodyPreview: body.slice(0, 1200),
       jsonVersion: json?.skeleton?.spine || '',
@@ -112,6 +114,14 @@ try {
     'converted 3.7 skeleton must be served as JSON: ' + JSON.stringify(skeletonResponse));
   assert.ok(skeletonResponse.boneCount > 0,
     'converted 3.7 JSON must contain bones: ' + JSON.stringify(skeletonResponse));
+  assert.equal(skeletonResponse.conversionLossCount, '3',
+    'the three known scale approximations must remain visible in diagnostics');
+  assert.equal(skeletonResponse.conversionMaxImpact, 'control',
+    'the accepted conversion warning must remain classified as control-only');
+  for (const bonePath of ['bones.root', 'bones.chain1', 'bones.bag3_7']) {
+    assert.ok(skeletonResponse.conversionWarnings.includes(`skeleton.scale.approximated@${bonePath}:control`),
+      'conversion warning must expose ' + bonePath + ': ' + JSON.stringify(skeletonResponse));
+  }
   assert.ok(atlasResponse.status === 200 && atlasResponse.bodyBytes > 0,
     'converted 3.7 atlas must be served with content: ' + JSON.stringify(atlasResponse));
   assert.equal(binaryState.status, 'ready', 'converted Spine 3.7 binary must play');
