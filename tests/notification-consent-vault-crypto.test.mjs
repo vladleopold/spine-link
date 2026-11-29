@@ -12,7 +12,7 @@ const source = fs.readFileSync(
   'utf8',
 );
 const migration = fs.readFileSync(
-  new URL('../supabase/migrations/20261129180000_notification_consent_vault_crypto.sql', import.meta.url),
+  new URL('../supabase/migrations/20261129210000_notification_consent_vault_crypto.sql', import.meta.url),
   'utf8',
 );
 
