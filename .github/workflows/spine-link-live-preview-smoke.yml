@@ -127,3 +127,45 @@ jobs:
             exit 1
           fi
           echo "PASS: production WebM player and asset are reachable: $webm_url"
+
+          # Source-only .spine projects must show a real stored texture while
+          # keeping the original source downloadable and never masquerading as a Player.
+          target_id='YanShi_003_fanji-2026-11-27T02-08-50-459Z'
+          target_html="$(mktemp)"
+          target_http="$(curl --silent --show-error --location --max-time 45 --connect-timeout 10 -H 'Cache-Control: no-cache' --output "$target_html" --write-out '%{http_code}' "$SITE/p/$target_id?source-smoke=$GITHUB_RUN_ID")"
+          if [[ "$target_http" != "200" ]]; then
+            echo "::error::Target source project page returned HTTP $target_http"
+            head -c 500 "$target_html" || true
+            rm -f "$target_html"
+            exit 1
+          fi
+          if ! grep -Fq 'Static source texture preview' "$target_html" ||
+             ! grep -Fq 'not an animated Spine player' "$target_html" ||
+             ! grep -Fq 'Download original .spine' "$target_html" ||
+             ! grep -Fq '<meta name="robots" content="noindex,follow">' "$target_html" ||
+             grep -Fq 'id="spine-preview-config"' "$target_html"; then
+            echo "::error::Target page is missing its honest source-preview or original-download contract"
+            head -c 1200 "$target_html" || true
+            rm -f "$target_html"
+            exit 1
+          fi
+          source_image_url="$(grep -oE 'src="https://[^"]+/images/YanShi_003_fanji\.png\?v=[^"]+"' "$target_html" | head -n1 | sed -E 's/^src="([^"]+)"$/\1/')"
+          source_download_url="$(grep -oE 'href="https://[^"]+/YanShi_003_fanji\.spine[^"]*"' "$target_html" | head -n1 | sed -E 's/^href="([^"]+)"$/\1/')"
+          rm -f "$target_html"
+          if [[ -z "$source_image_url" || -z "$source_download_url" ]]; then
+            echo "::error::Target page did not point to the exact stored texture and original .spine"
+            exit 1
+          fi
+          image_headers="$(curl --silent --show-error --location --head --max-time 30 "$source_image_url" || true)"
+          if ! grep -qiE '^content-type:[[:space:]]*image/png' <<< "$image_headers"; then
+            echo "::error::Target source texture is not served as image/png"
+            printf '%s\n' "$image_headers"
+            exit 1
+          fi
+          source_headers="$(curl --silent --show-error --location --head --max-time 30 "$source_download_url" || true)"
+          if ! grep -qiE '^content-type:[[:space:]]*application/octet-stream|^content-type:[[:space:]]*application/vnd\.esotericsoftware\.spine' <<< "$source_headers"; then
+            echo "::error::Original .spine source download is not reachable as a file"
+            printf '%s\n' "$source_headers"
+            exit 1
+          fi
+          echo "PASS: target source-only project page, PNG texture, noindex metadata, and original .spine download"
