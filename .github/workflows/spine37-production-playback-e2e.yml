@@ -12,9 +12,6 @@ on:
       - 'api/github-preview.js'
       - 'lib/spine-binary-conversion.js'
       - 'lib/spine37-runtime-control.js'
-      - 'tests/spine37-binary-preview.e2e.mjs'
-      - 'tests/spine37-runtime-control.test.mjs'
-      - '.github/workflows/spine37-production-playback-e2e.yml'
       - 'package.json'
       - 'package-lock.json'
 
