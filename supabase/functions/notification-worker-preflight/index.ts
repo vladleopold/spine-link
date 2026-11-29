@@ -9,16 +9,23 @@ const json = (body: unknown, status = 200) =>
     },
   });
 
-function getSecretKey(): string {
-  const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
-  if (legacy) return legacy;
+type ServerKey = {
+  key: string;
+  legacyJwt: boolean;
+};
 
+function getServerKey(): ServerKey | null {
   try {
     const keys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}");
-    return String(keys.default || "");
+    const current = String(keys.default || "").trim();
+    if (current) return { key: current, legacyJwt: false };
   } catch {
-    return "";
+    // Fall back to the legacy JWT key only when the named secret-key map
+    // is unavailable in this Edge Function runtime.
   }
+
+  const legacy = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "").trim();
+  return legacy ? { key: legacy, legacyJwt: true } : null;
 }
 
 Deno.serve(async (request: Request) => {
@@ -32,9 +39,21 @@ Deno.serve(async (request: Request) => {
   }
 
   const supabaseUrl = (Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "");
-  const serviceKey = getSecretKey();
-  if (!supabaseUrl || !serviceKey) {
+  const serverKey = getServerKey();
+  if (!supabaseUrl || !serverKey) {
     return json({ error: { code: "SERVER_CONFIGURATION_UNAVAILABLE" } }, 503);
+  }
+
+  const authHeaders: Record<string, string> = {
+    apikey: serverKey.key,
+    "Content-Type": "application/json",
+    Accept: "application/json",
+  };
+  // Legacy service-role keys are JWTs and must also populate Authorization.
+  // Current sb_secret_* API keys belong only in apikey; Bearer would be parsed
+  // as a JWT and rejected by the Supabase gateway.
+  if (serverKey.legacyJwt) {
+    authHeaders.Authorization = `Bearer ${serverKey.key}`;
   }
 
   let authResponse: Response;
@@ -43,11 +62,7 @@ Deno.serve(async (request: Request) => {
       supabaseUrl + "/rest/v1/rpc/verify_notification_worker_token",
       {
         method: "POST",
-        headers: {
-          apikey: serviceKey,
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
+        headers: authHeaders,
         body: JSON.stringify({ p_token: workerToken }),
       },
     );
