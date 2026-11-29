@@ -110,7 +110,7 @@ Deno.serve(async (request: Request) => {
     vapidPublicConfigured && vapidPrivateConfigured && vapidSubject && encryptionConfigured,
   );
 
-  // This endpoint is only a credential preflight; no delivery worker exists yet.
+  // Push delivery is implemented; email delivery remains separately gated.
   return json({
     ok: true,
     authenticated: true,
@@ -121,8 +121,11 @@ Deno.serve(async (request: Request) => {
     delivery: {
       emailProviderConfigured,
       webPushKeysConfigured,
-      workerImplemented: false,
-      ready: false,
+      pushWorkerImplemented: true,
+      emailWorkerImplemented: false,
+      webPushReady: webPushKeysConfigured,
+      emailReady: false,
+      ready: webPushKeysConfigured,
     },
   });
 });
