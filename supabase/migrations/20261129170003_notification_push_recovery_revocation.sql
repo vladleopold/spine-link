@@ -26,7 +26,8 @@ BEGIN
     SELECT 1
     FROM unnest(p_upload_ids) AS ids(upload_id)
     WHERE nullif(trim(ids.upload_id), '') IS NULL
-       OR length(trim(ids.upload_id)) > 220
+       OR ids.upload_id <> trim(ids.upload_id)
+       OR length(ids.upload_id) > 220
        OR ids.upload_id ~ '[[:cntrl:]]'
   ) THEN
     RAISE EXCEPTION 'invalid upload id'
@@ -37,10 +38,7 @@ BEGIN
     UPDATE public.notification_push_subscriptions AS subscription
     SET revoked_at = coalesce(subscription.revoked_at, now()),
         subscription_ciphertext = ''::bytea
-    WHERE subscription.upload_id = ANY (
-      SELECT DISTINCT trim(ids.upload_id)
-      FROM unnest(p_upload_ids) AS ids(upload_id)
-    )
+    WHERE subscription.upload_id = ANY(p_upload_ids)
       AND subscription.revoked_at IS NULL
     RETURNING subscription.id
   )
