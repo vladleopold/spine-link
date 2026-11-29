@@ -18,7 +18,7 @@ test('individual Push unsubscribe purges the encrypted endpoint and cancels pend
   assert.ok(start >= 0 && end > start, 'individual unsubscribe RPC must be replaced');
   const fn = migration.slice(start, end);
   assert.match(fn, /subscription_ciphertext = ''::bytea/i);
-  assert.match(fn, /delivery\.status = 'dead'/i);
+  assert.match(fn, /SET status = 'dead'/i);
   assert.match(fn, /delivery\.subscription_id = ANY\(v_subscription_ids\)/i);
   assert.match(fn, /revoked_at = coalesce\((?:subscription\.)?revoked_at, now\(\)\)/i);
 });
@@ -29,7 +29,7 @@ test('recovery-key bulk revoke also purges previously revoked endpoint ciphertex
   assert.ok(start >= 0, 'bulk recovery-key revoke RPC must be replaced');
   const fn = migration.slice(start);
   assert.match(fn, /subscription_ciphertext = ''::bytea/i);
-  assert.match(fn, /delivery\.status = 'dead'/i);
+  assert.match(fn, /SET status = 'dead'/i);
   assert.match(fn, /delivery\.subscription_id = ANY\(v_subscription_ids\)/i);
   assert.match(fn, /WHERE subscription\.id = ANY\(v_subscription_ids\)/i);
 });
