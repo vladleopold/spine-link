@@ -133,8 +133,10 @@ try {
     'production must serve the current explicit conversion policy: ' + JSON.stringify(skeletonResponse));
   assert.ok(skeletonResponse.contentType.includes('application/json'),
     'converted 3.7 skeleton must be served as JSON: ' + JSON.stringify(skeletonResponse));
-  assert.ok(skeletonResponse.boneCount > 0,
-    'converted 3.7 JSON must contain bones: ' + JSON.stringify(skeletonResponse));
+  assert.equal(skeletonResponse.boneCount, 108,
+    'production Spine 3.7 fixture must retain its exact 108-bone structure: ' + JSON.stringify(skeletonResponse));
+  assert.equal(skeletonResponse.animationCount, 28,
+    'production Spine 3.7 fixture must retain its exact 28-animation structure: ' + JSON.stringify(skeletonResponse));
   assert.equal(skeletonResponse.conversionLossCount, '0',
     'the identity-scale player contract must have zero effective conversion losses');
   assert.equal(skeletonResponse.conversionMaxImpact, 'none');
@@ -148,10 +150,17 @@ try {
     ['bag3_7', 'chain1', 'root'],
     'the converted JSON must retain all three source bones named by the control diagnostics',
   );
-  for (const bone of skeletonResponse.scaleControlBones) {
-    assert.ok(Number.isFinite(bone.scaleX) && Number.isFinite(bone.scaleY),
-      'local scale components must be numeric for ' + bone.name);
-  }
+  assert.deepEqual(
+    skeletonResponse.scaleControlBones
+      .map(({ name, scaleX, scaleY }) => ({ name, scaleX, scaleY }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    [
+      { name: 'bag3_7', scaleX: 1, scaleY: 1 },
+      { name: 'chain1', scaleX: 1, scaleY: 1 },
+      { name: 'root', scaleX: 1, scaleY: 1 },
+    ],
+    'the production fixture currently has identity setup scales on all three control bones; do not confuse this with proof that non-identity source scales survive conversion',
+  );
   for (const bonePath of ['bones.root', 'bones.chain1', 'bones.bag3_7']) {
     assert.ok(skeletonResponse.conversionWarnings.includes(`skeleton.scale.approximated@${bonePath}:control`),
       'conversion warning must expose ' + bonePath + ': ' + JSON.stringify(skeletonResponse));
@@ -159,8 +168,8 @@ try {
   assert.ok(atlasResponse.status === 200 && atlasResponse.bodyBytes > 0,
     'converted 3.7 atlas must be served with content: ' + JSON.stringify(atlasResponse));
   assert.equal(binaryState.status, 'ready', 'converted Spine 3.7 binary must play');
-  assert.ok(binaryState.boneCount > 0, 'converted Spine 3.7 skeleton must expose bones');
-  assert.ok(binaryState.animationCount > 0, 'converted Spine 3.7 skeleton must expose animations');
+  assert.equal(binaryState.boneCount, 108, 'Spine 3.7 player must load all 108 production fixture bones');
+  assert.equal(binaryState.animationCount, 28, 'Spine 3.7 player must load all 28 production fixture animations');
   assert.equal(binaryState.runtimeScaleX, 1, 'Spine-Link must not apply a runtime skeleton X scale');
   assert.equal(binaryState.runtimeScaleY, 1, 'Spine-Link must not apply a runtime skeleton Y scale');
   assert.equal(binaryState.runtimeControlState, 'identity',
@@ -200,8 +209,8 @@ try {
   assert.equal(unityState.runtimeOverride, '', 'Unity-wrapped 4.2 JSON must use its matching 4.2 runtime');
   assert.match(unityState.jsonUrl, /20938824\.skel\.json/);
   assert.equal(unityState.status, 'ready', 'Unity TextAsset skeleton must play after JSON extraction');
-  assert.ok(unityState.boneCount > 0, 'extracted Unity skeleton must expose bones');
-  assert.ok(unityState.animationCount > 0, 'extracted Unity skeleton must expose animations');
+  assert.equal(unityState.boneCount, 103, 'Unity TextAsset preview must load all 103 fixture bones');
+  assert.equal(unityState.animationCount, 1, 'Unity TextAsset preview must load its exact single animation');
   assert.equal(unityState.animation, 'animation', '__SPINE_AUTO__ must resolve to the runtime animation');
   responses = await Promise.all(conversionResponses);
   assert.ok(responses.some(item => item.url.includes('20938824.skel.json') && item.status === 200 && item.contentType.includes('application/json')),
