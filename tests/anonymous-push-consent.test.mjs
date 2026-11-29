@@ -17,6 +17,8 @@ test('push permission is requested only from an explicit consent action', () => 
   assert.match(handler, /if \(!isPushConsentChecked\)/);
   assert.match(handler, /Notification\.requestPermission\(\)/);
   assert.match(handler, /consent:\s*true/);
+  assert.match(app, /consentPurpose: "all_updates"/);
+  assert.match(app, /upload-status and recovery push notifications/);
   assert.match(app, /checked=\{isPushConsentChecked\}/);
   assert.match(app, /onChange=\{\(event\) => setIsPushConsentChecked\(event\.currentTarget\.checked\)\}/);
 });
