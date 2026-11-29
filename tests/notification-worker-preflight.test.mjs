@@ -28,8 +28,9 @@ test('only service_role can verify the worker token', () => {
 test('worker authenticates a Vault token before reporting provider configuration', () => {
   assert.match(worker, /x-notification-worker-token/);
   assert.match(worker, /verify_notification_worker_token/);
+  assert.match(worker, /SUPABASE_SECRET_KEYS/);
   assert.match(worker, /apikey:\s*serviceKey/);
-  assert.doesNotMatch(worker, /Authorization:\s*['"`]Bearer\s*['"`]\s*\+\s*serviceKey/i);
+  assert.match(worker, /headers\.set\('Authorization',\s*'Bearer '\s*\+/i);
 });
 
 test('preflight exposes presence booleans only and never reads outbox rows', () => {
