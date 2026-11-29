@@ -46,7 +46,7 @@ test('the production preview enforces identity runtime scale before reporting re
 });
 
 test('Spine-Link player code does not mutate whole-skeleton scale or flip at runtime', () => {
-  const runtimeMutation = /(?:skeleton|(?:loadedPlayer|player)\\.skeleton)\\.(?:scaleX|scaleY|flipX|flipY)\\s*=|(?:skeleton|(?:loadedPlayer|player)\\.skeleton)\\.setScale\\s*\\(/;
+  const runtimeMutation = /(?:\bskeleton\b|\b(?:loadedPlayer|player)\.skeleton)\.(?:scaleX|scaleY|flipX|flipY)\s*=|(?:\bskeleton\b|\b(?:loadedPlayer|player)\.skeleton)\.setScale\s*\(/;
   assert.doesNotMatch(previewSource, runtimeMutation);
   assert.doesNotMatch(appSource, runtimeMutation);
 });
