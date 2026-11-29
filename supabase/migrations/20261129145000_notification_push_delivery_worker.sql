@@ -51,7 +51,7 @@ RETURNS SETOF public.notification_outbox
 LANGUAGE sql
 SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
-AS $
+AS $$
   WITH expired AS (
     UPDATE public.notification_outbox
     SET status = 'dead',
@@ -62,6 +62,18 @@ AS $
     WHERE status = 'processing'
       AND locked_until < now()
       AND attempt_count >= 12
+      AND NOT EXISTS (
+        SELECT 1
+        FROM public.notification_contacts AS contact
+        JOIN public.notification_outbox AS item
+          ON item.upload_id = contact.upload_id
+        WHERE item.id = notification_outbox.id
+          AND contact.status = 'verified'
+          AND contact.consent_purpose = CASE
+            WHEN item.event_type = 'recovery_available' THEN 'recovery'
+            ELSE 'upload_status'
+          END
+      )
     RETURNING id
   ),
   candidates AS (
@@ -99,7 +111,7 @@ AS $
   FROM candidates
   WHERE item.id = candidates.id
   RETURNING item.*;
-$;
+$$;
 
 REVOKE ALL ON FUNCTION public.claim_push_notification_outbox(integer, integer)
   FROM PUBLIC, anon, authenticated;
