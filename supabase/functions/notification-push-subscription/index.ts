@@ -77,7 +77,7 @@ Deno.serve(async (request: Request) => {
   if (operation === "subscribe") {
     if (body.consent !== true) return json({ error: "Explicit push consent is required" }, 400);
     const purpose = String(body.consentPurpose || "");
-    if (purpose !== "upload_status" && purpose !== "recovery") {
+    if (purpose !== "upload_status" && purpose !== "recovery" && purpose !== "all_updates") {
       return json({ error: "Unsupported push consent purpose" }, 400);
     }
     const subscription = body.subscription;

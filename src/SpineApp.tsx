@@ -4911,7 +4911,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
         recoverySecret,
         subscription: subscription.toJSON(),
         consent: true,
-        consentPurpose: "upload_status",
+        consentPurpose: "all_updates",
       });
       setRecoveryStatus(`Push notifications enabled for ${Number(result.registeredUploads) || 0} upload(s).`);
       setIsPushConsentChecked(false);
@@ -6788,7 +6788,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
                     onChange={(event) => setIsPushConsentChecked(event.currentTarget.checked)}
                     disabled={isRecoveryLoading}
                   />
-                  I consent to push notifications about my upload status.
+                  I consent to upload-status and recovery push notifications.
                 </label>
                 <div className="anonymous-recovery-actions">
                   <button
@@ -6806,7 +6806,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
                     Revoke push subscription
                   </button>
                 </div>
-                <p>Permission is requested only after you choose Enable. Your recovery key is used once to verify ownership and is never stored by this browser.</p>
+                <p>Permission is requested only after you choose Enable. Your recovery key is used once to verify ownership and is never stored by this browser. The push endpoint is HMAC-indexed and the encrypted subscription is linked only to your verified uploads. Messages contain generic upload-status or recovery updates; revoke access here at any time.</p>
               </div>
               {recoveryError && <div className="library-error">{recoveryError}</div>}
               {recoveryStatus && <div className="anonymous-recovery-status" role="status">{recoveryStatus}</div>}

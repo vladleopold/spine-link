@@ -2,10 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-const migration = fs.readFileSync(
+const baseMigration = fs.readFileSync(
   new URL('../supabase/migrations/20261129143000_notification_push_subscriptions.sql', import.meta.url),
   'utf8',
 );
+const deliveryMigration = fs.readFileSync(
+  new URL('../supabase/migrations/20261129145000_notification_push_delivery_worker.sql', import.meta.url),
+  'utf8',
+);
+const migration = baseMigration + '\n' + deliveryMigration;
 
 test('push subscriptions can belong directly to an upload with explicit consent metadata', () => {
   assert.match(migration, /ADD COLUMN IF NOT EXISTS upload_id text/);
@@ -17,7 +22,7 @@ test('push subscriptions can belong directly to an upload with explicit consent 
 
 test('push subscription registration validates endpoint, keys, purpose and upload scope', () => {
   assert.match(migration, /cardinality\(p_upload_ids\) < 1[\s\S]*cardinality\(p_upload_ids\) > 100/);
-  assert.match(migration, /p_consent_purpose NOT IN \('upload_status', 'recovery'\)/);
+  assert.match(migration, /p_consent_purpose NOT IN \('upload_status', 'recovery', 'all_updates'\)/);
   assert.match(migration, /endpoint_value !~ '\^https:\/\//);
   assert.match(migration, /p256dh_value !~/);
   assert.match(migration, /octet_length\(p_subscription::text\) > 8192/);
