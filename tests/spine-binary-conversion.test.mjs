@@ -23,7 +23,6 @@ test('converts Spine 3.7 binary skeleton data to Spine 4.3 JSON', async () => {
   assert.deepEqual(converter.optionsSeen, {
     targetVersion: '4.3',
     targetFormat: 'json',
-    
   });
 });
 
