@@ -20,6 +20,11 @@ test('outbox smoke uses an isolated hidden testOnly project without starting a l
   assert.doesNotMatch(workflow, /SPINE_LICENSE|VAPID_PRIVATE_KEY|RESEND_API_KEY|SENDGRID_API_KEY/);
 });
 
+test('hidden smoke fixtures are not expected to expose a public project page', () => {
+  assert.match(workflow, /hiddenFromPublicLibrary:true/);
+  assert.match(workflow, /assert\.equal\(page\.status,404/);
+});
+
 test('live outbox acceptance runs only from a trusted main push or manual dispatch', () => {
   assert.match(workflow, /^  push:\n    branches: \[main\]/m);
   assert.match(workflow, /^  workflow_dispatch:/m);
