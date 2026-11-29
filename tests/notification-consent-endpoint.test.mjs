@@ -19,9 +19,10 @@ test('consent endpoint requires explicit opt-in and supported purpose', () => {
   assert.match(source, /p_consented_at/);
 });
 
-test('email is encrypted and lookup uses a separate HMAC key', () => {
-  assert.match(source, /NOTIFICATION_ENCRYPTION_KEY/);
-  assert.match(source, /NOTIFICATION_LOOKUP_HMAC_KEY/);
+test('email encryption and lookup use independent Vault keys, never duplicated environment keys', () => {
+  assert.match(source, /notification_consent_crypto_material/);
+  assert.match(source, /readVaultCryptoMaterial/);
+  assert.doesNotMatch(source, /Deno\.env\.get\(["']NOTIFICATION_(?:ENCRYPTION|LOOKUP_HMAC)_KEY["']\)/);
   assert.match(source, /AES-GCM/);
   assert.match(source, /HMAC/);
   assert.doesNotMatch(source, /p_email\s*:/);
