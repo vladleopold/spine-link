@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Disposable real cloud E2E. Only runs on trusted public CI.
-// Stages an official public-domain project, waits for licensed conversion,
+// Stages an official Spine Runtimes example with its license file, then waits for licensed conversion,
 // checks that the SITE serves a playable runtime, and deletes test assets.
 import fs from 'node:fs';
 import path from 'node:path';
