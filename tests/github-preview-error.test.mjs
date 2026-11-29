@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import handler from '../api/github-preview.js';
+import handler, { publicProjectConversionMessage } from '../api/github-preview.js';
 
 function createResponse() {
   const headers = new Map();
@@ -121,4 +121,40 @@ test('method errors are also marked no-store', async () => {
   await handler({ method: 'POST', query: {}, headers: { host: 'spine-link.vercel.app' } }, response);
   assert.equal(response.statusCode, 405);
   assert.equal(response.headers.get('cache-control')?.includes('no-store'), true);
+});
+
+
+test('publicly explains aggregate missing-atlas validation without exposing attachment paths', () => {
+  const message = publicProjectConversionMessage({
+    conversionStatus: 'failed',
+    conversionError: 'Runtime validation failed: 60 referenced attachment regions are missing from the atlas',
+  });
+  assert.equal(
+    message,
+    'The exported atlas is missing 60 referenced texture regions. Re-upload the original .spine project with the complete images/ sequence frames.',
+  );
+  assert.doesNotMatch(message, /FX_1|TURBOSTARS|test_TURBOSTARS/);
+});
+
+test('public conversion errors remain generic unless they match the safe aggregate atlas diagnostic', () => {
+  const message = publicProjectConversionMessage({
+    conversionStatus: 'failed',
+    conversionError: 'Runtime validation failed at library_02/private-name/FX_1/secret.png',
+  });
+  assert.equal(
+    message,
+    'Automatic Spine Editor export is not configured or failed. The source project and images have been preserved.',
+  );
+  assert.doesNotMatch(message, /library_02|private-name|FX_1|secret/);
+});
+
+test('public project conversion message keeps waiting and ready states distinct', () => {
+  assert.equal(
+    publicProjectConversionMessage({conversionStatus:'pending'}),
+    'Project uploaded. Waiting for Spine Editor 4.3.26 export.',
+  );
+  assert.equal(
+    publicProjectConversionMessage({conversionStatus:'ready'}),
+    'Spine export is marked ready, but its runtime assets were not found.',
+  );
 });
