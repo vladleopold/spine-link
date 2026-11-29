@@ -132,3 +132,18 @@ test('browser upload payloads do not include Google emails or anonymous owner ID
   assert.doesNotMatch(appSource, /user\\?\.email\s*\|\|\s*anonymousAccount\.id/);
   assert.match(appSource, /function publicOwnerIdFor\(_user: GoogleUser \| null, anonymousAccount: AnonymousAccount\)/);
 });
+
+
+test('revoking an anonymous recovery key also revokes every related push subscription first', () => {
+  const start = apiSource.indexOf("if (action === 'revoke-anonymous-recovery-key')");
+  const end = apiSource.indexOf("if (action === 'get-index')", start);
+  assert.ok(start >= 0 && end > start);
+  const handler = apiSource.slice(start, end);
+  assert.match(handler, /notification-push-subscription/);
+  assert.match(handler, /operation:\s*['"]revoke-uploads['"]/);
+  assert.match(handler, /ownerAnonId/);
+  assert.ok(
+    handler.indexOf("revoke-uploads") < handler.indexOf("revokeRecoveryHashFromOwnedEntries"),
+    'push delivery must be revoked before the recovery hash is removed',
+  );
+});

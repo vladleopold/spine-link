@@ -2503,7 +2503,45 @@ export default async function handler(request, response) {
       response.setHeader('Pragma', 'no-cache');
       if (googlePayload?.email) return response.status(400).json({ error: 'Use your Google account to manage this library' });
       if (!anonymousAccount) throw unauthorized('Anonymous account is required');
+
       const collections = await libraryCollectionIndexes(settings);
+      const ownedUploadIds = [...new Set(collections.flatMap(collection =>
+        collection.entries
+          .filter(item => String(item?.ownerAnonId || '').trim().toLowerCase() === anonymousAccount.id.toLowerCase())
+          .map(item => String(item?.id || '').trim())
+          .filter(Boolean)
+      ))];
+
+      // A recovery-key revocation must also revoke all upload-scoped Push
+      // subscriptions, including subscriptions left behind by older clients
+      // that already removed ownerRecoveryHash from an index record.
+      const supabaseUrl = String(process.env.SUPABASE_URL || 'https://sctuuheqwwylptshfqlc.supabase.co').replace(/\/+$/, '');
+      let revokedPushSubscriptions = 0;
+      for (let index = 0; index < ownedUploadIds.length; index += 100) {
+        let pushResponse;
+        try {
+          pushResponse = await fetch(supabaseUrl + '/functions/v1/notification-push-subscription', {
+            method: 'POST',
+            headers: {
+              Authorization: 'Bearer ' + token,
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
+            body: JSON.stringify({
+              operation: 'revoke-uploads',
+              uploadIds: ownedUploadIds.slice(index, index + 100),
+            }),
+          });
+        } catch {
+          return response.status(503).json({ error: 'Push subscriptions could not be revoked; the recovery key remains active' });
+        }
+        const pushPayload = await pushResponse.json().catch(() => null);
+        if (!pushResponse.ok || !pushPayload?.ok || !Number.isInteger(pushPayload.revokedCount)) {
+          return response.status(502).json({ error: 'Push subscriptions could not be revoked; the recovery key remains active' });
+        }
+        revokedPushSubscriptions += pushPayload.revokedCount;
+      }
+
       let revokedCount = 0;
       for (const collection of collections) {
         const result = await updateLibraryCollectionIndex(
@@ -2515,9 +2553,8 @@ export default async function handler(request, response) {
         );
         revokedCount += result.changed;
       }
-      return response.status(200).json({ ok: true, revokedCount });
+      return response.status(200).json({ ok: true, revokedCount, revokedPushSubscriptions });
     }
-
     if (action === 'get-index') {
       if (!googlePayload && !anonymousAccount) throw unauthorized('Anonymous account is required');
       const collections = await libraryCollectionIndexes(settings, { readOnly: true });

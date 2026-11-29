@@ -61,7 +61,7 @@ Deno.serve(async (request: Request) => {
   }
 
   const operation = String(body.operation || "");
-  if (operation !== "subscribe" && operation !== "revoke") {
+  if (operation !== "subscribe" && operation !== "revoke" && operation !== "revoke-uploads") {
     return json({ error: "Unsupported subscription operation" }, 400);
   }
 
@@ -90,6 +90,9 @@ Deno.serve(async (request: Request) => {
       p_subscription: subscription,
       p_consent_purpose: purpose,
     };
+  } else if (operation === "revoke-uploads") {
+    rpcName = "revoke_notification_push_uploads";
+    rpcBody = { p_upload_ids: uploadIds };
   } else {
     const endpoint = String(body.endpoint || "");
     if (!endpoint || endpoint.length > 2048 || !endpoint.startsWith("https://")) {

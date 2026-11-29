@@ -4800,7 +4800,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
     if (!response.ok) {
       throw new Error(typeof result?.error === "string" ? result.error : `Recovery API ${response.status}`);
     }
-    return result as { recoverySecret?: string; recoveredCount?: number; revokedCount?: number; publicKey?: string; registeredUploads?: number; revokedUploads?: number };
+    return result as { recoverySecret?: string; recoveredCount?: number; revokedCount?: number; revokedPushSubscriptions?: number; publicKey?: string; registeredUploads?: number; revokedUploads?: number };
   }, [anonymousAccount, googleIdToken]);
 
   const createAnonymousRecoveryKey = useCallback(async () => {
@@ -4826,9 +4826,19 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
     setRecoveryStatus("");
     try {
       const result = await postAnonymousRecoveryAction("revoke-anonymous-recovery-key");
+      try {
+        if ("serviceWorker" in navigator) {
+          const registration = await navigator.serviceWorker.getRegistration("/");
+          const subscription = await registration?.pushManager.getSubscription();
+          if (subscription) await subscription.unsubscribe().catch(() => false);
+        }
+      } catch {
+        // The server has already revoked every upload-scoped Push record.
+      }
+      setIsPushConsentChecked(false);
       setRecoverySecretToSave("");
-      setRecoveryStatus(result.revokedCount
-        ? "Recovery key revoked. Create a new key if you need recovery again."
+      setRecoveryStatus(result.revokedCount || result.revokedPushSubscriptions
+        ? `Recovery key revoked. ${Number(result.revokedPushSubscriptions) || 0} push subscription(s) also revoked. Create a new key if you need recovery again.`
         : "There was no active recovery key to revoke.");
     } catch (error) {
       setRecoveryError(error instanceof Error ? error.message : "Could not revoke the recovery key.");
