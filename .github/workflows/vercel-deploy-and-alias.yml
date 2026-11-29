@@ -1,24 +1,19 @@
-name: Vercel deploy and alias
+name: Vercel Git Integration production verification
 
-# Release major/minor-compatible Spine 4.0–4.3 player alongside the archive optimizations.
-# Release source-safe skeleton selection and corrupt-atlas protection after WebP-first archive acceptance.
-# Release verified in-memory archive pagination (all cards embedded, WebP-first, WebM only on viewport).
-# Release source with refreshed public preview cache and CI media recovery.
-# Production deployments are event-driven only. Do not spend Vercel quota on
-# periodic no-op releases or on edits to this workflow itself.
+# Vercel Git Integration builds and aliases every production commit.
+# This workflow waits for that exact deployment and then runs production smoke checks.
 on:
   workflow_dispatch:
-  # Deploy only after a relevant CI workflow has completed successfully.
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/vercel-deploy-and-alias.yml'
   workflow_run:
     workflows: ["Spine-Link Agent API CI", "Spine-Link upload and delete regression", "Spine archive WebP-first performance regression", "Spine runtime compatibility CI"]
     types: [completed]
-  # Vercel rejected deployments at 20:42 UTC; retry only after the rolling 24h window.
   schedule:
     - cron: '15 21 * * *'
 
-# Queue releases rather than cancelling an in-flight validated deploy when
-# another workflow_run event arrives. The source-SHA guard rejects stale queued
-# releases, and the explicit production-status check deduplicates multiple events for one SHA.
 permissions:
   contents: read
   actions: read
@@ -29,64 +24,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  verify:
     if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main') }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 35
     steps:
-      - name: Skip scheduled or CI-gated release when commit is already deployed
-        id: quota_recovery
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_run'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          deploy_sha="${{ github.event.workflow_run.head_sha || github.sha }}"
-          already_deployed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$deploy_sha/status" --jq '[.statuses[]? | select(.context == "Vercel" and .state == "success")][0] // empty' || true)
-          if [ -n "$already_deployed" ]; then
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "This exact commit already passed Vercel production deployment through Git integration."
-            exit 0
-          fi
-          # After a failed automatic deployment, do not hammer Vercel while its
-          # rolling 24-hour deployment quota is still exhausted. Manual dispatch
-          # intentionally bypasses this cooldown.
-          latest=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/vercel-deploy-and-alias.yml/runs?status=completed&per_page=100")
-          # Ignore successful cooldown skips: only a real failed deployment starts the 24h hold.
-          latest_failure=$(printf '%s' "$latest" | jq -c '[.workflow_runs[] | select(.conclusion == "failure")][0] // {}')
-          latest_conclusion=$(printf '%s' "$latest_failure" | jq -r '.conclusion // ""')
-          latest_updated=$(printf '%s' "$latest_failure" | jq -r '.updated_at // ""')
-          if [ "$latest_conclusion" = "failure" ] && [ -n "$latest_updated" ]; then
-            failed_at=$(date -u -d "$latest_updated" +%s)
-            now=$(date -u +%s)
-            age=$((now - failed_at))
-            if [ "$age" -ge 0 ] && [ "$age" -lt 86400 ]; then
-              echo "skip=true" >> "$GITHUB_OUTPUT"
-              echo "Previous automatic deployment failed less than 24h ago; waiting for quota recovery."
-              exit 0
-            fi
-          fi
-          echo "skip=false" >> "$GITHUB_OUTPUT"
-      - name: Validate Vercel secrets
-        if: steps.quota_recovery.outputs.skip != 'true'
-        run: |
-          if [ -z "$VERCEL_TOKEN" ]; then
-            echo "::error::Missing VERCEL_TOKEN GitHub secret."
-            exit 1
-          fi
-          if [ -z "$VERCEL_SCOPE" ]; then
-            echo "::error::Missing VERCEL_SCOPE GitHub secret."
-            exit 1
-          fi
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_SCOPE: ${{ secrets.VERCEL_SCOPE }}
-
       - name: Check out repo
-        if: steps.quota_recovery.outputs.skip != 'true'
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Ensure source has not changed since the successful CI run
-        if: ${{ github.event_name == 'workflow_run' && steps.quota_recovery.outputs.skip != 'true' }}
+        if: ${{ github.event_name == 'workflow_run' }}
         env:
           TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
         shell: bash
@@ -99,24 +48,22 @@ jobs:
             unexpected="$(printf '%s\n' "$changed" | grep -Fvx ".github/workflows/vercel-deploy-and-alias.yml" || true)"
           fi
           if [ -n "$unexpected" ]; then
-            echo "::error::Application or test files changed after the successful CI run for $TESTED_SHA. Refusing to deploy unverified source."
+            echo "::error::Application or test files changed after the successful CI run for $TESTED_SHA. Refusing to verify untested source."
             printf '%s\n' "$unexpected"
             exit 1
           fi
-          echo "Production source matches the successful CI commit; only the deploy workflow changed afterward."
+          echo "Production source matches the successful CI commit."
 
       - name: Set up Node
-        if: steps.quota_recovery.outputs.skip != 'true'
         uses: actions/setup-node@v7
         with:
           node-version: 22
+          cache: npm
 
       - name: Test preview lookup and cache freshness
-        if: steps.quota_recovery.outputs.skip != 'true'
         run: node --test tests/preview-cache.test.mjs tests/preview-metadata.test.mjs tests/archive-speed.test.mjs
 
       - name: Verify full API suite and website build before release
-        if: steps.quota_recovery.outputs.skip != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -131,56 +78,18 @@ jobs:
           test -s dist/api-keys.js
           test -s dist/sdk/spine-link-agent.mjs
           test -s dist/agent-animation-openapi.json
-          echo "Validated API security, project deletion, authentication and static dashboard before deploying."
+          echo "Validated API security, project deletion, authentication and static dashboard before production verification."
 
-      - name: Install Vercel CLI
-        if: steps.quota_recovery.outputs.skip != 'true'
-        run: npm install -g vercel@latest
-
-      - name: Initialize missing production API signing secret
-        if: steps.quota_recovery.outputs.skip != 'true'
-        shell: bash
+      - name: Wait for Vercel Git Integration deployment
+        id: wait-vercel
         env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_SCOPE: ${{ secrets.VERCEL_SCOPE }}
-        run: |
-          set -euo pipefail
-          # Never print, download or rotate an existing signing secret.
-          # Rotating it would invalidate every user's personal key.
-          vercel link --yes --project spine-link --token="$VERCEL_TOKEN" --scope="$VERCEL_SCOPE" >/dev/null
-          configured=$(vercel env ls production --token="$VERCEL_TOKEN" --scope="$VERCEL_SCOPE" 2>&1)
-          if printf '%s' "$configured" | grep -q 'SPINE_LINK_AGENT_API_KEY'; then
-            echo "Agent API signing secret is already configured in production."
-          else
-            umask 077
-            private_file=$(mktemp)
-            trap 'rm -f "$private_file"' EXIT
-            openssl rand -hex 32 > "$private_file"
-            vercel env add SPINE_LINK_AGENT_API_KEY production --type secret --token="$VERCEL_TOKEN" --scope="$VERCEL_SCOPE" < "$private_file" >/dev/null
-            echo "Created production Secret for the personal Agent API. Value is not logged."
-          fi
-
-      - name: Deploy to Vercel
-        if: steps.quota_recovery.outputs.skip != 'true'
-        id: deploy
-        run: |
-          DEPLOY_URL=$(vercel deploy --prod --yes --token="$VERCEL_TOKEN" --scope="$VERCEL_SCOPE")
-          echo "deploy_url=$DEPLOY_URL" >> "$GITHUB_OUTPUT"
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_SCOPE: ${{ secrets.VERCEL_SCOPE }}
-
-      - name: Point aliases to newest deployment
-        if: steps.quota_recovery.outputs.skip != 'true'
-        run: |
-          vercel alias set "${{ steps.deploy.outputs.deploy_url }}" spine-link.vercel.app --token="$VERCEL_TOKEN" --scope="$VERCEL_SCOPE" --non-interactive
-          vercel alias set "${{ steps.deploy.outputs.deploy_url }}" spinepreview-vercel.vercel.app --token="$VERCEL_TOKEN" --scope="$VERCEL_SCOPE" --non-interactive
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_SCOPE: ${{ secrets.VERCEL_SCOPE }}
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          VERCEL_WAIT_TIMEOUT_SECONDS: '1200'
+          VERCEL_WAIT_INTERVAL_SECONDS: '15'
+        run: node scripts/vercel-git-deployment-status.mjs
 
       - name: Verify poster-first archive on production
-        if: steps.quota_recovery.outputs.skip != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -209,7 +118,6 @@ jobs:
           '
 
       - name: Verify agent API route after publishing
-        if: steps.quota_recovery.outputs.skip != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -221,8 +129,8 @@ jobs:
             cat /tmp/agent-api-health.json
             exit 1
           fi
+
       - name: Verify personal API key dashboard is published
-        if: steps.quota_recovery.outputs.skip != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -234,8 +142,7 @@ jobs:
           grep -q "keys-create" /tmp/api-keys.js
           echo "Personal API key dashboard and client JavaScript are live."
 
-      - name: Smoke test new Spine preview and assets
-        if: steps.quota_recovery.outputs.skip != 'true'
+      - name: Smoke test Spine preview and assets
         shell: bash
         run: |
           set -euo pipefail
@@ -252,18 +159,17 @@ jobs:
           echo "::error::Freshly uploaded Spine preview is missing or incomplete"
           sed -n '1,8p' /tmp/spine-preview-smoke.html || true
           exit 1
+
       - name: Record verified production deployment on commit
-        if: steps.quota_recovery.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
-          DEPLOY_URL: ${{ steps.deploy.outputs.deploy_url }}
+          DEPLOY_URL: https://spine-link.vercel.app
         run: |
           set -euo pipefail
           test -n "$DEPLOY_SHA"
-          test -n "$DEPLOY_URL"
           gh api "repos/$GITHUB_REPOSITORY/statuses/$DEPLOY_SHA" \
             -f state=success \
             -f context="vercel/production" \
-            -f description="Production deployment and smoke checks passed" \
+            -f description="Vercel Git deployment and production smoke checks passed" \
             -f target="$DEPLOY_URL"
