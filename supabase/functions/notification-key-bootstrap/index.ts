@@ -1,5 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createNotificationKeyMaterial } from "./crypto.js";
+import { createVapidKeyPair } from "./crypto.js";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -82,8 +82,7 @@ Deno.serve(async (request: Request) => {
 
   let stored: Response;
   try {
-    stored = await fetchRpc("store_notification_crypto_keys", {
-      p_encryption_key: material.encryptionKey,
+    stored = await fetchRpc("store_notification_vapid_keys", {
       p_vapid_public_key: material.vapidPublicKey,
       p_vapid_private_key: material.vapidPrivateKey,
     });
@@ -100,7 +99,7 @@ Deno.serve(async (request: Request) => {
     return json({ error: { code: "KEY_STORAGE_RESULT_INVALID" } }, 502);
   }
 
-  // Never return, log, or persist the private key or encryption key outside Vault.
+  // Never return, log, or persist the VAPID private key outside Vault.
   return json({
     ok: true,
     created: storageResult.created,
