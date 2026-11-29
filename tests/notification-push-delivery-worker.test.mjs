@@ -45,6 +45,9 @@ test('worker requires the independent Vault worker token before claiming work', 
   assert.match(worker, /x-notification-worker-token/);
   assert.match(worker, /verify_notification_worker_token/);
   assert.match(worker, /claim_notification_outbox/);
+  assert.match(worker, /options\.dryRun === true/);
+  assert.match(worker, /vapidConfigured: true/);
+  assert.ok(worker.indexOf("options.dryRun === true") < worker.indexOf('"claim_notification_outbox"'));
 });
 
 test('worker uses pinned Web Push implementation and sends privacy-safe payloads', () => {
