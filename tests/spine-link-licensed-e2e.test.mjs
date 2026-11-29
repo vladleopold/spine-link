@@ -57,6 +57,13 @@ test('workflow executes the real production E2E and retains diagnostics on failu
   assert.match(workflow, /GITHUB_STEP_SUMMARY/);
 });
 
+test('licensed E2E honors primary GitHub rate-limit resets within its workflow budget', () => {
+  assert.match(script, /maxAttempts: 5/);
+  assert.match(script, /maxWaitSeconds: 3600/);
+  assert.match(workflow, /timeout-minutes: 90/);
+  assert.match(script, /waiting .*s for reset before one safe retry/);
+});
+
 test('licensed E2E reports executor failure without waiting for conversion timeout', () => {
   assert.match(script, /const base = 'https:\/\/api\.github\.com\/repos\/vladleopold\/spine'/);
   assert.match(script, /'\/actions\/runs\?branch=main&event=repository_dispatch/);
