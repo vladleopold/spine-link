@@ -29,6 +29,10 @@ test('accepts Spine 2.1 only when the source is a converted 3.8 JSON asset', () 
     'supported major.minor 3.8 exports remain accepted');
   assert.equal(isSupportedSpinePlayerSource('4.3', false, '', '/assets/current.json'), true,
     'supported major.minor 4.3 exports remain accepted');
+  assert.equal(isSupportedSpinePlayerSource('4.1-from-4.2.43', false, '', '/assets/legacy-provenance.json'), true,
+    'known imported 4.1 provenance marker remains accepted');
+  assert.equal(isSupportedSpinePlayerSource('4.1-custom-suffix', false, '', '/assets/unknown-provenance.json'), false,
+    'unknown version suffixes remain rejected');
 });
 
 test('routes Spine 3.7 binary skeletons through the 4.3 conversion runtime', () => {
