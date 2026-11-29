@@ -46,6 +46,11 @@ test('agent routing does not exceed the Vercel Hobby 12-functions limit', async 
     item.destination.includes('/api/github-upload?__spine_link_agent_v1=1')));
   assert(backend.includes("import agentAnimationHandler from '../lib/agent-animation.js'"));
   assert(backend.includes('return agentAnimationHandler(request, response)'));
+  assert(config.rewrites.some(item => item.source === '/api/spine-runner-registration' &&
+    item.destination.includes('/api/github-upload?__spine_link_runner_registration_v1=1')),
+    'runner registration must share the existing upload serverless function');
+  assert(backend.includes("createSpineRunnerRegistrationHandler"));
+  assert(backend.includes('return spineRunnerRegistrationHandler(request, response)'));
 });
 
 test('account dashboard lists only personal projects via secure API', async () => {
