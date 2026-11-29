@@ -22,7 +22,7 @@ const input=[
   ...imageFiles.map(name=>({name:'images/'+name,src:path.join(sourceRoot,'images',name)})),
 ];
 assert.equal(imageFiles.length>=30,true,'expected authentic official image folder');
-let collection='',published=false,deleted=false;
+let collection='',basePath='',published=false,deleted=false;
 
 async function call(action,body, collectionOverride='') {
   const result=await fetch(site+'/api/github-upload',{
@@ -41,8 +41,8 @@ async function call(action,body, collectionOverride='') {
 async function stage(file) {
   const bytes=fs.readFileSync(file.src);
   const receipt=await call('stage-blob',{
-    uploadId:id, entryId:id, uploadPath:id,
-    path:id+'/'+file.name, contentBase64:bytes.toString('base64'),
+    uploadId:id, entryId:id, uploadPath:collection,
+    path:collection+'/'+file.name, contentBase64:bytes.toString('base64'),
   });
   assert.equal(receipt.bytes,bytes.length);
   assert.equal(receipt.sha256,crypto.createHash('sha256').update(bytes).digest('hex'));
@@ -114,9 +114,15 @@ async function assertHttpAsset(asset) {
 
 try {
   console.log('Start real .spine cloud E2E:',id,'image count',imageFiles.length);
+  const activeLibrary=await call('get-active-library',{});
+  basePath=String(activeLibrary.basePath || '');
+  assert.match(basePath,/^library(?:_\d+)?$/,'API did not resolve an active library collection');
+  settings.basePath=basePath;
+  collection=basePath+'/'+id;
+  console.log('Resolved active library once:',basePath);
   const receipts=await stageAll(input);
-  collection=receipts[0].path.slice(0,receipts[0].path.lastIndexOf('/'));
-  const basePath=collection.split('/')[0];
+  assert.ok(receipts.every(item=>item.path.startsWith(collection+'/')),
+    'Every staged file must use the already-resolved active collection');
   assert.match(collection,/^library(?:_\d+)?\/licensed-e2e-[\w.-]+$/);
   const finalized=await call('background-finalize-fast',{
     uploadId:id, uploadPath:collection, uploadedAt:new Date().toISOString(),
@@ -232,7 +238,7 @@ try {
   console.log('PASS: real .spine -> licensed Ubuntu CI -> JSON, atlas, PNG -> live page; animations',entry.animations.length);
 }finally{
   if(published && collection && !deleted){
-    const basePath=collection.split('/')[0];
+
     try{
       const result=await call('delete-entry',{entryId:id,collectionBasePath:basePath},basePath);
       assert.equal(result.deleted,id);
