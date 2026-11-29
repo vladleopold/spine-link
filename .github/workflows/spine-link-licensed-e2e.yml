@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: spine-link-licensed-cloud-e2e
+  group: spine-link-licensed-cloud-e2e-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:
