@@ -36,8 +36,10 @@ test('worker authenticates a Vault token before reporting provider configuration
 test('preflight exposes presence booleans only and never reads outbox rows', () => {
   assert.match(worker, /emailProviderConfigured/);
   assert.match(worker, /webPushKeysConfigured/);
-  assert.match(worker, /pushWorkerImplemented:\s*true/);\n  assert.match(worker, /emailWorkerImplemented:\s*false/);
-  assert.match(worker, /webPushReady/);\n  assert.match(worker, /ready:\s*webPushReady/);
+  assert.match(worker, /pushWorkerImplemented:\s*true/);
+  assert.match(worker, /emailWorkerImplemented:\s*false/);
+  assert.match(worker, /webPushReady/);
+  assert.match(worker, /ready:\s*webPushReady/);
   assert.doesNotMatch(worker, /claim_notification_outbox/);
   assert.doesNotMatch(worker, /net\.http_post/);
   assert.doesNotMatch(worker, /JSON\.stringify\([^)]*(?:resendKey|encryptionKey|vapidPrivateKey)/i);
