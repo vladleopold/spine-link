@@ -50,6 +50,7 @@ page.on('response', response => {
       conversionLossCount: headers['x-spine-link-conversion-loss-count'] || '',
       conversionMaxImpact: headers['x-spine-link-conversion-max-impact'] || '',
       conversionWarnings: headers['x-spine-link-conversion-warnings'] || '',
+      conversionPolicy: headers['x-spine-link-conversion-policy'] || '',
       bodyBytes: Buffer.byteLength(body),
       bodyPreview: body.slice(0, 1200),
       jsonVersion: json?.skeleton?.spine || '',
@@ -97,6 +98,8 @@ try {
   assert.ok(binaryState.version.startsWith('3.7.'), 'fixture must be a Spine 3.7 source');
   assert.equal(binaryState.runtimeOverride, '4.3', 'Spine 3.7 binary must use the converted 4.3 runtime');
   assert.match(binaryState.jsonUrl, /B507201\.skel\.json/);
+  assert.match(binaryState.jsonUrl, /spine37-binary-convert-v2/,
+    'the preview must request a fresh conversion cache key');
   assert.match(binaryState.atlasUrl, /B507201\.atlas\.txt\.spine43/);
   let responses = await Promise.all(conversionResponses);
   console.log('SPINE37_CONVERSION_ASSET_RESPONSES', JSON.stringify(responses));
@@ -112,6 +115,8 @@ try {
   assert.ok(skeletonResponse, 'converted 3.7 skeleton response must be observed: ' + JSON.stringify(responses));
   assert.ok(atlasResponse, 'converted 3.7 atlas response must be observed: ' + JSON.stringify(responses));
   assert.equal(skeletonResponse.status, 200, 'converted 3.7 skeleton HTTP response: ' + JSON.stringify(skeletonResponse));
+  assert.equal(skeletonResponse.conversionPolicy, 'spine37-scale-control-v2',
+    'production must serve the current explicit conversion policy: ' + JSON.stringify(skeletonResponse));
   assert.ok(skeletonResponse.contentType.includes('application/json'),
     'converted 3.7 skeleton must be served as JSON: ' + JSON.stringify(skeletonResponse));
   assert.ok(skeletonResponse.boneCount > 0,
