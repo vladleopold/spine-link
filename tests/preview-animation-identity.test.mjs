@@ -52,8 +52,9 @@ test('video target prefers the indexed previewAnimation while preserving the pla
   assert.match(resolver, /const fallbackFull = String\(entry\?\.webmPreview/);
   assert.match(resolver, /selected\?\.previewFrameCount \?\? entry\?\.previewFrameCount/);
   assert.match(resolver, /selected\?\.videoFrameCount \?\? entry\?\.videoFrameCount/);
-  assert.match(resolver, /const hasVerifiedMotionFrames = Number\.isFinite\(frameCountValue\) && frameCountValue > 5/);
-  assert.match(resolver, /const shortClip = duration > 0 && duration < 2 && !hasVerifiedMotionFrames/);
+  assert.match(resolver, /const hasAcceptedFrameCount = Number\.isFinite\(frameCountValue\) &&/);
+  assert.match(resolver, /const hasAcceptedDuration = duration >= 0\.5/);
+  assert.match(resolver, /const shortClip = !hasAcceptedDuration \|\| !hasAcceptedFrameCount/);
   assert.match(resolver, /url: shortClip \? '' : \(selectedUrl \|\| fallbackFull\)/);
   assert.match(resolver, /lowUrl: shortClip \? '' : \(selectedLowUrl \|\| fallbackLow \|\| selectedUrl \|\| fallbackFull\)/);
   assert.ok(resolver.indexOf('selectedUrl || fallbackFull') > resolver.indexOf('const selectedUrl'));
@@ -423,11 +424,12 @@ test('upload export dispatches unindexed animations for runtime-safe selection',
   assert.ok(!dispatch.includes('entry?.animations[0]'));
 });
 
-test('per-animation WebM frame counts are exported and override stale duration metadata', () => {
+test('per-animation WebM frame counts follow the archive motion-acceptance contract', () => {
   const resolver = section(preview, 'function resolvePreviewTarget(entry', '// Compact download picker');
   assert.match(resolver, /selected\?\.previewFrameCount \?\? entry\?\.previewFrameCount/);
   assert.match(resolver, /selected\?\.videoFrameCount \?\? entry\?\.videoFrameCount/);
-  assert.match(resolver, /const hasVerifiedMotionFrames = Number\.isFinite\(frameCountValue\) && frameCountValue > 5/);
+  assert.match(resolver, /const hasAcceptedFrameCount = Number\.isFinite\(frameCountValue\) &&/);
+  assert.match(resolver, /const hasAcceptedDuration = duration >= 0\.5/);
   const workflow = fs.readFileSync(new URL('../.github/workflows/spine-export-full.yml', import.meta.url), 'utf8');
   assert.match(workflow, /ffprobe[\s\S]*nb_read_frames/);
   assert.match(workflow, /previewFrameCount/);
