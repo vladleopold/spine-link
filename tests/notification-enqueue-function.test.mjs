@@ -23,3 +23,11 @@ test('service-role credentials are read only inside the Edge Function', () => {
   assert.match(source, /Deno\.env\.get\('SUPABASE_SECRET_KEYS'\)/);
   assert.doesNotMatch(source, /SUPABASE_SERVICE_ROLE_KEY\s*:/);
 });
+
+test('modern Supabase secret keys use apikey only while legacy JWTs keep Bearer fallback', () => {
+  assert.match(source, /const current = String\(keys\.default \|\| ''\)\.trim\(\)/);
+  assert.match(source, /return \{ url, key: current, legacyJwt: false \}/);
+  assert.match(source, /return legacy \? \{ url, key: legacy, legacyJwt: true \} : null/);
+  assert.match(source, /if \(database\.legacyJwt\) headers\.Authorization = "Bearer " \+ database\.key/);
+  assert.doesNotMatch(source, /Authorization:\s*'Bearer '\s*\+\s*serviceKey/);
+});
