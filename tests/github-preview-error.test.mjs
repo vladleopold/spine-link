@@ -148,6 +148,18 @@ test('public conversion errors remain generic unless they match the safe aggrega
   assert.doesNotMatch(message, /library_02|private-name|FX_1|secret/);
 });
 
+test('publicly explains missing source image assets without exposing paths', () => {
+  const message = publicProjectConversionMessage({
+    conversionStatus: 'failed',
+    conversionError: 'Runtime validation failed: 205 source image files are missing',
+  });
+  assert.equal(
+    message,
+    'The project references 205 source images that were not uploaded. Re-upload the complete images/ folder, preserving its subfolders.',
+  );
+  assert.doesNotMatch(message, /baozha|daoguang|library_02|YanShi_003/);
+});
+
 test('public project conversion message keeps waiting and ready states distinct', () => {
   assert.equal(
     publicProjectConversionMessage({conversionStatus:'pending'}),
