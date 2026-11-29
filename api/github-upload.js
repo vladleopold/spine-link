@@ -982,9 +982,9 @@ export async function getGitHubContent(settings, path, { allowPublicFallback = t
   }
   if (response.status === 404) return null;
   if (!response.ok && allowPublicFallback && isGitHubRateLimitResponse(response, responseDetail)) {
-    // Public library content can still be read from GitHub's CDN when the
-    // authenticated REST quota is exhausted. Keep the canonical Git blob SHA
-    // so callers that subsequently write the index retain optimistic locking.
+    // CDN fallback is for read-only consumers only. Callers that need a SHA
+    // for a subsequent write must opt out: raw CDN responses can be stale even
+    // when their locally calculated blob SHA is internally correct.
     try {
       const fallback = await readPublicGitHubContentAfterRateLimit(settings, path);
       if (fallback) return fallback;
