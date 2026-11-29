@@ -44,7 +44,7 @@ test('individual player and archive pages embed the current entry collection in 
 });
 
 test('React library and home-feed likes pass the collection shard to the upload API', () => {
-  assert.match(app, /const collectionBasePaths = Object\.fromEntries/);
+  assert.match(app, /const collectionBasePaths: Record<string, string> =/);
   assert.match(app, /collectionBasePaths,/);
   assert.match(app, /collectionBasePath: \/\^library/);
   assert.match(home, /collectionBasePath\?: string/);
