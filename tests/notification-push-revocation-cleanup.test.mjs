@@ -76,6 +76,8 @@ test('worker revalidates Push consent immediately before provider delivery', () 
   assert.match(migration, /CREATE OR REPLACE FUNCTION public\.notification_push_subscription_is_eligible/i);
   assert.match(migration, /subscription\.revoked_at IS NULL/i);
   assert.match(migration, /subscription\.subscription_ciphertext <> ''::bytea/i);
+  assert.match(migration, /subscription\.consent_purpose IN \(v_consent_purpose, 'all_updates'\)/i);
+  assert.match(migration, /WHEN v_event_type = 'recovery_available' THEN 'recovery'/i);
   assert.match(migration, /delivery\.status = 'pending'/i);
   assert.match(migration, /SET status = 'dead'/i);
   assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.notification_push_subscription_is_eligible\(uuid, uuid, uuid\)\s+TO service_role/i);
