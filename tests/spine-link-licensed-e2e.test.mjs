@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const workflow = fs.readFileSync('.github/workflows/spine-link-licensed-e2e.yml', 'utf8');
+const script = fs.readFileSync('scripts/spine-link-full-cloud-e2e.mjs', 'utf8');
+
+test('licensed production E2E is scheduled and manually dispatchable, never PR-triggered', () => {
+  assert.match(workflow, /^on:\n  workflow_dispatch:/m);
+  assert.match(workflow, /schedule:\n\s+- cron:/);
+  assert.doesNotMatch(workflow, /^  pull_request:/m);
+  assert.doesNotMatch(workflow, /^  push:/m);
+});
+
+test('E2E has read-only repository permission and serialized production mutation', () => {
+  assert.match(workflow, /permissions:\n  contents: read/);
+  assert.match(workflow, /concurrency:/);
+  assert.match(workflow, /cancel-in-progress: false/);
+});
+
+test('workflow stages the authentic licensed Spine 4.3 fixture and installs Chromium', () => {
+  assert.match(workflow, /EsotericSoftware\/spine-runtimes\.git/);
+  assert.match(workflow, /--branch 4\.3/);
+  assert.match(workflow, /spineboy-ess\.spine/);
+  assert.match(workflow, /license\.txt/);
+  assert.match(workflow, /playwright install --with-deps chromium/);
+});
+
+test('workflow executes the real production E2E and retains diagnostics on failure', () => {
+  assert.match(workflow, /node scripts\/spine-link-full-cloud-e2e\.mjs/);
+  assert.match(workflow, /tee artifacts\/spine-link-licensed-e2e\.log/);
+  assert.match(workflow, /if: always\(\)/);
+  assert.match(workflow, /actions\/upload-artifact@v4/);
+  assert.match(workflow, /GITHUB_STEP_SUMMARY/);
+});
+
+test('E2E uses the production upload API and awaits the licensed export result', () => {
+  assert.match(script, /https:\/\/spine-link\.vercel\.app/);
+  assert.match(script, /stage-blob/);
+  assert.match(script, /background-finalize-fast/);
+  assert.match(script, /finalized\.dispatch\?\.status,'dispatched'/);
+  assert.match(script, /get-entry/);
+  assert.match(script, /conversionStatus,'ready'/);
+  assert.match(script, /status==='failed'/);
+  assert.match(script, /status==='needs-editor'/);
+});
+
+test('E2E proves live browser playback and cleans up the temporary production entry', () => {
+  assert.match(script, /import\('playwright'\)/);
+  assert.match(script, /#player canvas/);
+  assert.match(script, /Chromium Spine canvas did not change frames/);
+  assert.match(script, /finally\s*\{/);
+  assert.match(script, /delete-entry/);
+  assert.match(script, /update-entry-visibility/);
+});
