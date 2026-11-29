@@ -145,6 +145,10 @@ Deno.serve(async (request: Request) => {
   if (!provisionResponse.ok) {
     return json({ error: { code: "VAPID_PROVISION_FAILED" } }, 503);
   }
+  const provisioned = await provisionResponse.json().catch(() => null);
+  if (typeof provisioned !== "boolean") {
+    return json({ error: { code: "VAPID_PROVISION_RECEIPT_INVALID" } }, 503);
+  }
 
   // Re-read presence booleans after the atomic Vault write. Never return or log
   // either key; only the public configuration status leaves this function.
@@ -172,5 +176,5 @@ Deno.serve(async (request: Request) => {
     return json({ error: { code: "VAPID_PROVISIONING_NOT_VERIFIED" } }, 503);
   }
 
-  return json({ ok: true, configured: true, created: true });
+  return json({ ok: true, configured: true, created: provisioned });
 });
