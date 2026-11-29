@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const migration = fs.readFileSync(
-  new URL('../supabase/migrations/20261129220000_notification_consent_verification_rate_limit.sql', import.meta.url),
+  new URL('../supabase/migrations/20261129154511_notification_consent_verification_rate_limit.sql', import.meta.url),
   'utf8',
 );
 const endpoint = fs.readFileSync(
