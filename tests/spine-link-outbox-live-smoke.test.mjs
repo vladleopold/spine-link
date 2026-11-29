@@ -52,12 +52,39 @@ test('caps cumulative wait across repeated rate-limit responses', async () => {
   assert.deepEqual(sleeps, [1_100_000]);
 });
 
-test('production outbox smoke retries only pre-commit rate limits after the upload changes', () => {
+test('honours a primary GitHub rate-limit reset slightly longer than one hour', async () => {
+  let calls = 0;
+  const sleeps = [];
+  const result = await retryRateLimitedE2EAction('background-finalize-fast', async () => {
+    calls++;
+    if (calls === 1) {
+      return {
+        status: 429,
+        ok: false,
+        data: {
+          error: 'Storage read failed for library_02/index.json: 403 (API rate limit exceeded)',
+          retryAfter: 3901,
+        },
+      };
+    }
+    return { status: 200, ok: true, data: { ok: true, commitSha: 'verified' } };
+  }, {
+    maxAttempts: 5,
+    maxWaitSeconds: 4500,
+    sleep: async ms => sleeps.push(ms),
+  });
+
+  assert.deepEqual(result, { ok: true, commitSha: 'verified' });
+  assert.equal(calls, 2);
+  assert.deepEqual(sleeps, [3_901_000]);
+});
+
+test('production outbox smoke has a full primary-rate-limit reset budget', () => {
   assert.match(workflow, /retryRateLimitedE2EAction\('background-finalize-fast'/);
   assert.match(workflow, /maxAttempts:5/);
-  assert.match(workflow, /maxWaitSeconds:3600/);
+  assert.match(workflow, /maxWaitSeconds:4500/);
   assert.match(workflow, /RETRY_PRECOMMIT_FINALIZATION/);
-  assert.match(workflow, /timeout-minutes: 75/);
+  assert.match(workflow, /timeout-minutes: 100/);
   assert.match(workflow, /src\/upload-finalize-retry\.ts/);
   assert.match(workflow, /lib\/notification-outbox-client\.js/);
 });
