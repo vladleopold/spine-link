@@ -143,7 +143,7 @@ function isAtlasPath(path) {
 }
 
 function isSkeletonJsonPath(path) {
-  return /\\.json(?:\\.spine38)?$/i.test(String(path || ''));
+  return /\.json(?:\.spine38)?$/i.test(String(path || ''));
 }
 
 function sanitizeSkeletonJsonBuffer(buffer) {
@@ -432,6 +432,7 @@ export default async function handler(request, response) {
   const convertTo43 = spineRuntimeRequest === '4.3';
   const extractUnitySkeleton = spineRuntimeRequest === '4.2' && /\.(?:skel|bytes|json)\.json$/i.test(assetPath);
   const convertedSkeleton = convertTo43 && /\.skel\.json$/i.test(assetPath);
+  const convertedSpine21Json = spineRuntimeRequest === '2.1-to-3.8' && /\.json\.spine38$/i.test(assetPath);
   const convertedAtlas = convertTo43 && /\.atlas(?:\.txt)?\.spine43$/i.test(assetPath);
   const sourcePath = convertedSpine21Json
     ? assetPath.slice(0, -8)
