@@ -12,7 +12,7 @@ import { indexedFilePath, previewIndexPath } from '../lib/github-preview-index.j
 import { choosePreviewAnimation } from '../scripts/preview-animation-choice.mjs';
 import { addSpineAtlasPathAliases } from '../lib/spine-atlas-path-aliases.js';
 import { spineUnityTextAssetVersionFromBase64 } from '../lib/spine-unity-textasset.js';
-import { inspectSpine37RuntimeControlState } from '../lib/spine37-runtime-control.js';
+import { inspectSpine37RuntimeControlState, isConvertedSpine37BinaryPreview } from '../lib/spine37-runtime-control.js';
 
 const defaultOwner = 'vladleopold';
 const defaultRepo = 'spine';
@@ -1637,6 +1637,7 @@ function createHtml(config) {
       const addSpineAtlasPathAliases = ${addSpineAtlasPathAliases.toString()};
       const isSupportedSpinePlayerSource = ${isSupportedSpinePlayerSource.toString()};
       const inspectSpine37RuntimeControlState = ${inspectSpine37RuntimeControlState.toString()};
+      const isConvertedSpine37BinaryPreview = ${isConvertedSpine37BinaryPreview.toString()};
       const sets = config.sets || [];
       function queryValue(name) { return new URLSearchParams(window.location.search).get(name) || ""; }
       function setHasAnimation(set, animationName) { return Boolean(set && animationName && (set.animations || []).includes(animationName)); }
@@ -2481,11 +2482,7 @@ const pinchDistance = { value: null };
             success: (loadedPlayer) => {
               player = loadedPlayer;
               const playerContainer = document.getElementById("player");
-              const isConvertedSpine37Binary =
-                /^3\\.7(?:\\.|$)/.test(String(activeSet.value?.skeletonVersion || "")) &&
-                String(activeSet.value?.runtimeVersionOverride || "") === "4.3" &&
-                Boolean(activeSet.value?.skelUrl);
-              if (isConvertedSpine37Binary) {
+              if (isConvertedSpine37BinaryPreview(activeSet.value)) {
                 const runtimeControlState = inspectSpine37RuntimeControlState(loadedPlayer?.skeleton);
                 if (playerContainer) {
                   playerContainer.dataset.previewRuntimeScaleX = String(runtimeControlState.scaleX);
