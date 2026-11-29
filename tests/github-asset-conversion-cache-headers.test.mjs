@@ -11,6 +11,7 @@ function response() {
   return {
     headers: {}, code: 200, body: null,
     setHeader(key, value) { this.headers[key.toLowerCase()] = value; return this; },
+    getHeader(key) { return this.headers[key.toLowerCase()]; },
     status(value) { this.code = value; return this; },
     send(value) { this.body = value; return this; },
     end(value) { this.body = value ?? this.body; return this; },
