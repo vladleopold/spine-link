@@ -61,7 +61,7 @@ test('licensed E2E honors primary GitHub rate-limit resets within its workflow b
   assert.match(script, /maxAttempts: 5/);
   assert.match(script, /maxWaitSeconds: 3600/);
   assert.match(workflow, /timeout-minutes: 90/);
-  assert.match(script, /waiting .*s for reset before one safe retry/);
+  assert.match(script, /waiting .*s for reset before retrying/);
 });
 
 test('licensed E2E reports executor failure without waiting for conversion timeout', () => {
