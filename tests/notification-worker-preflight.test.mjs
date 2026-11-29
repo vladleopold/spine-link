@@ -6,6 +6,10 @@ const migration = fs.readFileSync(
   new URL('../supabase/migrations/20261129132200_notification_worker_auth.sql', import.meta.url),
   'utf8',
 );
+const runtimeMigration = fs.readFileSync(
+  new URL('../supabase/migrations/20261129150000_notification_worker_runtime_status.sql', import.meta.url),
+  'utf8',
+);
 const worker = fs.readFileSync(
   new URL('../supabase/functions/notification-worker-preflight/index.ts', import.meta.url),
   'utf8',
@@ -33,10 +37,22 @@ test('worker authenticates a Vault token before reporting provider configuration
   assert.match(worker, /if\s*\(serverKey\.legacyJwt\)[\s\S]*authHeaders\.Authorization\s*=\s*"Bearer "\s*\+\s*serverKey\.key/i);
 });
 
-test('preflight exposes presence booleans only and never reads outbox rows', () => {
-  assert.match(worker, /emailProviderConfigured/);
-  assert.match(worker, /webPushKeysConfigured/);
-  assert.match(worker, /workerImplemented:\s*false/);
+test('runtime status exposes only whether the scheduled worker is active', () => {
+  assert.match(runtimeMigration, /FROM cron\.job/);
+  assert.match(runtimeMigration, /jobname = 'notification-push-worker'/);
+  assert.match(runtimeMigration, /active = true/);
+  assert.match(runtimeMigration, /REVOKE ALL ON FUNCTION public\.notification_worker_runtime_status\(\)\s+FROM PUBLIC, anon, authenticated/i);
+  assert.match(runtimeMigration, /GRANT EXECUTE ON FUNCTION public\.notification_worker_runtime_status\(\)\s+TO service_role/i);
+  assert.doesNotMatch(runtimeMigration, /command|decrypted_secret/i);
+});
+
+test('preflight reports push and email readiness independently', () => {
+  assert.match(worker, /notification_worker_crypto_status/);
+  assert.match(worker, /notification_worker_runtime_status/);
+  assert.match(worker, /workerImplemented:\s*true/);
+  assert.match(worker, /scheduled:\s*workerScheduled/);
+  assert.match(worker, /ready:\s*pushReady/);
+  assert.match(worker, /providerConfigured:\s*emailProviderConfigured/);
   assert.match(worker, /ready:\s*false/);
   assert.doesNotMatch(worker, /claim_notification_outbox/);
   assert.doesNotMatch(worker, /net\.http_post/);
@@ -44,7 +60,6 @@ test('preflight exposes presence booleans only and never reads outbox rows', () 
 });
 
 test('email and web push require Vault encryption and provider configuration', () => {
-  assert.match(worker, /notification_worker_crypto_status/);
   assert.match(worker, /resendKey && fromAddress && encryptionConfigured/);
   assert.match(worker, /vapidPublicConfigured && vapidPrivateConfigured && vapidSubject && encryptionConfigured/);
 });
