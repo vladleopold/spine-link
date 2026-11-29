@@ -70,20 +70,20 @@ test('email delivery receipts remain explicitly inaccessible to browser roles', 
 
 test('worker revalidates Push consent immediately before provider delivery', () => {
   const migrationName = fs.readdirSync(migrationDir)
-    .find((file) => /^\\d+_notification_push_preflight_guard\\.sql$/.test(file));
+    .find((file) => /^\d+_notification_push_preflight_guard\.sql$/.test(file));
   assert.ok(migrationName, 'a Push preflight guard migration must exist');
   const migration = fs.readFileSync(new URL(migrationName, migrationDir), 'utf8');
-  assert.match(migration, /CREATE OR REPLACE FUNCTION public\\.notification_push_subscription_is_eligible/i);
-  assert.match(migration, /subscription\\.revoked_at IS NULL/i);
-  assert.match(migration, /subscription\\.subscription_ciphertext <> ''::bytea/i);
-  assert.match(migration, /delivery\\.status = 'pending'/i);
+  assert.match(migration, /CREATE OR REPLACE FUNCTION public\.notification_push_subscription_is_eligible/i);
+  assert.match(migration, /subscription\.revoked_at IS NULL/i);
+  assert.match(migration, /subscription\.subscription_ciphertext <> ''::bytea/i);
+  assert.match(migration, /delivery\.status = 'pending'/i);
   assert.match(migration, /SET status = 'dead'/i);
-  assert.match(migration, /GRANT EXECUTE ON FUNCTION public\\.notification_push_subscription_is_eligible\\(uuid, uuid, uuid\\)\\s+TO service_role/i);
+  assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.notification_push_subscription_is_eligible\(uuid, uuid, uuid\)\s+TO service_role/i);
 
   const worker = fs.readFileSync(new URL('../supabase/functions/notification-push-worker/index.ts', import.meta.url), 'utf8');
   const guard = worker.indexOf('"notification_push_subscription_is_eligible"');
   const send = worker.indexOf('webPush.sendNotification');
   assert.ok(guard >= 0 && send > guard, 'the consent guard must run before the external Push send');
-  assert.match(worker.slice(guard, send), /p_subscription_id: delivery\\.subscription_id/);
-  assert.match(worker.slice(guard, send), /if \\(eligible !== true\\)/);
+  assert.match(worker.slice(guard, send), /p_subscription_id: delivery\.subscription_id/);
+  assert.match(worker.slice(guard, send), /if \(eligible !== true\)/);
 });
