@@ -19,6 +19,9 @@ test('push permission is requested only from an explicit consent action', () => 
   assert.match(handler, /consent:\s*true/);
   assert.match(app, /consentPurpose: "all_updates"/);
   assert.match(app, /upload-status and recovery push notifications/);
+  assert.match(app, /push endpoint is HMAC-indexed/);
+  assert.match(app, /encrypted subscription is linked only to your verified uploads/);
+  assert.match(app, /revoke access here at any time/);
   assert.match(app, /checked=\{isPushConsentChecked\}/);
   assert.match(app, /onChange=\{\(event\) => setIsPushConsentChecked\(event\.currentTarget\.checked\)\}/);
 });
