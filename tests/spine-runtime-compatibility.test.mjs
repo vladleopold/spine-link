@@ -1,11 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runtimeVersionOverrideForSpineSkeleton } from '../lib/spine-runtime-file-selection.js';
+import { runtimeVersionOverrideForSpineSkeleton, isSupportedSpinePlayerSource } from '../lib/spine-runtime-file-selection.js';
 import { sanitizeSkeletonJson, sanitizeSkeletonJsonText } from '../lib/spine-json-sanitize.js';
 
 test('routes Spine 2.1 JSON skeletons through the strict 3.8 conversion runtime', () => {
   assert.equal(runtimeVersionOverrideForSpineSkeleton('2.1.27', false), '3.8');
   assert.equal(runtimeVersionOverrideForSpineSkeleton('2.1.27', true), '');
+});
+
+test('accepts Spine 2.1 only when the source is a converted 3.8 JSON asset', () => {
+  assert.equal(isSupportedSpinePlayerSource(
+    '2.1.27', false, '3.8',
+    '/assets/anniu.json.spine38?v=fixture&spineRuntime=2.1-to-3.8',
+  ), true);
+  assert.equal(isSupportedSpinePlayerSource(
+    '2.1.27', false, '3.8', '/assets/anniu.json?v=fixture',
+  ), false, 'raw 2.1 JSON must not be passed to the 3.8 player');
+  assert.equal(isSupportedSpinePlayerSource(
+    '2.1.27', true, '3.8', '/assets/anniu.skel',
+  ), false, 'binary 2.1 must remain unsupported');
+  assert.equal(isSupportedSpinePlayerSource(
+    '2.1.27', false, '4.3', '/assets/anniu.json.spine38?v=fixture',
+  ), false, 'the conversion route must match its 3.8 runtime');
+  assert.equal(isSupportedSpinePlayerSource(
+    '2.2.0', false, '3.8', '/assets/anniu.json.spine38?v=fixture',
+  ), false, 'other 2.x versions must remain blocked');
 });
 
 test('routes Spine 3.7 binary skeletons through the 4.3 conversion runtime', () => {
