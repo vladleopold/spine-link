@@ -33,7 +33,7 @@ test('rejects any conversion result that reports data loss', async () => {
   );
   await assert.rejects(
     convertLegacySpineAsset(new Uint8Array([1, 2, 3]), 'skeleton', converter),
-    /SPINE_CONVERSION_LOSS_REJECTED: 1 loss events; max impact: pose.*physics\\.dropped at physics\\.hair/s,
+    /SPINE_CONVERSION_LOSS_REJECTED: 1 loss events; max impact: pose.*physics\.dropped at physics\.hair/s,
   );
   assert.equal(converter.optionsSeen.failOnLoss, undefined, 'conversion must return the full report before policy rejection');
 });
