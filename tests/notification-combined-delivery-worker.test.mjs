@@ -37,6 +37,14 @@ test('email delivery result recording is lease-bound and idempotent', () => {
   assert.match(migration, /TO service_role/);
 });
 
+test('email AES-GCM key is independently generated and isolated from Web Push encryption', () => {
+  assert.match(migration, /notification_email_encryption_key/);
+  assert.match(migration, /extensions\.gen_random_bytes\(32\)/);
+  assert.match(migration, /notification_consent_crypto_material/);
+  assert.match(migration, /notification_email_crypto_status/);
+  assert.match(worker, /notification_consent_crypto_material/);
+});
+
 test('worker sends email with stable provider idempotency key and decrypts only in memory', () => {
   assert.match(worker, /notification_consent_crypto_material/);
   assert.match(worker, /AES-GCM/);
