@@ -127,6 +127,42 @@ try {
   const skeletonResponse = responses.find(item => item.url.includes('B507201.skel.json'));
   const atlasResponse = responses.find(item => item.url.includes('B507201.atlas.txt.spine43'));
   assert.ok(skeletonResponse, 'converted 3.7 skeleton response must be observed: ' + JSON.stringify(responses));
+
+  // Canonical source provenance is pinned below so the production parity check is reproducible.
+// This E2E intentionally compares fresh converter output with the live API response.
+// Compare the production API response with a fresh conversion of the exact
+  // source binary from the public asset repository. This keeps the real fixture
+  // in its canonical repository instead of checking in a duplicate 2.4 MB file.
+  const sourceBinaryUrl = 'https://raw.githubusercontent.com/vladleopold/spine/cf4ce6a75b3be6204301969b9fb8d91d5a4e86bd/library_02/Spine-animation-2026-11-20T10-01-52-055Z/B507201.skel';
+  const sourceBinaryResponse = await fetch(sourceBinaryUrl);
+  assert.equal(sourceBinaryResponse.status, 200, 'canonical production Spine 3.7 source binary must be downloadable');
+  const sourceBinary = new Uint8Array(await sourceBinaryResponse.arrayBuffer());
+  assert.ok(sourceBinary.byteLength > 0, 'canonical production Spine 3.7 source binary must not be empty');
+  const { Converter } = await import('spine-converter');
+  const sourceConverter = await Converter.load();
+  const sourceDetection = sourceConverter.detect(sourceBinary);
+  assert.equal(sourceDetection.format, 'binary', 'canonical fixture must be a binary Spine export');
+  assert.match(sourceDetection.version, /^3\.7(?:\.|$)/, 'canonical fixture must identify as Spine 3.7');
+  const directConversion = sourceConverter.convert(sourceBinary, {
+    targetVersion: '4.3',
+    targetFormat: 'json',
+  });
+  const directJson = JSON.parse(new TextDecoder().decode(directConversion.data));
+  const directScaleControlBones = directJson.bones
+    .filter(bone => ['root', 'chain1', 'bag3_7'].includes(bone.name))
+    .map(({ name, scaleX, scaleY }) => ({
+      name,
+      scaleX: scaleX ?? 1,
+      scaleY: scaleY ?? 1,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  console.log('SPINE37_CANONICAL_SOURCE_CONVERSION', JSON.stringify({
+    sourceBytes: sourceBinary.byteLength,
+    sourceVersion: sourceDetection.version,
+    reportedLossCount: directConversion.lossCount,
+    reportedMaxImpact: directConversion.maxImpact,
+    scaleControlBones: directScaleControlBones,
+  }));
   assert.ok(atlasResponse, 'converted 3.7 atlas response must be observed: ' + JSON.stringify(responses));
   assert.equal(skeletonResponse.status, 200, 'converted 3.7 skeleton HTTP response: ' + JSON.stringify(skeletonResponse));
   assert.equal(skeletonResponse.conversionPolicy, 'spine37-identity-runtime-control-v3',
@@ -149,6 +185,13 @@ try {
     skeletonResponse.scaleControlBones.map(bone => bone.name).sort(),
     ['bag3_7', 'chain1', 'root'],
     'the converted JSON must retain all three source bones named by the control diagnostics',
+  );
+  assert.deepEqual(
+    skeletonResponse.scaleControlBones
+      .map(({ name, scaleX, scaleY }) => ({ name, scaleX, scaleY }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    directScaleControlBones,
+    'production API conversion must match a fresh conversion of the exact canonical source binary',
   );
   assert.deepEqual(
     skeletonResponse.scaleControlBones
