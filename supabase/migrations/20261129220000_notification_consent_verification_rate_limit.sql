@@ -16,21 +16,15 @@ ALTER TABLE public.notification_verification_limits ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.notification_verification_limits FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE ON public.notification_verification_limits TO service_role;
 
-DO $
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM cron.job
-    WHERE jobname = 'notification-verification-limits-cleanup'
-  ) THEN
-    PERFORM cron.schedule(
-      'notification-verification-limits-cleanup',
-      '17 3 * * *',
-      $job$DELETE FROM public.notification_verification_limits
-            WHERE window_started_at < now() - interval '24 hours'$job$
-    );
-  END IF;
-END;
-$;
+SELECT cron.schedule(
+  'notification-verification-limits-cleanup',
+  '17 3 * * *',
+  'DELETE FROM public.notification_verification_limits WHERE window_started_at < now() - interval ''24 hours'''
+)
+WHERE NOT EXISTS (
+  SELECT 1 FROM cron.job
+  WHERE jobname = 'notification-verification-limits-cleanup'
+);
 
 CREATE OR REPLACE FUNCTION public.register_notification_contact(
   p_upload_id text,
