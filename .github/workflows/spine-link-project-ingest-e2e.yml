@@ -7,6 +7,7 @@ on:
       - 'api/github-upload.js'
       - 'lib/notification-outbox-client.js'
       - 'src/upload-finalize-retry.ts'
+      - 'scripts/lib/e2e-rate-limit-retry.mjs'
       - 'supabase/functions/notification-enqueue/index.ts'
   workflow_dispatch:
 permissions:
