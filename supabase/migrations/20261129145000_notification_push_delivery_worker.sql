@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS public.notification_push_deliveries (
   status text NOT NULL DEFAULT 'pending'
     CHECK (status IN ('pending', 'sent', 'dead')),
   attempt_count integer NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
+  next_attempt_at timestamptz NOT NULL DEFAULT now(),
   provider_message_id text,
   last_error text,
   sent_at timestamptz,
@@ -37,6 +38,73 @@ CREATE INDEX IF NOT EXISTS notification_push_deliveries_subscription_idx
 ALTER TABLE public.notification_push_deliveries ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.notification_push_deliveries FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.notification_push_deliveries TO service_role;
+
+-- The push-only worker must not consume a notification that still has a
+-- verified email recipient. Keep those rows available to a future email-aware
+-- worker; only events with no verified email recipient can be marked skipped
+-- or completed by this channel-specific worker.
+CREATE OR REPLACE FUNCTION public.claim_push_notification_outbox(
+  p_limit integer DEFAULT 10,
+  p_lease_seconds integer DEFAULT 300
+)
+RETURNS SETOF public.notification_outbox
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $
+  WITH expired AS (
+    UPDATE public.notification_outbox
+    SET status = 'dead',
+        locked_until = NULL,
+        lease_token = NULL,
+        last_error = coalesce(last_error, 'worker lease expired at retry limit'),
+        updated_at = now()
+    WHERE status = 'processing'
+      AND locked_until < now()
+      AND attempt_count >= 12
+    RETURNING id
+  ),
+  candidates AS (
+    SELECT item.id
+    FROM public.notification_outbox AS item
+    WHERE (
+      item.status = 'pending'
+      OR (item.status = 'processing' AND item.locked_until < now())
+    )
+      AND item.next_attempt_at <= now()
+      AND item.attempt_count < 12
+      AND NOT EXISTS (
+        SELECT 1
+        FROM public.notification_contacts AS contact
+        WHERE contact.upload_id = item.upload_id
+          AND contact.status = 'verified'
+          AND contact.consent_purpose = CASE
+            WHEN item.event_type = 'recovery_available' THEN 'recovery'
+            ELSE 'upload_status'
+          END
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM expired WHERE expired.id = item.id
+      )
+    ORDER BY item.next_attempt_at, item.created_at
+    FOR UPDATE OF item SKIP LOCKED
+    LIMIT greatest(1, least(coalesce(p_limit, 10), 50))
+  )
+  UPDATE public.notification_outbox AS item
+  SET status = 'processing',
+      attempt_count = item.attempt_count + 1,
+      locked_until = now() + make_interval(secs => greatest(60, least(coalesce(p_lease_seconds, 300), 900))),
+      lease_token = gen_random_uuid(),
+      updated_at = now()
+  FROM candidates
+  WHERE item.id = candidates.id
+  RETURNING item.*;
+$;
+
+REVOKE ALL ON FUNCTION public.claim_push_notification_outbox(integer, integer)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.claim_push_notification_outbox(integer, integer)
+  TO service_role;
 
 CREATE OR REPLACE FUNCTION public.get_notification_vapid_credentials()
 RETURNS TABLE (
@@ -113,6 +181,7 @@ BEGIN
     FROM public.notification_push_deliveries AS delivery
     WHERE delivery.outbox_id = p_outbox_id
       AND delivery.status = 'pending'
+      AND delivery.next_attempt_at <= now()
   ) THEN
     SELECT decrypted_secret
     INTO v_encryption_key
@@ -129,9 +198,12 @@ BEGIN
   RETURN QUERY
   SELECT
     delivery.subscription_id,
-    delivery.status,
     CASE
-      WHEN delivery.status = 'pending' THEN
+      WHEN delivery.status = 'pending' AND delivery.next_attempt_at > now() THEN 'retry_wait'
+      ELSE delivery.status
+    END,
+    CASE
+      WHEN delivery.status = 'pending' AND delivery.next_attempt_at <= now() THEN
         extensions.pgp_sym_decrypt(subscription.subscription_ciphertext, v_encryption_key)::jsonb
       ELSE NULL::jsonb
     END
@@ -199,6 +271,10 @@ BEGIN
       last_error = CASE
         WHEN p_success THEN NULL
         ELSE left(coalesce(p_error, 'push delivery failed'), 2000)
+      END,
+      next_attempt_at = CASE
+        WHEN p_success OR p_permanent THEN delivery.next_attempt_at
+        ELSE now() + make_interval(secs => least(21600, (30 * power(2, least(delivery.attempt_count, 10)))::integer))
       END,
       sent_at = CASE WHEN p_success THEN now() ELSE NULL END,
       updated_at = now()
