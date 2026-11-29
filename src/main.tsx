@@ -1,4 +1,5 @@
 import { uploadRequest } from "./upload-request";
+import { retryPreCommitRateLimitedFinalization } from "./upload-finalize-retry";
 // Choose an actual Spine skeleton, not an adjacent application config.json.
 import { selectSpineRuntimeSkeleton } from "../lib/spine-runtime-file-selection.js";
 import { spineAnimationMetadataFromJson } from "../lib/spine-upload-animation-metadata.js";
@@ -1392,25 +1393,35 @@ async function uploadBackgroundFilesFast(
     else stagedAssemblies.push({ path, parts });
   }
   const realPath = String(results[0].uploadPath || results[0].path.slice(0, results[0].path.lastIndexOf("/")));
-  const response = await uploadRequest("/api/github-upload", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      action: "background-finalize-fast", uploadId, uploadPath: realPath,
-      uploadedAt, anonymousAccount, settings, entry: {
-        id: uploadId, uploadedAt, previewPath: realPath, title,
-        files: files.map(file => isProject ? normalizeProjectPath(file) : file.name),
-        skeleton: selectSpineRuntimeSkeleton(files, files.find(file => /\.atlas(?:\.txt|\.docx)?$/i.test(file.name))?.name)?.name || "",
-        animations: animationMetadata.animations,
-        defaultAnimation: animationMetadata.defaultAnimation,
-        atlas: files.find(file => /\.atlas$/i.test(file.name))?.name || "",
-        textures: files.filter(file => /\.(png|jpe?g|webp|dds)$/i.test(file.name)).map(file => isProject ? normalizeProjectPath(file) : file.name),
-        ...(isProject ? { sourceKind: "spine-project", projectFile: files.find(isSpineProjectFile)?.name || "",
-          imagesRoot: "images", conversionStatus: "pending" } : {}),
-      },
-      stagedBlobs, stagedAssemblies, commitPrefix: "Fast Spine upload",
-    }),
+  const finalizerBody = JSON.stringify({
+    action: "background-finalize-fast", uploadId, uploadPath: realPath,
+    uploadedAt, anonymousAccount, settings, entry: {
+      id: uploadId, uploadedAt, previewPath: realPath, title,
+      files: files.map(file => isProject ? normalizeProjectPath(file) : file.name),
+      skeleton: selectSpineRuntimeSkeleton(files, files.find(file => /\.atlas(?:\.txt|\.docx)?$/i.test(file.name))?.name)?.name || "",
+      animations: animationMetadata.animations,
+      defaultAnimation: animationMetadata.defaultAnimation,
+      atlas: files.find(file => /\.atlas$/i.test(file.name))?.name || "",
+      textures: files.filter(file => /\.(png|jpe?g|webp|dds)$/i.test(file.name)).map(file => isProject ? normalizeProjectPath(file) : file.name),
+      ...(isProject ? { sourceKind: "spine-project", projectFile: files.find(isSpineProjectFile)?.name || "",
+        imagesRoot: "images", conversionStatus: "pending" } : {}),
+    },
+    stagedBlobs, stagedAssemblies, commitPrefix: "Fast Spine upload",
   });
+  const response = await retryPreCommitRateLimitedFinalization(
+    () => uploadRequest("/api/github-upload", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: finalizerBody,
+    }),
+    {
+      onRetry: ({ attempt, retryAfterSeconds }) => {
+        console.warn("[spine] GitHub rate limit before publication; finalizer will retry", {
+          attempt, retryAfterSeconds,
+        });
+      },
+    },
+  );
   const result = await response.json().catch(() => ({}));
   // The server writes the index and all verified assets in ONE Git commit.
   // Its commit receipt is the readiness guarantee; asking /get-entry for the
