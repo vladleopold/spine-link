@@ -45,6 +45,13 @@ test('email AES-GCM key is independently generated and isolated from Web Push en
   assert.match(worker, /notification_consent_crypto_material/);
 });
 
+test('outbox cannot be marked sent while any push or email receipt remains pending', () => {
+  assert.match(migration, /CREATE OR REPLACE FUNCTION public\.finish_notification_delivery/);
+  assert.match(migration, /notification_push_deliveries[\s\S]*status = 'pending'/);
+  assert.match(migration, /notification_email_deliveries[\s\S]*status = 'pending'/);
+  assert.match(migration, /cannot finalize outbox while recipient deliveries remain pending/);
+});
+
 test('worker sends email with stable provider idempotency key and decrypts only in memory', () => {
   assert.match(worker, /notification_consent_crypto_material/);
   assert.match(worker, /AES-GCM/);
