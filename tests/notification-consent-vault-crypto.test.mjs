@@ -67,6 +67,22 @@ test('Vault material RPC is restricted to service_role and cannot be executed by
   assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.notification_consent_crypto_material\(\)\s+TO service_role/i);
 });
 
+test('public readiness checks only Vault presence booleans, never decrypted key material', () => {
+  const statusHelper = source.slice(
+    source.indexOf('async function getCryptoStatus'),
+    source.indexOf('async function getCryptoMaterial'),
+  );
+  assert.match(statusHelper, /notification_worker_crypto_status/);
+  assert.match(statusHelper, /encryption_key_configured/);
+  assert.match(statusHelper, /lookup_hmac_key_configured/);
+  const statusRoute = source.slice(
+    source.indexOf('if (url.searchParams.get("status") === "1")'),
+    source.indexOf('\\n\\n    const contactId'),
+  );
+  assert.match(statusRoute, /getCryptoStatus/);
+  assert.doesNotMatch(statusRoute, /getCryptoMaterial|readVaultCryptoMaterial/);
+});
+
 test('Vault keys never enter consent responses or application logs', () => {
   assert.doesNotMatch(source, /console\.(?:log|info|warn|error)\([^)]*(?:encryptionKey|lookupKey|decrypted_secret)/i);
   assert.doesNotMatch(source, /return json\(\{[^}]*encryptionKey/s);
