@@ -373,12 +373,15 @@ async function dispatchSpineProjectExport(settings, entry, origin) {
     const exportRepository = String(
       process.env.SPINE_LICENSED_EXPORT_REPO || `${settings.owner}/${settings.repo}`,
     ).trim();
-    const repositoryMatch = exportRepository.match(/^([A-Za-z0-9-]{1,39})\\/([A-Za-z0-9._-]{1,100})$/);
-    if (!repositoryMatch || repositoryMatch[2] === '.' || repositoryMatch[2] === '..') {
+    const repositoryParts = exportRepository.split('/');
+    const dispatchOwner = repositoryParts[0] || '';
+    const dispatchRepo = repositoryParts[1] || '';
+    if (repositoryParts.length !== 2 ||
+        !/^[A-Za-z0-9-]{1,39}$/.test(dispatchOwner) ||
+        !/^[A-Za-z0-9._-]{1,100}$/.test(dispatchRepo) ||
+        dispatchRepo === '.' || dispatchRepo === '..') {
       throw new Error('SPINE_LICENSED_EXPORT_REPO must be a valid owner/repository pair');
     }
-    const dispatchOwner = repositoryMatch[1];
-    const dispatchRepo = repositoryMatch[2];
     const result = await fetch(`https://api.github.com/repos/${dispatchOwner}/${dispatchRepo}/dispatches`, {
       method: 'POST',
       headers: githubHeaders(settings.token),
