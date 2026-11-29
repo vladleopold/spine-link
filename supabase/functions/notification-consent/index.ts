@@ -77,6 +77,24 @@ async function rpc(
   });
 }
 
+async function getCryptoStatus(
+  config: ReturnType<typeof configuration>,
+): Promise<{ encryptionKeyConfigured: boolean; lookupKeyConfigured: boolean } | null> {
+  try {
+    const response = await rpc(config, "notification_worker_crypto_status", {});
+    if (!response.ok) return null;
+    const payload = await response.json().catch(() => null);
+    const row = Array.isArray(payload) ? payload[0] : payload;
+    if (!row || typeof row !== "object") return null;
+    return {
+      encryptionKeyConfigured: row.encryption_key_configured === true,
+      lookupKeyConfigured: row.lookup_hmac_key_configured === true,
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function getCryptoMaterial(
   config: ReturnType<typeof configuration>,
 ): Promise<{ encryptionKey: Uint8Array; lookupKey: Uint8Array } | null> {
@@ -129,11 +147,12 @@ Deno.serve(async (request: Request) => {
   if (request.method === "GET") {
     const url = new URL(request.url);
     if (url.searchParams.get("status") === "1") {
-      const cryptoMaterial = await getCryptoMaterial(config);
+      const cryptoStatus = await getCryptoStatus(config);
       const ready = Boolean(
         NOTIFICATION_DELIVERY_WORKER_IMPLEMENTED &&
         config.emailProviderConfigured &&
-        cryptoMaterial,
+        cryptoStatus?.encryptionKeyConfigured === true &&
+        cryptoStatus?.lookupKeyConfigured === true,
       );
       return json({ ready }, 200, corsOrigin);
     }
