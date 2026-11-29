@@ -95,6 +95,20 @@ async function getCryptoStatus(
   }
 }
 
+async function isNotificationWorkerScheduled(
+  config: ReturnType<typeof configuration>,
+): Promise<boolean> {
+  try {
+    const response = await rpc(config, "notification_worker_runtime_status", {});
+    if (!response.ok) return false;
+    const payload = await response.json().catch(() => null);
+    const row = Array.isArray(payload) ? payload[0] : payload;
+    return row?.worker_scheduled === true;
+  } catch {
+    return false;
+  }
+}
+
 async function getCryptoMaterial(
   config: ReturnType<typeof configuration>,
 ): Promise<{ encryptionKey: Uint8Array; lookupKey: Uint8Array } | null> {
@@ -147,12 +161,16 @@ Deno.serve(async (request: Request) => {
   if (request.method === "GET") {
     const url = new URL(request.url);
     if (url.searchParams.get("status") === "1") {
-      const cryptoStatus = await getCryptoStatus(config);
+      const [cryptoStatus, workerScheduled] = await Promise.all([
+        getCryptoStatus(config),
+        isNotificationWorkerScheduled(config),
+      ]);
       const ready = Boolean(
         NOTIFICATION_DELIVERY_WORKER_IMPLEMENTED &&
         config.emailProviderConfigured &&
         cryptoStatus?.encryptionKeyConfigured === true &&
-        cryptoStatus?.lookupKeyConfigured === true,
+        cryptoStatus?.lookupKeyConfigured === true &&
+        workerScheduled,
       );
       return json({ ready }, 200, corsOrigin);
     }
