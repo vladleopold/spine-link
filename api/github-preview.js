@@ -1,5 +1,5 @@
 import { sanitizeSkeletonJson } from '../lib/spine-json-sanitize.js';
-import { runtimeVersionOverrideForSpineSkeleton, selectSpineRuntimeSkeleton } from '../lib/spine-runtime-file-selection.js';
+import { isSupportedSpinePlayerSource, runtimeVersionOverrideForSpineSkeleton, selectSpineRuntimeSkeleton } from '../lib/spine-runtime-file-selection.js';
 import { canReadPublicSpineWithoutToken } from '../lib/github-read-access.js';
 import { isValidSpineAtlasHeader } from '../lib/spine-atlas-integrity.js';
 import { metricCountsForId, parseMetricsJson } from '../lib/spine-metrics.js';
@@ -1553,6 +1553,7 @@ function createHtml(config) {
       const config = JSON.parse(document.getElementById("spine-preview-config").textContent);
       const choosePreviewAnimation = ${choosePreviewAnimation.toString()};
       const addSpineAtlasPathAliases = ${addSpineAtlasPathAliases.toString()};
+      const isSupportedSpinePlayerSource = ${isSupportedSpinePlayerSource.toString()};
       const sets = config.sets || [];
       function queryValue(name) { return new URLSearchParams(window.location.search).get(name) || ""; }
       function setHasAnimation(set, animationName) { return Boolean(set && animationName && (set.animations || []).includes(animationName)); }
@@ -2254,7 +2255,13 @@ const pinchDistance = { value: null };
         // Do not silently feed 2.x / 3.0-3.6 / future unknown exports to 4.3:
         // those formats require their matching historical runtime and otherwise
         // fail with misleading parser errors such as "Slot name must not be null".
-        if (skeletonVersion && !/^(?:3\.(?:7|8)(?:\.|$)|4\.[0-3](?:\.|$))/.test(skeletonVersion)) {
+        // 2.1 is permitted only when the server supplied the strict derived 3.8 JSON asset.
+        if (!isSupportedSpinePlayerSource(
+          skeletonVersion,
+          Boolean(activeSet.value.skelUrl),
+          activeSet.value.runtimeVersionOverride,
+          activeSet.value.jsonUrl || ""
+        )) {
           markPreviewBlocked("UNSUPPORTED_SPINE_VERSION");
           return;
         }
