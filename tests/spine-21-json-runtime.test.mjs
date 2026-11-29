@@ -18,7 +18,7 @@ runtimeSource.skins.default._0001_anniu2.weighted_mesh_smoke = {
   type: 'mesh', path: '_0001_anniu2',
   uvs: [0, 0, 1, 0, 1, 1],
   triangles: [0, 1, 2],
-  vertices: [1, 0, -10, -10, 1, 1, 10, -10, 1, 1, 2, 0, 10, 1],
+  vertices: [1, 0, -10, -10, 1, 1, 1, 10, -10, 1, 1, 2, 0, 10, 1],
   hull: 3,
 };
 const converted = convertSpine21JsonTo38(runtimeSource);
