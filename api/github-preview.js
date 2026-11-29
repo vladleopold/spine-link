@@ -2411,6 +2411,8 @@ const pinchDistance = { value: null };
                 playerContainer.dataset.previewRuntimeAnimationNames = runtimeNames.join("|");
                 playerContainer.dataset.previewRuntimeBoneCount = String(loadedPlayer?.skeleton?.data?.bones?.length ?? 0);
                 playerContainer.dataset.previewRuntimeSlotCount = String(loadedPlayer?.skeleton?.data?.slots?.length ?? 0);
+                playerContainer.dataset.previewRuntimeScaleX = String(loadedPlayer?.skeleton?.scaleX ?? Number.NaN);
+                playerContainer.dataset.previewRuntimeScaleY = String(loadedPlayer?.skeleton?.scaleY ?? Number.NaN);
               }
               const names = runtimeNames.length ? runtimeNames : indexedNames;
               if (names.length) {
