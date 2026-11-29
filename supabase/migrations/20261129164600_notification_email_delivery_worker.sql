@@ -226,3 +226,54 @@ REVOKE ALL ON FUNCTION public.skip_notification_push_delivery(uuid, uuid, text)
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.skip_notification_push_delivery(uuid, uuid, text)
   TO service_role;
+
+
+-- Keep AES-GCM email encryption isolated from the PGP key used for Web Push payloads.
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM vault.secrets WHERE name = 'notification_email_encryption_key'
+  ) THEN
+    PERFORM vault.create_secret(
+      encode(extensions.gen_random_bytes(32), 'hex'),
+      'notification_email_encryption_key',
+      'Dedicated AES-256-GCM key for notification contact email ciphertext'
+    );
+  END IF;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.notification_consent_crypto_material()
+RETURNS TABLE (encryption_key text, lookup_hmac_key text)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, vault
+AS $$
+  SELECT
+    (SELECT decrypted_secret FROM vault.decrypted_secrets
+      WHERE name = 'notification_email_encryption_key' LIMIT 1),
+    (SELECT decrypted_secret FROM vault.decrypted_secrets
+      WHERE name = 'notification_lookup_hmac_key' LIMIT 1);
+$$;
+
+CREATE OR REPLACE FUNCTION public.notification_email_crypto_status()
+RETURNS TABLE (email_encryption_key_configured boolean)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, vault
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM vault.secrets WHERE name = 'notification_email_encryption_key'
+  );
+$$;
+
+REVOKE ALL ON FUNCTION public.notification_consent_crypto_material()
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.notification_consent_crypto_material()
+  TO service_role;
+REVOKE ALL ON FUNCTION public.notification_email_crypto_status()
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.notification_email_crypto_status()
+  TO service_role;
