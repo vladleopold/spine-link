@@ -1,4 +1,5 @@
 import { appendFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 
 export function latestVercelDeploymentStatus(commitStatus) {
   const statuses = Array.isArray(commitStatus?.statuses)
@@ -102,7 +103,7 @@ async function waitForVercelGitDeployment() {
   throw new Error('Timed out waiting for Vercel Git deployment; last state was ' + lastState);
 }
 
-const isDirectExecution = process.argv[1] && new URL(import.meta.url).pathname === process.argv[1];
+const isDirectExecution = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
 if (isDirectExecution) {
   waitForVercelGitDeployment().catch((error) => {
     console.error(error instanceof Error ? error.message : 'Vercel Git deployment wait failed');
