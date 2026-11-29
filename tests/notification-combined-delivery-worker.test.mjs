@@ -7,7 +7,7 @@ const worker = fs.readFileSync(
   'utf8',
 );
 const migration = fs.readFileSync(
-  new URL('../supabase/migrations/20261129164600_notification_email_delivery_worker.sql', import.meta.url),
+  new URL('../supabase/migrations/20261129151420_notification_email_delivery_worker.sql', import.meta.url),
   'utf8',
 );
 const consent = fs.readFileSync(
