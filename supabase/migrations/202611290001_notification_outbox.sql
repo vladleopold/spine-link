@@ -28,6 +28,8 @@ CREATE INDEX IF NOT EXISTS notification_contacts_upload_idx
   ON public.notification_contacts (upload_id);
 CREATE INDEX IF NOT EXISTS notification_contacts_lookup_idx
   ON public.notification_contacts (email_lookup_hash);
+CREATE UNIQUE INDEX IF NOT EXISTS notification_contacts_upload_consent_idx
+  ON public.notification_contacts (upload_id, email_lookup_hash, consent_purpose);
 
 CREATE TABLE IF NOT EXISTS public.notification_push_subscriptions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -112,7 +114,7 @@ BEGIN
     RAISE EXCEPTION 'unsupported notification event' USING ERRCODE = '22023';
   END IF;
   IF p_event_type = 'files_ready' AND (
-    jsonb_typeof(p_commit_receipt) <> 'object'
+    jsonb_typeof(p_commit_receipt) IS DISTINCT FROM 'object'
     OR nullif(trim(p_commit_receipt->>'commit_sha'), '') IS NULL
     OR nullif(trim(p_commit_receipt->>'index_sha'), '') IS NULL
   ) THEN
