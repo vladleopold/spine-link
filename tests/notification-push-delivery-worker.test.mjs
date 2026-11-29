@@ -6,6 +6,10 @@ const migration = fs.readFileSync(
   new URL('../supabase/migrations/20261129145000_notification_push_delivery_worker.sql', import.meta.url),
   'utf8',
 );
+const fixMigration = fs.readFileSync(
+  new URL('../supabase/migrations/20261129145500_notification_push_delivery_conflict_fix.sql', import.meta.url),
+  'utf8',
+);
 const worker = fs.readFileSync(
   new URL('../supabase/functions/notification-push-worker/index.ts', import.meta.url),
   'utf8',
@@ -19,19 +23,23 @@ test('push delivery receipts are idempotent per outbox event and subscription', 
 });
 
 test('delivery context checks the live outbox lease and filters by explicit consent purpose', () => {
-  assert.match(migration, /prepare_notification_push_deliveries/);
-  assert.match(migration, /status = 'processing'[\s\S]*lease_token = p_lease_token/);
-  assert.match(migration, /WHEN v_event_type = 'recovery_available' THEN 'recovery'/);
-  assert.match(migration, /ELSE 'upload_status'/);
-  assert.match(migration, /subscription\.consent_purpose IN \(v_consent_purpose, 'all_updates'\)/);
-  assert.match(migration, /pgp_sym_decrypt/);
+  assert.match(fixMigration, /status = 'processing'[\s\S]*lease_token = p_lease_token/);
+  assert.match(fixMigration, /WHEN v_event_type = 'recovery_available' THEN 'recovery'/);
+  assert.match(fixMigration, /ELSE 'upload_status'/);
+  assert.match(fixMigration, /subscription\.consent_purpose IN \(v_consent_purpose, 'all_updates'\)/);
+  assert.match(fixMigration, /pgp_sym_decrypt/);
+});
+
+test('receipt conflict target is unambiguous with PL/pgSQL OUT parameters', () => {
+  assert.match(fixMigration, /ON CONFLICT ON CONSTRAINT notification_push_deliveries_outbox_id_subscription_id_key/);
+  assert.doesNotMatch(fixMigration, /ON CONFLICT \(outbox_id, subscription_id\)/);
 });
 
 test('only service_role can read encrypted recipient data and VAPID credentials', () => {
   assert.match(migration, /get_notification_vapid_credentials/);
   assert.match(migration, /notification_vapid_private_key/);
-  assert.match(migration, /REVOKE ALL ON FUNCTION public\.prepare_notification_push_deliveries/);
-  assert.match(migration, /TO service_role/);
+  assert.match(fixMigration, /REVOKE ALL ON FUNCTION public\.prepare_notification_push_deliveries/);
+  assert.match(fixMigration, /TO service_role/);
   assert.match(migration, /ALTER TABLE public\.notification_push_deliveries ENABLE ROW LEVEL SECURITY/);
 });
 
