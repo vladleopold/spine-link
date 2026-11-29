@@ -27,6 +27,24 @@ test('delivery context checks the live outbox lease and filters by explicit cons
   assert.match(migration, /pgp_sym_decrypt/);
 });
 
+test('push-only outbox claim leaves verified email recipients for an email-aware worker', () => {
+  assert.match(migration, /claim_push_notification_outbox/);
+  assert.match(migration, /contact\.status = 'verified'/);
+  assert.match(migration, /contact\.consent_purpose = CASE/);
+  assert.match(migration, /WHEN item\.event_type = 'recovery_available' THEN 'recovery'/);
+  assert.match(worker, /"claim_push_notification_outbox"/);
+  assert.doesNotMatch(worker, /"claim_notification_outbox"/);
+});
+
+test('retry backoff rotates pending recipients so batches larger than twenty do not starve', () => {
+  assert.match(migration, /next_attempt_at timestamptz NOT NULL DEFAULT now\(\)/);
+  assert.match(migration, /delivery\.next_attempt_at <= now\(\)/);
+  assert.match(migration, /THEN 'retry_wait'/);
+  assert.match(migration, /next_attempt_at = CASE[\s\S]*p_permanent[\s\S]*make_interval/);
+  assert.match(worker, /MAX_RECIPIENTS_PER_ITEM = 20/);
+  assert.match(worker, /delivery\.status !== "pending"/);
+});
+
 test('only service_role can read encrypted recipient data and VAPID credentials', () => {
   assert.match(migration, /get_notification_vapid_credentials/);
   assert.match(migration, /notification_vapid_private_key/);
