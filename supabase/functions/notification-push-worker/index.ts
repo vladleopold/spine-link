@@ -352,6 +352,23 @@ async function processItem(
     }
 
     try {
+      // Re-check consent after decrypting the stored endpoint and immediately
+      // before contacting the external Push provider. Revoked receipts are
+      // atomically finalized by the guard RPC and are never sent.
+      const eligible = await rpc<boolean>(
+        credentials,
+        "notification_push_subscription_is_eligible",
+        {
+          p_outbox_id: item.id,
+          p_lease_token: item.lease_token,
+          p_subscription_id: delivery.subscription_id,
+        },
+      );
+      if (eligible !== true) {
+        pushDead++;
+        continue;
+      }
+
       const receipt = await webPush.sendNotification(subscription, payload, {
         vapidDetails: {
           subject: vapid.subject,
