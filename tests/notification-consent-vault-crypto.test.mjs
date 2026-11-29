@@ -77,7 +77,7 @@ test('public readiness checks only Vault presence booleans, never decrypted key 
   assert.match(statusHelper, /lookup_hmac_key_configured/);
   const statusRoute = source.slice(
     source.indexOf('if (url.searchParams.get("status") === "1")'),
-    source.indexOf('\\n\\n    const contactId'),
+    source.indexOf('const contactId ='),
   );
   assert.match(statusRoute, /getCryptoStatus/);
   assert.doesNotMatch(statusRoute, /getCryptoMaterial|readVaultCryptoMaterial/);
