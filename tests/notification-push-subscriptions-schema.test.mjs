@@ -31,7 +31,12 @@ test('push endpoint is HMAC-indexed and encrypted with Vault-managed key materia
   assert.match(migration, /vault\.decrypted_secrets[\s\S]*notification_lookup_hmac_key/);
   assert.match(migration, /extensions\.hmac/);
   assert.match(migration, /extensions\.pgp_sym_encrypt/);
-  assert.doesNotMatch(migration, /INSERT INTO public\.notification_push_subscriptions[\s\S]*endpoint_value\s*,/);
+  const insertStart = migration.indexOf('INSERT INTO public.notification_push_subscriptions');
+  const insertEnd = migration.indexOf('ON CONFLICT', insertStart);
+  const insertBlock = migration.slice(insertStart, insertEnd);
+  assert.ok(insertStart >= 0 && insertEnd > insertStart);
+  assert.match(insertBlock, /endpoint_digest/);
+  assert.doesNotMatch(insertBlock, /endpoint_value/);
 });
 
 test('registration is idempotent per upload and endpoint, without rotating revoked rows', () => {
