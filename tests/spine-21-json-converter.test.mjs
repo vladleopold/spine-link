@@ -124,3 +124,48 @@ test('rejects malformed mesh topology and non-finite mesh coordinates', () => {
   assert.equal(result.ok, false);
   assert.ok(result.losses.some((loss) => loss.path.endsWith('.uvs') || loss.path.endsWith('.triangles') || loss.path.endsWith('.hull')));
 });
+
+
+test('converts Spine 2.1 slot color and attachment timelines', () => {
+  const source = structuredClone(anniu);
+  source.animations.animation.slots = {
+    _0000_anniu1: {
+      color: [{ time: 0, color: 'ffffffff', curve: 'stepped' }, { time: 0.5, color: 'ff0000ff' }],
+      attachment: [{ time: 0, name: '_0000_anniu1' }, { time: 0.5, name: null }],
+    },
+  };
+  const result = convertSpine21JsonTo38(source);
+  assert.equal(result.ok, true, JSON.stringify(result.losses));
+  assert.deepEqual(result.data.animations.animation.slots._0000_anniu1.color, source.animations.animation.slots._0000_anniu1.color);
+  assert.deepEqual(result.data.animations.animation.slots._0000_anniu1.attachment, source.animations.animation.slots._0000_anniu1.attachment);
+});
+
+test('converts draw order offsets and event definitions/timelines', () => {
+  const source = structuredClone(anniu);
+  source.events = { footstep: { int: 2, float: 0.5, string: 'step' } };
+  source.animations.animation.draworder = [
+    { time: 0, offsets: [{ slot: '_0000_anniu1', offset: -1 }] },
+    { time: 0.5, offsets: [] },
+  ];
+  source.animations.animation.events = [
+    { time: 0.25, name: 'footstep', int: 3, float: 1.25, string: 'left' },
+  ];
+  const result = convertSpine21JsonTo38(source);
+  assert.equal(result.ok, true, JSON.stringify(result.losses));
+  assert.deepEqual(result.data.events, source.events);
+  assert.deepEqual(result.data.animations.animation.drawOrder, source.animations.animation.draworder);
+  assert.deepEqual(result.data.animations.animation.events, source.animations.animation.events);
+});
+
+test('rejects invalid slot references, event references and draw order offsets', () => {
+  const source = structuredClone(anniu);
+  source.events = { hit: {} };
+  source.animations.animation.slots = { missing: { attachment: [{ time: 0, name: 'x' }] } };
+  source.animations.animation.draworder = [{ time: 0, offsets: [{ slot: 'missing', offset: 99 }] }];
+  source.animations.animation.events = [{ time: 0, name: 'unknown' }];
+  const result = convertSpine21JsonTo38(source);
+  assert.equal(result.ok, false);
+  assert.ok(result.losses.some((loss) => loss.reason === 'unknown-slot-reference'));
+  assert.ok(result.losses.some((loss) => loss.reason === 'unknown-event-reference'));
+  assert.ok(result.losses.some((loss) => loss.reason === 'invalid-draw-order-offset'));
+});
