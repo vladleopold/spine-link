@@ -72,13 +72,13 @@ test('delivery marks each target independently and does not expose endpoint deta
       delivery_id: 'delivery-1', lease_token: 'lease-1',
       outbox_id: '9b2a5e5c-0c0d-4b86-99d7-bf2a57c5a8b1',
       upload_id: 'upload-a', event_type: 'files_ready',
-      subscription: { endpoint: 'https://push.invalid/private-token', keys: { p256dh: 'a', auth: 'b' } },
+      subscription: { endpoint: 'https://push.invalid/private-token', keys: { p256dh: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', auth: 'BBBBBBBBBBBBBBBBBBBBBB' } },
     },
     {
       delivery_id: 'delivery-2', lease_token: 'lease-2',
       outbox_id: '9b2a5e5c-0c0d-4b86-99d7-bf2a57c5a8b1',
       upload_id: 'upload-a', event_type: 'files_ready',
-      subscription: { endpoint: 'https://push.invalid/expired-private-token', keys: { p256dh: 'a', auth: 'b' } },
+      subscription: { endpoint: 'https://push.invalid/expired-private-token', keys: { p256dh: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', auth: 'BBBBBBBBBBBBBBBBBBBBBB' } },
     },
   ];
   const summary = await deliverPushBatch({
@@ -111,7 +111,7 @@ test('a temporary provider outage keeps the delivery retryable and never stores 
       delivery_id: 'delivery-503', lease_token: 'lease-503',
       outbox_id: '9b2a5e5c-0c0d-4b86-99d7-bf2a57c5a8b1',
       upload_id: 'upload-a', event_type: 'files_ready',
-      subscription: { endpoint: 'https://push.invalid/secret-endpoint', keys: { p256dh: 'a', auth: 'b' } },
+      subscription: { endpoint: 'https://push.invalid/secret-endpoint', keys: { p256dh: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', auth: 'BBBBBBBBBBBBBBBBBBBBBB' } },
     }],
     send: async () => { const error = new Error('provider body with secret endpoint'); error.statusCode = 503; throw error; },
     finish: async (input) => { finished.push(input); },
