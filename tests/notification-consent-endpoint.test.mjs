@@ -74,7 +74,8 @@ test('provider failure revokes the pending contact and endpoint responses are no
 test('upload email consent is available without Google sign-in', () => {
   const start = app.indexOf('{notificationConsentAvailable && (');
   assert.ok(start >= 0, 'notification consent UI should be present when registration can be completed');
-  const section = app.slice(start, start + 1800);
+  const end = app.indexOf("</div>", start) + "</div>".length;
+  const section = app.slice(start, end);
   assert.match(section, /type="email"/);
   assert.match(section, /notificationEmail/);
   assert.doesNotMatch(section, /googleUser|googleIdToken/);
