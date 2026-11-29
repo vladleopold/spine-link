@@ -4826,9 +4826,15 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
     setRecoveryStatus("");
     try {
       const result = await postAnonymousRecoveryAction("revoke-anonymous-recovery-key");
+      if ("serviceWorker" in navigator) {
+        const registration = await navigator.serviceWorker.getRegistration("/");
+        const subscription = await registration?.pushManager.getSubscription();
+        if (subscription) await subscription.unsubscribe().catch(() => false);
+      }
+      setIsPushConsentChecked(false);
       setRecoverySecretToSave("");
       setRecoveryStatus(result.revokedCount
-        ? "Recovery key revoked. Create a new key if you need recovery again."
+        ? `Recovery key revoked. ${Number(result.revokedPushSubscriptions) || 0} push subscription(s) also revoked. Create a new key if you need recovery again.`
         : "There was no active recovery key to revoke.");
     } catch (error) {
       setRecoveryError(error instanceof Error ? error.message : "Could not revoke the recovery key.");
