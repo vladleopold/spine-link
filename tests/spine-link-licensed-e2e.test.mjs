@@ -9,13 +9,13 @@ const uploadApi = fs.readFileSync('api/github-upload.js', 'utf8');
 
 test('licensed project exports can target the repository that owns the protected Editor credentials', () => {
   const start = uploadApi.indexOf('async function dispatchSpineProjectExport');
-  const end = uploadApi.indexOf('\\nasync function dispatchSpineExportWebm', start);
+  const end = uploadApi.indexOf('\nasync function dispatchSpineExportWebm', start);
   assert.ok(start >= 0 && end > start, 'licensed project dispatch helper must exist');
   const dispatch = uploadApi.slice(start, end);
   assert.match(dispatch, /SPINE_LICENSED_EXPORT_REPO/);
   assert.match(dispatch, /dispatchOwner/);
   assert.match(dispatch, /dispatchRepo/);
-  assert.match(dispatch, /event_type:\\s*'spine-project-export'/);
+  assert.match(dispatch, /event_type:\s*'spine-project-export'/);
 });
 
 test('licensed production E2E is scheduled and manually dispatchable, never PR-triggered', () => {
