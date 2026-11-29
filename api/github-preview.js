@@ -3,6 +3,7 @@ import { runtimeVersionOverrideForSpineSkeleton, selectSpineRuntimeSkeleton } fr
 import { canReadPublicSpineWithoutToken } from '../lib/github-read-access.js';
 import { isValidSpineAtlasHeader } from '../lib/spine-atlas-integrity.js';
 import { metricCountsForId, parseMetricsJson } from '../lib/spine-metrics.js';
+import { libraryCollectionFromPreviewPath } from '../lib/github-metrics-collections.js';
 
 import { cacheProfiles, setCacheHeaders, setNoStoreHeaders } from '../lib/cache-headers.js';
 import { appendAssetVersion, assetVersionForEntry } from '../lib/asset-version.js';
@@ -1520,7 +1521,7 @@ function createHtml(config) {
         <a class="brand-link" href="/" aria-label="Spine-Link home"><span class="brand-logo" aria-hidden="true"><span>s</span><span>p</span><span class="brand-spine-mark"><i></i><i></i><i></i><i></i><i></i></span><span>n</span><span>e</span><span class="brand-plus">link</span></span></a>
         <div class="preview-top-row">
           <div class="preview-card owner-card" id="owner-card"><div id="owner-profile"></div></div>
-          <div class="preview-card like-card" data-metric-id="${escapeHtml(entryMetricId)}" data-metric-label="stats" aria-label="${metric.likes} likes and ${metric.views} views"><div class="preview-view-count" data-metric-id="${escapeHtml(entryMetricId)}"><span aria-hidden="true">◉</span><strong data-metric-views>${metric.views}</strong><span>views</span></div><button class="preview-like-button" id="preview-like-button" type="button" data-metric-id="${escapeHtml(entryMetricId)}" data-metric-like data-metric-current-likes="${metric.likes}" data-metric-current-views="${metric.views}" aria-pressed="false" aria-label="Like"><span data-metric-like-icon aria-hidden="true">♡</span><strong data-metric-likes>${metric.likes}</strong></button></div>
+          <div class="preview-card like-card" data-metric-id="${escapeHtml(entryMetricId)}" data-metric-base-path="${escapeHtml(libraryCollectionFromPreviewPath(entry?.previewPath || uploadPath))}" data-metric-label="stats" aria-label="${metric.likes} likes and ${metric.views} views"><div class="preview-view-count" data-metric-id="${escapeHtml(entryMetricId)}" data-metric-base-path="${escapeHtml(libraryCollectionFromPreviewPath(entry?.previewPath || uploadPath))}"><span aria-hidden="true">◉</span><strong data-metric-views>${metric.views}</strong><span>views</span></div><button class="preview-like-button" id="preview-like-button" type="button" data-metric-id="${escapeHtml(entryMetricId)}" data-metric-base-path="${escapeHtml(libraryCollectionFromPreviewPath(entry?.previewPath || uploadPath))}" data-metric-like data-metric-current-likes="${metric.likes}" data-metric-current-views="${metric.views}" aria-pressed="false" aria-label="Like"><span data-metric-like-icon aria-hidden="true">♡</span><strong data-metric-likes>${metric.likes}</strong></button></div>
         </div>
       </header>
       <div class="stage">
@@ -2786,7 +2787,7 @@ playerElement.addEventListener("touchstart", (event) => {
         seoVideo.play().catch(() => {});
       }
     </script>
-    <script>window.SpineLinkMetricsConfig = { viewId: ${JSON.stringify(entryMetricId)} };</script>
+    <script>window.SpineLinkMetricsConfig = { viewId: ${JSON.stringify(entryMetricId)}, collectionBasePath: ${JSON.stringify(libraryCollectionFromPreviewPath(entry?.previewPath || uploadPath))} };</script>
     <script src="/spine-metrics.js" defer></script>
     <script src="/drop-handoff.js" defer></script>
   </body>
@@ -2886,8 +2887,8 @@ function createVideoFallbackHtml({ origin, entry, ownerProfile, note, entryId, m
         <div class="body">
           <h1>${title}</h1>
           ${note ? "<p>".concat(cleanPublicText(note, 240)).concat("</p>") : "<p>No preview video is available for this item yet.</p>"}
-          <button class="preview-like-button" id="preview-like-button" type="button" data-metric-id="${escapeHtml(metricId)}" data-metric-like data-metric-current-likes="${metric.likes}" data-metric-current-views="${metric.views}" aria-pressed="false"><span data-metric-like-icon aria-hidden="true">♡</span><strong data-metric-likes>${metric.likes}</strong></button>
-          <div class="preview-view-count" data-metric-id="${escapeHtml(metricId)}" data-metric-label="stats" aria-label="${metric.likes} likes and ${metric.views} views"><span aria-hidden="true">◉</span><strong data-metric-views>${metric.views}</strong><span>views</span></div>
+          <button class="preview-like-button" id="preview-like-button" type="button" data-metric-id="${escapeHtml(metricId)}" data-metric-base-path="${escapeHtml(libraryCollectionFromPreviewPath(entry?.previewPath || ''))}" data-metric-like data-metric-current-likes="${metric.likes}" data-metric-current-views="${metric.views}" aria-pressed="false"><span data-metric-like-icon aria-hidden="true">♡</span><strong data-metric-likes>${metric.likes}</strong></button>
+          <div class="preview-view-count" data-metric-id="${escapeHtml(metricId)}" data-metric-base-path="${escapeHtml(libraryCollectionFromPreviewPath(entry?.previewPath || ''))}" data-metric-label="stats" aria-label="${metric.likes} likes and ${metric.views} views"><span aria-hidden="true">◉</span><strong data-metric-views>${metric.views}</strong><span>views</span></div>
         </div>
       </section>
       ${authorWorks.length
@@ -2965,7 +2966,7 @@ function createVideoFallbackHtml({ origin, entry, ownerProfile, note, entryId, m
         }
       }
     </script>
-    <script>window.SpineLinkMetricsConfig = { viewId: ${JSON.stringify(metricId)} };</script>
+    <script>window.SpineLinkMetricsConfig = { viewId: ${JSON.stringify(metricId)}, collectionBasePath: ${JSON.stringify(libraryCollectionFromPreviewPath(entry?.previewPath || ''))} };</script>
     <script src="/spine-metrics.js" defer></script>
     <script src="/drop-handoff.js" defer></script>
   </body>

@@ -3124,6 +3124,14 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
 
   useEffect(() => {
     const ids = Array.from(new Set(libraryEntries.map((entry) => entry.id).filter(Boolean)));
+    const collectionBasePaths: Record<string, string> = {};
+    libraryEntries.forEach((entry) => {
+      const basePath = String(entry.previewPath || '').split('/')[0];
+      if (entry.id && /^library(?:_\d+)?$/.test(basePath)) {
+        collectionBasePaths[entry.id] = basePath;
+      }
+    });
+    const collectionBasePath = Object.values(collectionBasePaths)[0] || '';
     if (!ids.length) {
       setEntryMetrics({});
       return;
@@ -3136,6 +3144,8 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
       body: JSON.stringify({
         action: "get-metrics",
         ids,
+        collectionBasePaths,
+        collectionBasePath,
         visitorId: metricsVisitorId,
       }),
     })
@@ -4530,6 +4540,9 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
   };
 
   const toggleEntryLike = async (entry: Pick<LibraryEntry, "id">) => {
+    const sourceEntry = libraryEntries.find((item) => item.id === entry.id) ||
+      (currentLibraryEntry?.id === entry.id ? currentLibraryEntry : null);
+    const collectionBasePath = String(sourceEntry?.previewPath || '').split('/')[0];
     const currentMetric = entryMetrics[entry.id] ?? emptyEntryMetric();
     const nextLiked = !currentMetric.liked;
     const optimisticMetric = {
@@ -4547,6 +4560,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
           action: "track-metric",
           metricAction: "like",
           entryId: entry.id,
+          collectionBasePath: /^library(?:_\d+)?$/.test(collectionBasePath) ? collectionBasePath : '',
           liked: nextLiked,
           visitorId: metricsVisitorId,
         }),

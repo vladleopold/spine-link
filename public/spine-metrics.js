@@ -64,12 +64,37 @@
     });
   }
 
+  function collectionBasePathsFor(ids) {
+    const wanted = new Set(ids);
+    const paths = {};
+    document.querySelectorAll("[data-metric-id]").forEach((element) => {
+      const id = String(element.dataset.metricId || "").trim();
+      const basePath = String(element.dataset.metricBasePath || "").trim();
+      if (wanted.has(id) && /^library(?:_\\d+)?$/.test(basePath)) paths[id] = basePath;
+    });
+    const config = window.SpineLinkMetricsConfig || {};
+    const viewId = String(config.viewId || "").trim();
+    const viewBasePath = String(config.collectionBasePath || "").trim();
+    if (viewId && wanted.has(viewId) && /^library(?:_\\d+)?$/.test(viewBasePath)) paths[viewId] = viewBasePath;
+    return paths;
+  }
+
   async function requestMetrics(ids, currentVisitorId) {
     if (!ids.length) return;
+    const collectionBasePaths = collectionBasePathsFor(ids);
+    const config = window.SpineLinkMetricsConfig || {};
+    const collectionBasePath = String(config.collectionBasePath || "") ||
+      Object.values(collectionBasePaths)[0] || "";
     const response = await fetch("/api/github-upload", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "get-metrics", ids, visitorId: currentVisitorId }),
+      body: JSON.stringify({
+        action: "get-metrics",
+        ids,
+        collectionBasePaths,
+        collectionBasePath,
+        visitorId: currentVisitorId,
+      }),
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.error || "Could not load metrics");
@@ -77,10 +102,26 @@
   }
 
   async function postMetric(action, id, currentVisitorId, body) {
+    const collectionBasePaths = collectionBasePathsFor([id]);
+    let button = null;
+    document.querySelectorAll("[data-metric-like]").forEach((element) => {
+      if (!button && element.dataset.metricId === id) button = element;
+    });
+    const config = window.SpineLinkMetricsConfig || {};
+    const collectionBasePath = String(body?.collectionBasePath || button?.dataset?.metricBasePath ||
+      (String(config.viewId || "") === id ? config.collectionBasePath || "" : "") ||
+      collectionBasePaths[id] || "");
     const response = await fetch("/api/github-upload", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "track-metric", metricAction: action, entryId: id, visitorId: currentVisitorId, ...body }),
+      body: JSON.stringify({
+        action: "track-metric",
+        metricAction: action,
+        entryId: id,
+        collectionBasePath,
+        visitorId: currentVisitorId,
+        ...body,
+      }),
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.error || "Could not update metrics");
