@@ -97,7 +97,7 @@ BEGIN
     RETURN result_id;
   END IF;
 
-  -- One message per minute and at most three messages in any rolling hour per
+  -- One message per minute and at most three messages in one-hour window per
   -- normalized email HMAC. ON CONFLICT serializes concurrent attempts.
   INSERT INTO public.notification_verification_limits AS current_limit (
     email_lookup_hmac,
