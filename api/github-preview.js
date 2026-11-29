@@ -213,6 +213,15 @@ export function publicProjectConversionMessage(entry = {}) {
   const missingAtlasMatch = conversionError.match(
     /^Runtime validation failed: ([1-9]\d{0,4}) referenced attachment regions are missing from the atlas$/,
   );
+  const missingSourceImagesMatch = conversionError.match(
+    /^Runtime validation failed: ([1-9]\d{0,4}) source image files are missing$/,
+  );
+  if (status === 'failed' && missingSourceImagesMatch) {
+    const count = Number(missingSourceImagesMatch[1]);
+    if (Number.isSafeInteger(count) && count <= 10000) {
+      return `The project references ${count} source images that were not uploaded. Re-upload the complete images/ folder, preserving its subfolders.`;
+    }
+  }
   if (status === 'failed' && missingAtlasMatch) {
     const count = Number(missingAtlasMatch[1]);
     if (Number.isSafeInteger(count) && count <= 10000) {
