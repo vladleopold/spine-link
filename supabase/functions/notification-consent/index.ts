@@ -3,8 +3,7 @@ import {
   readVaultCryptoMaterial,
   supabaseServiceHeaders,
 } from "./crypto.mjs";
-
-const NOTIFICATION_DELIVERY_WORKER_IMPLEMENTED = false;
+import { normalizeConsentEmail } from "./validation.mjs";
 
 const json = (body: unknown, status = 200, origin = "") =>
   new Response(JSON.stringify(body), {
@@ -148,13 +147,15 @@ Deno.serve(async (request: Request) => {
     const url = new URL(request.url);
     if (url.searchParams.get("status") === "1") {
       const cryptoStatus = await getCryptoStatus(config);
-      const ready = Boolean(
-        NOTIFICATION_DELIVERY_WORKER_IMPLEMENTED &&
+      const registrationReady = Boolean(
         config.emailProviderConfigured &&
         cryptoStatus?.encryptionKeyConfigured === true &&
         cryptoStatus?.lookupKeyConfigured === true,
       );
-      return json({ ready }, 200, corsOrigin);
+      return json({
+        registrationReady,
+        deliveryReady: false,
+      }, 200, corsOrigin);
     }
 
     const contactId = url.searchParams.get("contact") || "";
@@ -184,21 +185,15 @@ Deno.serve(async (request: Request) => {
 
   if (request.method !== "POST") return json({ error: "METHOD_NOT_ALLOWED" }, 405, corsOrigin);
 
-  // Do not collect contacts or send verification mail until the actual
-  // consent-aware delivery worker is implemented and its provider is ready.
-  if (!NOTIFICATION_DELIVERY_WORKER_IMPLEMENTED || !config.emailProviderConfigured) {
+  // Never persist a contact unless a verification message can be sent now.
+  // Later status-email delivery remains a separate worker/readiness milestone.
+  if (!config.emailProviderConfigured) {
     return json({ error: "NOTIFICATION_DELIVERY_NOT_CONFIGURED" }, 503, corsOrigin);
   }
 
   const cryptoMaterial = await getCryptoMaterial(config);
   if (!cryptoMaterial) {
     return json({ error: "NOTIFICATION_CRYPTO_NOT_CONFIGURED" }, 503, corsOrigin);
-  }
-
-  const authorization = request.headers.get("authorization") || "";
-  const accessToken = authorization.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() || "";
-  if (!accessToken || accessToken.length > 4096) {
-    return json({ error: "UNAUTHORIZED" }, 401, corsOrigin);
   }
 
   let body: Record<string, unknown>;
@@ -212,24 +207,13 @@ Deno.serve(async (request: Request) => {
     return json({ error: "EXPLICIT_CONSENT_REQUIRED" }, 400, corsOrigin);
   }
   const uploadId = typeof body.uploadId === "string" ? body.uploadId.trim() : "";
-  if (!uploadId || uploadId.length > 220 || /[\u0000-\u001f]/.test(uploadId)) {
+  if (!uploadId || uploadId.length > 220 || /[\\u0000-\\u001f]/.test(uploadId)) {
     return json({ error: "INVALID_UPLOAD_ID" }, 400, corsOrigin);
   }
 
-  let identityResponse: Response;
-  try {
-    identityResponse = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
-      headers: { Authorization: "Bearer " + accessToken },
-      signal: AbortSignal.timeout(10000),
-    });
-  } catch {
-    return json({ error: "GOOGLE_IDENTITY_UNAVAILABLE" }, 503, corsOrigin);
-  }
-  if (!identityResponse.ok) return json({ error: "GOOGLE_TOKEN_REJECTED" }, 401, corsOrigin);
-  const identity = await identityResponse.json().catch(() => null);
-  const email = typeof identity?.email === "string" ? identity.email.trim().toLowerCase() : "";
-  if (identity?.email_verified !== true || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return json({ error: "VERIFIED_GOOGLE_EMAIL_REQUIRED" }, 403, corsOrigin);
+  const email = normalizeConsentEmail(body.email);
+  if (!email) {
+    return json({ error: "INVALID_EMAIL" }, 400, corsOrigin);
   }
 
   const verificationToken = crypto.getRandomValues(new Uint8Array(32));
