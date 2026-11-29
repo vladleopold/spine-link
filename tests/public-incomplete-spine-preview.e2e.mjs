@@ -20,7 +20,7 @@ assert.match(html, /<meta name="robots" content="noindex,follow">/i,
   'Incomplete runtime export must not be indexed as a playable preview');
 assert.match(html, /Download original \.spine/i,
   'The source project download must remain available for repair');
-assert.match(html, new RegExp('/assets/library_02/' + id + '/[^"\\s]+\\.spine(?:[?#]|$)', 'i'),
+assert.match(html, new RegExp('/assets/library_02/' + id + '/[^"\s]+\.spine(?:[?#][^"\s]*)?(?:["\s]|$)', 'i'),
   'The download link must target the preserved original .spine file');
 assert.doesNotMatch(html, /TURBOSTARS|FX_1|test_TURBOSTARS/i,
   'Internal attachment names and private sequence paths must not leak into public HTML');

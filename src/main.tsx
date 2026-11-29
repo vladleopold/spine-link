@@ -1,5 +1,6 @@
 import { uploadRequest } from "./upload-request";
 import { retryPreCommitRateLimitedFinalization } from "./upload-finalize-retry";
+import { retryPreCommitRateLimitedFinalization } from "./upload-finalize-retry";
 // Choose an actual Spine skeleton, not an adjacent application config.json.
 import { selectSpineRuntimeSkeleton } from "../lib/spine-runtime-file-selection.js";
 import { spineAnimationMetadataFromJson } from "../lib/spine-upload-animation-metadata.js";
@@ -1348,52 +1349,7 @@ async function uploadBackgroundFilesFast(
     const relativePath = task.path.startsWith(uploadPath + "/")
       ? task.path.slice(uploadPath.length + 1)
       : task.path;
-    const response = await uploadRequest("/api/github-upload", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "stage-blob", uploadId, entryId: uploadId, uploadPath: resolvedUploadPath,
-        path: resolvedUploadPath + "/" + relativePath,
-        contentBase64: task.contentBase64, anonymousAccount, settings,
-      }),
-    });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok || typeof payload?.blobSha !== "string" || typeof payload?.signature !== "string") {
-      throw new Error(typeof payload?.error === "string" ? payload.error : "Spine asset staging failed: HTTP " + response.status);
-    }
-    results[taskIndex] = payload as FastStageReceipt;
-    if (typeof payload?.uploadPath === "string" && payload.uploadPath.startsWith("library")) {
-      resolvedUploadPath = payload.uploadPath;
-    }
-    completedByFile[task.fileIndex]++;
-    const completed = completedByFile.filter((count, i) => count >= totals[i]).length;
-    onProgress(completed, files[task.fileIndex].name, completedByFile[task.fileIndex] / totals[task.fileIndex]);
-  };
-  // Resolve the rotating collection once, then send its full path with all
-  // remaining chunks. This avoids repeated root/index discovery for every
-  // file request in a multi-file upload.
-  await stageTask(0);
-  let index = 1;
-  await Promise.all(Array.from({ length: Math.min(4, Math.max(0, tasks.length - 1)) }, async () => {
-    while (index < tasks.length) {
-      const taskIndex = index++;
-      await stageTask(taskIndex);
-    }
-  }));
-  const byPath = new Map<string, FastStageReceipt[]>();
-  for (const receipt of results) {
-    const list = byPath.get(receipt.path) || [];
-    list.push(receipt);
-    byPath.set(receipt.path, list);
-  }
-  const stagedBlobs: FastStageReceipt[] = [];
-  const stagedAssemblies: Array<{ path: string; parts: FastStageReceipt[] }> = [];
-  for (const [path, parts] of byPath) {
-    if (parts.length === 1) stagedBlobs.push(parts[0]);
-    else stagedAssemblies.push({ path, parts });
-  }
-  const realPath = String(results[0].uploadPath || results[0].path.slice(0, results[0].path.lastIndexOf("/")));
-  const finalizerBody = JSON.stringify({
+    const finalizerBody = JSON.stringify({
     action: "background-finalize-fast", uploadId, uploadPath: realPath,
     uploadedAt, anonymousAccount, settings, entry: {
       id: uploadId, uploadedAt, previewPath: realPath, title,
