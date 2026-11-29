@@ -4,6 +4,17 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '43 3 * * *'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/spine-link-licensed-e2e.yml'
+      - 'scripts/spine-link-full-cloud-e2e.mjs'
+      - 'api/github-upload.js'
+      - 'api/github-preview.js'
+      - 'src/**'
+      - 'lib/runtime-acceptance.js'
+      - 'package.json'
+      - 'package-lock.json'
 
 permissions:
   contents: read
