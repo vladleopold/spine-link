@@ -8358,6 +8358,29 @@ h1 {
   color: #7dd3fc;
 }
 
+.upload-notification-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-top: 12px;
+  padding: 11px 12px;
+  border: 1px solid rgba(125, 211, 252, 0.22);
+  border-radius: 8px;
+  color: #cbd5e1;
+  background: rgba(14, 116, 144, 0.08);
+  font-size: 11px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.upload-notification-consent input {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  margin: 1px 0 0;
+  accent-color: #38bdf8;
+}
+
 /* Upload page: no page scroll — the panel fills the viewport and the
    animation list scrolls inside it, so nothing is cut off on small screens. */
 /* Upload/create page: the whole shell fills the viewport with no page
