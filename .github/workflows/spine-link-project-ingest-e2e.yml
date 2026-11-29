@@ -36,7 +36,7 @@ jobs:
           async function call(body) {
             const response=await fetch(site+'/api/github-upload',{
               method:'POST',headers:{'Content-Type':'application/json'},
-              body:JSON.stringify({...body,anonymousAccount:account,settings}),
+              body:JSON.stringify({...body,anonymousAccount:account,settings:body?.settings??settings}),
               signal:AbortSignal.timeout(110000)
             });
             const raw=await response.text();
@@ -60,6 +60,8 @@ jobs:
             }));
             actualPath=receipts[0].path.slice(0,receipts[0].path.lastIndexOf('/'));
             console.log('Upload project and images: '+((Date.now()-started)/1000).toFixed(2)+'s');
+            const collectionBasePath=actualPath.split('/')[0];
+            const collectionSettings={...settings,basePath:collectionBasePath};
             const entry={id,uploadedAt,title:'Spine Project Import Verification',
               sourceKind:'spine-project',projectFile:'spine.spine',imagesRoot:'images',testOnly:true,
               hiddenFromPublicLibrary:true,
@@ -69,7 +71,7 @@ jobs:
                 method:'POST',headers:{'Content-Type':'application/json'},
                 body:JSON.stringify({action:'background-finalize-fast',uploadId:id,uploadPath:actualPath,
                   uploadedAt,entry,stagedBlobs:receipts,stagedAssemblies:[],commitPrefix:'Project import test',
-                  anonymousAccount:account,settings}),
+                  anonymousAccount:account,settings:collectionSettings}),
                 signal:AbortSignal.timeout(110000)
               });
               const raw=await response.text();
@@ -95,7 +97,7 @@ jobs:
               ' outboxId='+result.notificationQueue.id+
               ' commitSha='+result.github.commitSha);
             const indexed=await call({action:'get-entry',entryId:id,
-              settings:{...settings,basePath:actualPath.split('/')[0]}});
+              settings:collectionSettings});
             assert.equal(indexed.entry.sourceKind,'spine-project');
             assert.equal(indexed.entry.conversionStatus,'pending',
               'A real private licensed-editor worker should receive the source project');
@@ -114,15 +116,30 @@ jobs:
             assert.equal(original.status,200);
             assert.equal((await original.arrayBuffer()).byteLength,originals[0].bytes.length);
             console.log('PASS source project + nested images + status page + source download, '+((Date.now()-started)/1000).toFixed(2)+'s');
-            const deletion=await call({action:'delete-entry',entryId:id,collectionBasePath:actualPath.split('/')[0]});
+            const deletion=await call({action:'delete-entry',entryId:id,collectionBasePath,
+              settings:collectionSettings});
             assert.equal(deletion.deleted,id);assert.equal(deletion.filesDeleted,true);deleted=true;
             const removed=await fetch(site+'/p/'+id+'?t='+Date.now(),{headers:{'Cache-Control':'no-cache'},signal:AbortSignal.timeout(60000)});
             assert.equal(removed.status,404);
             console.log('PASS deleted project source, images and page together');
           }finally{
             if(published&&!deleted){
-              try{await call({action:'update-entry-visibility',entryId:id,hiddenFromPublicLibrary:true});}
-              catch(e){console.error('Unable to hide failed test upload',e);}
+              const collectionBasePath=actualPath.split('/')[0];
+              const collectionSettings={...settings,basePath:collectionBasePath};
+              try{
+                const cleanup=await call({action:'delete-entry',entryId:id,collectionBasePath,
+                  settings:collectionSettings});
+                assert.equal(cleanup.deleted,id);
+                assert.equal(cleanup.filesDeleted,true);
+                deleted=true;
+                console.log('CLEANED_UP_FAILED_TEST_UPLOAD uploadId='+id);
+              }catch(e){
+                console.error('Unable to delete failed test upload',e);
+                try{
+                  await call({action:'update-entry-visibility',entryId:id,
+                    hiddenFromPublicLibrary:true,settings:collectionSettings});
+                }catch(hideError){console.error('Unable to hide failed test upload',hideError);}
+              }
             }
           }
           NODE
