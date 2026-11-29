@@ -191,9 +191,18 @@ export function publicProjectSourceImageHtml(origin, uploadPath, entry = {}, tit
 </figure>`;
 }
 
+export function shouldRenderSpineProjectStatusPage(entry = {}, sets = []) {
+  if (entry?.sourceKind !== 'spine-project') return false;
+  const status = String(entry?.conversionStatus || 'pending');
+  // Failed/in-progress projects can retain partial Editor output (for example
+  // JSON + atlas without all sequence textures). Never feed that partial set
+  // to Spine Player as though the project were accepted.
+  return status !== 'ready' || !Array.isArray(sets) || sets.length === 0;
+}
+
 export function publicProjectConversionMessage(entry = {}) {
   const status = String(entry?.conversionStatus || 'pending');
-  if (status === 'pending' || status === 'running') {
+  if (status === 'uploading' || status === 'pending' || status === 'running') {
     return 'Project uploaded. Waiting for Spine Editor 4.3.26 export.';
   }
   if (status === 'ready') {
@@ -3280,12 +3289,12 @@ async function createDynamicPreview(settings, uploadPath, origin, knownEntryReco
     ? 'noindex,follow'
     : 'index,follow,max-image-preview:large,max-video-preview:-1,max-snippet:-1';
   const video = videoMetadataForEntry(origin, entry, entryId, note, canonicalUrl, playerUrl);
-  if (sets.length === 0 && entry?.sourceKind === 'spine-project') {
+  if (shouldRenderSpineProjectStatusPage(entry, sets)) {
     // A .spine editor project cannot run in spine-player. Do not display the
     // misleading video fallback until the licensed CLI has exported runtime
     // JSON, atlas and textures. The permanent link is available immediately.
     const status = String(entry?.conversionStatus || 'pending');
-    const waiting = status === 'pending' || status === 'running';
+    const waiting = status === 'uploading' || status === 'pending' || status === 'running';
     const projectFile = String(entry?.projectFile || 'project.spine');
     const download = `${origin}/assets/${encodeRepoPath(joinRepoPath(uploadPath, projectFile))}`;
     const message = publicProjectConversionMessage(entry);

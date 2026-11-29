@@ -29,3 +29,18 @@ test('routes Spine 3.7 binary exports through the 4.3 conversion pipeline', () =
  assert.equal(runtimeOverride('3.7.94', false), '');
  assert.equal(runtimeOverride('3.8.99', true), '');
 });
+
+
+import { isSupportedSpinePlayerSource } from '../lib/spine-runtime-file-selection.js';
+
+test('accepts a supported 4.1 export with preserved 4.2.43 provenance suffix', () => {
+  assert.equal(
+    isSupportedSpinePlayerSource('4.1-from-4.2.43', false, '', 'https://spine-link.vercel.app/assets/library_02/wolf.json'),
+    true,
+  );
+});
+
+test('continues to reject unknown future versions and malformed provenance labels', () => {
+  assert.equal(isSupportedSpinePlayerSource('4.4.0', false, '', '/assets/future.json'), false);
+  assert.equal(isSupportedSpinePlayerSource('4.1-malformed', false, '', '/assets/unknown.json'), false);
+});

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import handler, { publicProjectConversionMessage, publicProjectSourceImageHtml } from '../api/github-preview.js';
+import handler, { publicProjectConversionMessage, publicProjectSourceImageHtml, shouldRenderSpineProjectStatusPage } from '../api/github-preview.js';
 
 function createResponse() {
   const headers = new Map();
@@ -198,4 +198,35 @@ test('source preview refuses texture paths outside images and traversal segments
   );
 
   assert.equal(html, '');
+});
+
+
+test('failed project conversion stays on its diagnostic page when partial export assets exist', () => {
+  const entry = {
+    sourceKind: 'spine-project',
+    conversionStatus: 'failed',
+    conversionError: 'Runtime validation failed: 60 referenced attachment regions are missing from the atlas',
+    files: ['Test_Marchenko.spine', 'export/Test.json', 'export/Test_Marchenko.atlas', 'export/Test_Marchenko.png'],
+  };
+  const partialSets = [{ skeletonVersion: '4.3.26', jsonUrl: '/assets/export/Test.json', atlas: '/assets/export/Test_Marchenko.atlas' }];
+  assert.equal(shouldRenderSpineProjectStatusPage(entry, partialSets), true);
+  assert.equal(publicProjectConversionMessage(entry),
+    'The exported atlas is missing 60 referenced texture regions. Re-upload the original .spine project with the complete images/ sequence frames.');
+});
+
+test('ready project uses the player when its complete runtime set is present', () => {
+  const entry = { sourceKind: 'spine-project', conversionStatus: 'ready' };
+  assert.equal(shouldRenderSpineProjectStatusPage(entry, [{ jsonUrl: '/assets/export/project.json', atlas: '/assets/export/project.atlas' }]), false);
+});
+
+test('ready project without runtime sets still keeps the source download diagnostic', () => {
+  const entry = { sourceKind: 'spine-project', conversionStatus: 'ready' };
+  assert.equal(shouldRenderSpineProjectStatusPage(entry, []), true);
+});
+
+test('uploading Spine projects remain in the waiting state', () => {
+  const entry = { sourceKind: 'spine-project', conversionStatus: 'uploading' };
+  assert.equal(shouldRenderSpineProjectStatusPage(entry, []), true);
+  assert.equal(publicProjectConversionMessage(entry),
+    'Project uploaded. Waiting for Spine Editor 4.3.26 export.');
 });
