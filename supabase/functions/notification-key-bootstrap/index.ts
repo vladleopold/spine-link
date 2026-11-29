@@ -73,9 +73,9 @@ Deno.serve(async (request: Request) => {
     return json({ error: { code: "UNAUTHORIZED" } }, 401);
   }
 
-  let material: Awaited<ReturnType<typeof createNotificationKeyMaterial>>;
+  let material: Awaited<ReturnType<typeof createVapidKeyPair>>;
   try {
-    material = await createNotificationKeyMaterial();
+    material = await createVapidKeyPair();
   } catch {
     return json({ error: { code: "KEY_GENERATION_FAILED" } }, 500);
   }
@@ -103,7 +103,6 @@ Deno.serve(async (request: Request) => {
   return json({
     ok: true,
     created: storageResult.created,
-    encryptionConfigured: true,
     vapidConfigured: true,
   });
 });
