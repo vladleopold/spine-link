@@ -42,7 +42,7 @@ function serviceKey(): string {
 
 function configuration() {
   const supabaseUrl = (Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "");
-  const siteUrl = (Deno.env.get("NOTIFICATION_SITE_URL") || "").replace(/\/+$/, "");
+  const siteUrl = (Deno.env.get("NOTIFICATION_SITE_URL") || "https://spine-link.vercel.app").replace(/\/+$/, "");
   const encryptionKey = decodeKey(Deno.env.get("NOTIFICATION_ENCRYPTION_KEY") || "");
   const lookupKey = decodeKey(Deno.env.get("NOTIFICATION_LOOKUP_HMAC_KEY") || "");
   const resendKey = (Deno.env.get("RESEND_API_KEY") || "").trim();
