@@ -6,6 +6,10 @@ const source = fs.readFileSync(
   new URL('../supabase/functions/notification-consent/index.ts', import.meta.url),
   'utf8',
 );
+const cryptoHelpers = fs.readFileSync(
+  new URL('../supabase/functions/notification-consent/crypto.mjs', import.meta.url),
+  'utf8',
+);
 
 test('consent endpoint verifies Google identity server-side', () => {
   assert.match(source, /www\.googleapis\.com\/oauth2\/v3\/userinfo/);

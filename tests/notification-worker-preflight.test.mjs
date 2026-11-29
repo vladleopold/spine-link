@@ -53,13 +53,14 @@ test('preflight reports push and email readiness independently', () => {
   assert.match(worker, /scheduled:\s*workerScheduled/);
   assert.match(worker, /ready:\s*pushReady/);
   assert.match(worker, /providerConfigured:\s*emailProviderConfigured/);
-  assert.match(worker, /ready:\s*false/);
+  assert.match(worker, /workerImplemented:\s*true/);
+  assert.match(worker, /ready:\s*emailProviderConfigured && emailEncryptionConfigured && lookupHmacConfigured && workerScheduled/);
   assert.doesNotMatch(worker, /claim_notification_outbox/);
   assert.doesNotMatch(worker, /net\.http_post/);
   assert.doesNotMatch(worker, /JSON\.stringify\([^)]*(?:resendKey|encryptionKey|vapidPrivateKey)/i);
 });
 
 test('email and web push require Vault encryption and provider configuration', () => {
-  assert.match(worker, /resendKey && fromAddress && encryptionConfigured/);
+  assert.match(worker, /resendKey && fromAddress && emailEncryptionConfigured/);
   assert.match(worker, /vapidPublicConfigured && vapidPrivateConfigured && vapidSubject && encryptionConfigured/);
 });

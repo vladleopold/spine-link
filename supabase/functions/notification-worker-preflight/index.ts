@@ -101,11 +101,30 @@ Deno.serve(async (request: Request) => {
   const vapidPublicConfigured = cryptoStatus.vapid_public_key_configured === true;
   const vapidPrivateConfigured = cryptoStatus.vapid_private_key_configured === true;
 
+  let emailCryptoResponse: Response;
+  try {
+    emailCryptoResponse = await fetch(
+      supabaseUrl + "/rest/v1/rpc/notification_email_crypto_status",
+      { method: "POST", headers: authHeaders, body: "{}" },
+    );
+  } catch {
+    return json({ error: { code: "EMAIL_CRYPTO_STATUS_UNAVAILABLE" } }, 503);
+  }
+  if (!emailCryptoResponse.ok) {
+    return json({ error: { code: "EMAIL_CRYPTO_STATUS_UNAVAILABLE" } }, 503);
+  }
+  const emailCryptoRows = await emailCryptoResponse.json().catch(() => null);
+  const emailCryptoStatus = Array.isArray(emailCryptoRows) ? emailCryptoRows[0] : emailCryptoRows;
+  if (!emailCryptoStatus || typeof emailCryptoStatus !== "object") {
+    return json({ error: { code: "EMAIL_CRYPTO_STATUS_INVALID" } }, 503);
+  }
+  const emailEncryptionConfigured = emailCryptoStatus.email_encryption_key_configured === true;
+
   const resendKey = (Deno.env.get("RESEND_API_KEY") || "").trim();
   const fromAddress = (Deno.env.get("NOTIFICATION_FROM_EMAIL") || "").trim();
   const vapidSubject = (Deno.env.get("VAPID_SUBJECT") || "https://spine-link.vercel.app").trim();
 
-  const emailProviderConfigured = Boolean(resendKey && fromAddress && encryptionConfigured);
+  const emailProviderConfigured = Boolean(resendKey && fromAddress && emailEncryptionConfigured);
   const webPushKeysConfigured = Boolean(
     vapidPublicConfigured && vapidPrivateConfigured && vapidSubject && encryptionConfigured,
   );
@@ -138,6 +157,7 @@ Deno.serve(async (request: Request) => {
     crypto: {
       encryptionKeyConfigured: encryptionConfigured,
       lookupHmacKeyConfigured: lookupHmacConfigured,
+      emailEncryptionKeyConfigured: emailEncryptionConfigured,
     },
     delivery: {
       push: {
@@ -148,7 +168,9 @@ Deno.serve(async (request: Request) => {
       },
       email: {
         providerConfigured: emailProviderConfigured,
-        ready: false,
+        workerImplemented: true,
+        scheduled: workerScheduled,
+        ready: emailProviderConfigured && emailEncryptionConfigured && lookupHmacConfigured && workerScheduled,
       },
     },
   });

@@ -4,7 +4,7 @@ import {
   supabaseServiceHeaders,
 } from "./crypto.mjs";
 
-const NOTIFICATION_DELIVERY_WORKER_IMPLEMENTED = false;
+const NOTIFICATION_DELIVERY_WORKER_IMPLEMENTED = true;
 
 const json = (body: unknown, status = 200, origin = "") =>
   new Response(JSON.stringify(body), {
@@ -81,17 +81,37 @@ async function getCryptoStatus(
   config: ReturnType<typeof configuration>,
 ): Promise<{ encryptionKeyConfigured: boolean; lookupKeyConfigured: boolean } | null> {
   try {
-    const response = await rpc(config, "notification_worker_crypto_status", {});
-    if (!response.ok) return null;
-    const payload = await response.json().catch(() => null);
-    const row = Array.isArray(payload) ? payload[0] : payload;
-    if (!row || typeof row !== "object") return null;
+    const [workerResponse, emailResponse] = await Promise.all([
+      rpc(config, "notification_worker_crypto_status", {}),
+      rpc(config, "notification_email_crypto_status", {}),
+    ]);
+    if (!workerResponse.ok || !emailResponse.ok) return null;
+    const workerPayload = await workerResponse.json().catch(() => null);
+    const emailPayload = await emailResponse.json().catch(() => null);
+    const workerRow = Array.isArray(workerPayload) ? workerPayload[0] : workerPayload;
+    const emailRow = Array.isArray(emailPayload) ? emailPayload[0] : emailPayload;
+    if (!workerRow || typeof workerRow !== "object" ||
+        !emailRow || typeof emailRow !== "object") return null;
     return {
-      encryptionKeyConfigured: row.encryption_key_configured === true,
-      lookupKeyConfigured: row.lookup_hmac_key_configured === true,
+      encryptionKeyConfigured: emailRow.email_encryption_key_configured === true,
+      lookupKeyConfigured: workerRow.lookup_hmac_key_configured === true,
     };
   } catch {
     return null;
+  }
+}
+
+async function isNotificationWorkerScheduled(
+  config: ReturnType<typeof configuration>,
+): Promise<boolean> {
+  try {
+    const response = await rpc(config, "notification_worker_runtime_status", {});
+    if (!response.ok) return false;
+    const payload = await response.json().catch(() => null);
+    const row = Array.isArray(payload) ? payload[0] : payload;
+    return row?.worker_scheduled === true;
+  } catch {
+    return false;
   }
 }
 
@@ -147,12 +167,16 @@ Deno.serve(async (request: Request) => {
   if (request.method === "GET") {
     const url = new URL(request.url);
     if (url.searchParams.get("status") === "1") {
-      const cryptoStatus = await getCryptoStatus(config);
+      const [cryptoStatus, workerScheduled] = await Promise.all([
+        getCryptoStatus(config),
+        isNotificationWorkerScheduled(config),
+      ]);
       const ready = Boolean(
         NOTIFICATION_DELIVERY_WORKER_IMPLEMENTED &&
         config.emailProviderConfigured &&
         cryptoStatus?.encryptionKeyConfigured === true &&
-        cryptoStatus?.lookupKeyConfigured === true,
+        cryptoStatus?.lookupKeyConfigured === true &&
+        workerScheduled,
       );
       return json({ ready }, 200, corsOrigin);
     }

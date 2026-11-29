@@ -1,0 +1,76 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const worker = fs.readFileSync(
+  new URL('../supabase/functions/notification-push-worker/index.ts', import.meta.url),
+  'utf8',
+);
+const migration = fs.readFileSync(
+  new URL('../supabase/migrations/20261129164600_notification_email_delivery_worker.sql', import.meta.url),
+  'utf8',
+);
+const consent = fs.readFileSync(
+  new URL('../supabase/functions/notification-consent/index.ts', import.meta.url),
+  'utf8',
+);
+
+test('email delivery receipts are unique per outbox event and verified contact', () => {
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.notification_email_deliveries/);
+  assert.match(migration, /UNIQUE \(outbox_id, contact_id\)/);
+  assert.match(migration, /status IN \('pending', 'sent', 'dead'\)/);
+});
+
+test('email recipient preparation requires a live lease, verified contact and matching consent purpose', () => {
+  assert.match(migration, /prepare_notification_email_deliveries/);
+  assert.match(migration, /item\.status = 'processing'/);
+  assert.match(migration, /item\.lease_token = p_lease_token/);
+  assert.match(migration, /contact\.status = 'verified'/);
+  assert.match(migration, /contact\.revoked_at IS NULL/);
+  assert.match(migration, /WHEN v_event_type = 'recovery_available' THEN 'recovery'/);
+});
+
+test('email delivery result recording is lease-bound and idempotent', () => {
+  assert.match(migration, /record_notification_email_result/);
+  assert.match(migration, /delivery\.status = 'pending'/);
+  assert.match(migration, /ON CONFLICT ON CONSTRAINT notification_email_deliveries_outbox_id_contact_id_key/);
+  assert.match(migration, /TO service_role/);
+});
+
+test('email AES-GCM key is independently generated and isolated from Web Push encryption', () => {
+  assert.match(migration, /notification_email_encryption_key/);
+  assert.match(migration, /extensions\.gen_random_bytes\(32\)/);
+  assert.match(migration, /notification_consent_crypto_material/);
+  assert.match(migration, /notification_email_crypto_status/);
+  assert.match(worker, /notification_consent_crypto_material/);
+});
+
+test('outbox cannot be marked sent while any push or email receipt remains pending', () => {
+  assert.match(migration, /CREATE OR REPLACE FUNCTION public\.finish_notification_delivery/);
+  assert.match(migration, /notification_push_deliveries[\s\S]*status = 'pending'/);
+  assert.match(migration, /notification_email_deliveries[\s\S]*status = 'pending'/);
+  assert.match(migration, /cannot finalize outbox while recipient deliveries remain pending/);
+});
+
+test('worker sends email with stable provider idempotency key and decrypts only in memory', () => {
+  assert.match(worker, /notification_consent_crypto_material/);
+  assert.match(worker, /AES-GCM/);
+  assert.match(worker, /api\.resend\.com\/emails/);
+  assert.match(worker, /Idempotency-Key/);
+  assert.match(worker, /record_notification_email_result/);
+  assert.doesNotMatch(worker, /console\.(log|error)/);
+});
+
+test('push and email recipients share one outbox lease; no channel short-circuits the other', () => {
+  assert.match(worker, /prepare_notification_push_deliveries/);
+  assert.match(worker, /prepare_notification_email_deliveries/);
+  assert.doesNotMatch(worker, /deliveries\.length === 0\)[\s\S]{0,220}skip_notification_push_delivery/);
+  assert.match(worker, /hasRecipients/);
+  assert.match(worker, /skip_notification_push_delivery/);
+});
+
+test('consent collection is enabled only after the combined delivery worker is implemented', () => {
+  assert.match(consent, /NOTIFICATION_DELIVERY_WORKER_IMPLEMENTED = true/);
+  assert.match(consent, /notification_worker_runtime_status/);
+  assert.match(consent, /workerScheduled/);
+});
