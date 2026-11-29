@@ -89,6 +89,7 @@ async function openAndWait(id, query = '') {
       animation: player?.dataset.previewAnimation || '',
       runtimeScaleX: Number(player?.dataset.previewRuntimeScaleX || NaN),
       runtimeScaleY: Number(player?.dataset.previewRuntimeScaleY || NaN),
+      runtimeControlState: player?.dataset.previewRuntimeControlState || '',
     };
   });
 }
@@ -137,6 +138,8 @@ try {
   assert.ok(binaryState.animationCount > 0, 'converted Spine 3.7 skeleton must expose animations');
   assert.equal(binaryState.runtimeScaleX, 1, 'Spine-Link must not apply a runtime skeleton X scale');
   assert.equal(binaryState.runtimeScaleY, 1, 'Spine-Link must not apply a runtime skeleton Y scale');
+  assert.equal(binaryState.runtimeControlState, 'identity',
+    'converted Spine 3.7 playback must pass the runtime scale/flip invariant before becoming ready');
 
   const binaryAnimationNames = (await page.locator('#animation-menu button').allTextContents())
     .map(name => name.trim()).filter(Boolean);

@@ -12,6 +12,7 @@ import { indexedFilePath, previewIndexPath } from '../lib/github-preview-index.j
 import { choosePreviewAnimation } from '../scripts/preview-animation-choice.mjs';
 import { addSpineAtlasPathAliases } from '../lib/spine-atlas-path-aliases.js';
 import { spineUnityTextAssetVersionFromBase64 } from '../lib/spine-unity-textasset.js';
+import { inspectSpine37RuntimeControlState } from '../lib/spine37-runtime-control.js';
 
 const defaultOwner = 'vladleopold';
 const defaultRepo = 'spine';
@@ -1635,6 +1636,7 @@ function createHtml(config) {
       const choosePreviewAnimation = ${choosePreviewAnimation.toString()};
       const addSpineAtlasPathAliases = ${addSpineAtlasPathAliases.toString()};
       const isSupportedSpinePlayerSource = ${isSupportedSpinePlayerSource.toString()};
+      const inspectSpine37RuntimeControlState = ${inspectSpine37RuntimeControlState.toString()};
       const sets = config.sets || [];
       function queryValue(name) { return new URLSearchParams(window.location.search).get(name) || ""; }
       function setHasAnimation(set, animationName) { return Boolean(set && animationName && (set.animations || []).includes(animationName)); }
@@ -2296,8 +2298,10 @@ const pinchDistance = { value: null };
             ? "This export uses Spine 3.8.75, which the official runtime rejects because of a known export bug. Re-export the original Spine project with Spine 3.8.99."
             : code === "UNSUPPORTED_SPINE_3_7_BINARY"
               ? "Spine 3.7 binary (.skel) is not compatible with the web player. Re-export the same project as JSON using Spine Editor 3.7."
-              : code === "UNSUPPORTED_SPINE_VERSION"
-                ? "This export uses Spine " + String(activeSet.value?.skeletonVersion || "unknown") + ". Spine-Link supports Web Player exports from Spine 3.7 through 4.3. Re-export the original .spine project with a supported editor version."
+              : code === "SPINE37_RUNTIME_CONTROL_STATE_UNSUPPORTED"
+                ? "This Spine 3.7 conversion requires identity runtime scale. Non-unit scale and negative scale (flip) are not supported by this preview path."
+                : code === "UNSUPPORTED_SPINE_VERSION"
+                  ? "This export uses Spine " + String(activeSet.value?.skeletonVersion || "unknown") + ". Spine-Link supports Web Player exports from Spine 3.7 through 4.3. Re-export the original .spine project with a supported editor version."
                 : code === "SPINE_PLAYER_ERROR" && missingAtlasRegion
                   ? "The skeleton references atlas region " + missingAtlasRegion + ", but that region is missing from the selected atlas. Re-export the skeleton and atlas together."
                   : "Spine preview is blocked.";
@@ -2476,8 +2480,28 @@ const pinchDistance = { value: null };
             backgroundColor: "00000000",
             success: (loadedPlayer) => {
               player = loadedPlayer;
-              playerReady = true;
               const playerContainer = document.getElementById("player");
+              const isConvertedSpine37Binary =
+                /^3\\.7(?:\\.|$)/.test(String(activeSet.value?.skeletonVersion || "")) &&
+                String(activeSet.value?.runtimeVersionOverride || "") === "4.3" &&
+                Boolean(activeSet.value?.skelUrl);
+              if (isConvertedSpine37Binary) {
+                const runtimeControlState = inspectSpine37RuntimeControlState(loadedPlayer?.skeleton);
+                if (playerContainer) {
+                  playerContainer.dataset.previewRuntimeScaleX = String(runtimeControlState.scaleX);
+                  playerContainer.dataset.previewRuntimeScaleY = String(runtimeControlState.scaleY);
+                  playerContainer.dataset.previewRuntimeControlState =
+                    runtimeControlState.supported ? "identity" : runtimeControlState.reason;
+                }
+                if (!runtimeControlState.supported) {
+                  markPreviewBlocked(
+                    "SPINE37_RUNTIME_CONTROL_STATE_UNSUPPORTED",
+                    JSON.stringify(runtimeControlState),
+                  );
+                  return;
+                }
+              }
+              playerReady = true;
               if (playerContainer) {
                 playerContainer.dataset.previewStatus = "ready";
                 delete playerContainer.dataset.previewError;
