@@ -6419,7 +6419,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
                             aria-label="Email address for upload status notifications"
                           />
                         </div>
-                      )}}
+                      )}
                       {googleUser && (
                         <span className="portfolio-upload-status" title={googleUser.email}>
                           Account connected
