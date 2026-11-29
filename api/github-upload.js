@@ -1,6 +1,4 @@
 import agentAnimationHandler from '../lib/agent-animation.js';
-import { createSpineRunnerRegistrationHandler } from '../lib/spine-runner-registration.js';
-const spineRunnerRegistrationHandler = createSpineRunnerRegistrationHandler();
 import { createPublicUploaderEvidence } from '../lib/source-proof-privacy.js';
 import { mergeCollectionEntries } from '../lib/library-accounts.js';
 import { createRecoverySecret, normalizeRecoverySecret, hashRecoverySecret, addRecoveryHashToOwnedEntries, recoverEntriesByRecoveryHash, revokeRecoveryHashFromOwnedEntries, stripPrivateOwnerMetadata } from '../lib/anonymous-recovery.js';
@@ -1303,10 +1301,6 @@ async function prepareStagedAssets(settings, uploadId, workPath, singles = [], a
 }
 
 export default async function handler(request, response) {
-  // Keep the temporary licensed-runner bootstrap inside this existing Vercel function.
-  if (String(request.query?.__spine_runner_registration_v1 || '') === '1') {
-    return spineRunnerRegistrationHandler(request, response);
-  }
   // Keep the public agent endpoint inside this existing Vercel function;
   // the Hobby deployment limit is 12 serverless functions.
   if (String(request.query?.__spine_link_agent_v1 || '') === '1' ||
