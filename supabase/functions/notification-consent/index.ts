@@ -1,4 +1,10 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import {
+  readVaultCryptoMaterial,
+  supabaseServiceHeaders,
+} from "./crypto.mjs";
+
+const NOTIFICATION_DELIVERY_WORKER_IMPLEMENTED = false;
 
 const json = (body: unknown, status = 200, origin = "") =>
   new Response(JSON.stringify(body), {
@@ -19,38 +25,38 @@ const json = (body: unknown, status = 200, origin = "") =>
 const hex = (bytes: Uint8Array) =>
   Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 
-function decodeKey(value: string): Uint8Array | null {
-  try {
-    const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
-    const decoded = Uint8Array.from(atob(normalized), (char) => char.charCodeAt(0));
-    return decoded.length === 32 ? decoded : null;
-  } catch {
-    return null;
-  }
-}
+type ServerKey = {
+  key: string;
+  legacyJwt: boolean;
+};
 
-function serviceKey(): string {
-  const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
-  if (legacy) return legacy;
+function getServerKey(): ServerKey | null {
   try {
     const keys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}");
-    return String(keys.default || "");
+    const current = String(keys.default || "").trim();
+    if (current) return { key: current, legacyJwt: false };
   } catch {
-    return "";
+    // Fall back to the legacy JWT key only when the named secret-key map
+    // is unavailable in this Edge Function runtime.
   }
+
+  const legacy = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "").trim();
+  return legacy ? { key: legacy, legacyJwt: true } : null;
 }
 
 function configuration() {
   const supabaseUrl = (Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "");
   const siteUrl = (Deno.env.get("NOTIFICATION_SITE_URL") || "https://spine-link.vercel.app").replace(/\/+$/, "");
-  const encryptionKey = decodeKey(Deno.env.get("NOTIFICATION_ENCRYPTION_KEY") || "");
-  const lookupKey = decodeKey(Deno.env.get("NOTIFICATION_LOOKUP_HMAC_KEY") || "");
   const resendKey = (Deno.env.get("RESEND_API_KEY") || "").trim();
   const fromAddress = (Deno.env.get("NOTIFICATION_FROM_EMAIL") || "").trim();
-  const key = serviceKey();
+  const serverKey = getServerKey();
   return {
-    supabaseUrl, siteUrl, encryptionKey, lookupKey, resendKey, fromAddress, key,
-    ready: Boolean(supabaseUrl && siteUrl && encryptionKey && lookupKey && resendKey && fromAddress && key),
+    supabaseUrl,
+    siteUrl,
+    resendKey,
+    fromAddress,
+    serverKey,
+    emailProviderConfigured: Boolean(supabaseUrl && serverKey && resendKey && fromAddress),
   };
 }
 
@@ -59,16 +65,28 @@ async function rpc(
   name: string,
   args: Record<string, unknown>,
 ): Promise<Response> {
+  if (!config.supabaseUrl || !config.serverKey) {
+    throw new Error("Supabase server configuration is unavailable");
+  }
   return fetch(config.supabaseUrl + "/rest/v1/rpc/" + name, {
     method: "POST",
-    headers: {
-      apikey: config.key,
-      Authorization: "Bearer " + config.key,
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
+    headers: supabaseServiceHeaders(config.serverKey),
     body: JSON.stringify(args),
+    signal: AbortSignal.timeout(12000),
+    cache: "no-store",
   });
+}
+
+async function getCryptoMaterial(
+  config: ReturnType<typeof configuration>,
+): Promise<{ encryptionKey: Uint8Array; lookupKey: Uint8Array } | null> {
+  try {
+    const response = await rpc(config, "notification_consent_crypto_material", {});
+    if (!response.ok) return null;
+    return readVaultCryptoMaterial(await response.json().catch(() => null));
+  } catch {
+    return null;
+  }
 }
 
 async function sha256(value: Uint8Array): Promise<Uint8Array> {
@@ -111,21 +129,33 @@ Deno.serve(async (request: Request) => {
   if (request.method === "GET") {
     const url = new URL(request.url);
     if (url.searchParams.get("status") === "1") {
-      return json({ ready: config.ready }, 200, corsOrigin);
+      const cryptoMaterial = await getCryptoMaterial(config);
+      const ready = Boolean(
+        NOTIFICATION_DELIVERY_WORKER_IMPLEMENTED &&
+        config.emailProviderConfigured &&
+        cryptoMaterial,
+      );
+      return json({ ready }, 200, corsOrigin);
     }
 
     const contactId = url.searchParams.get("contact") || "";
     const token = url.searchParams.get("token") || "";
-    if (!config.ready || !/^[0-9a-f-]{36}$/i.test(contactId) || !/^[0-9a-f]{64}$/i.test(token)) {
+    if (!config.supabaseUrl || !config.serverKey ||
+        !/^[0-9a-f-]{36}$/i.test(contactId) || !/^[0-9a-f]{64}$/i.test(token)) {
       return Response.redirect(config.siteUrl + "/?notification=invalid", 303);
     }
 
     const tokenBytes = new Uint8Array(token.match(/.{2}/g)!.map((part) => parseInt(part, 16)));
     const tokenHash = await sha256(tokenBytes);
-    const verification = await rpc(config, "verify_notification_contact", {
-      p_contact_id: contactId,
-      p_verification_token_hash: bytea(tokenHash),
-    });
+    let verification: Response;
+    try {
+      verification = await rpc(config, "verify_notification_contact", {
+        p_contact_id: contactId,
+        p_verification_token_hash: bytea(tokenHash),
+      });
+    } catch {
+      return Response.redirect(config.siteUrl + "/?notification=expired", 303);
+    }
     const verified = verification.ok && await verification.json().catch(() => false) === true;
     return Response.redirect(
       config.siteUrl + (verified ? "/?notification=verified" : "/?notification=expired"),
@@ -135,7 +165,16 @@ Deno.serve(async (request: Request) => {
 
   if (request.method !== "POST") return json({ error: "METHOD_NOT_ALLOWED" }, 405, corsOrigin);
 
-  if (!config.ready) return json({ error: "NOTIFICATION_DELIVERY_NOT_CONFIGURED" }, 503, corsOrigin);
+  // Do not collect contacts or send verification mail until the actual
+  // consent-aware delivery worker is implemented and its provider is ready.
+  if (!NOTIFICATION_DELIVERY_WORKER_IMPLEMENTED || !config.emailProviderConfigured) {
+    return json({ error: "NOTIFICATION_DELIVERY_NOT_CONFIGURED" }, 503, corsOrigin);
+  }
+
+  const cryptoMaterial = await getCryptoMaterial(config);
+  if (!cryptoMaterial) {
+    return json({ error: "NOTIFICATION_CRYPTO_NOT_CONFIGURED" }, 503, corsOrigin);
+  }
 
   const authorization = request.headers.get("authorization") || "";
   const accessToken = authorization.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() || "";
@@ -162,6 +201,7 @@ Deno.serve(async (request: Request) => {
   try {
     identityResponse = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
       headers: { Authorization: "Bearer " + accessToken },
+      signal: AbortSignal.timeout(10000),
     });
   } catch {
     return json({ error: "GOOGLE_IDENTITY_UNAVAILABLE" }, 503, corsOrigin);
@@ -181,21 +221,26 @@ Deno.serve(async (request: Request) => {
   let ciphertext: Uint8Array;
   let lookup: string;
   try {
-    ciphertext = await encryptEmail(email, config.encryptionKey!);
-    lookup = await lookupHmac(email, config.lookupKey!);
+    ciphertext = await encryptEmail(email, cryptoMaterial.encryptionKey);
+    lookup = await lookupHmac(email, cryptoMaterial.lookupKey);
   } catch {
     return json({ error: "CONTACT_ENCRYPTION_FAILED" }, 503, corsOrigin);
   }
 
-  const registration = await rpc(config, "register_notification_contact", {
-    p_upload_id: uploadId,
-    p_email_ciphertext: bytea(ciphertext),
-    p_email_lookup_hmac: lookup,
-    p_consent_purpose: "upload_status",
-    p_consented_at: new Date().toISOString(),
-    p_verification_token_hash: bytea(tokenHash),
-    p_verification_expires_at: expiresAt,
-  });
+  let registration: Response;
+  try {
+    registration = await rpc(config, "register_notification_contact", {
+      p_upload_id: uploadId,
+      p_email_ciphertext: bytea(ciphertext),
+      p_email_lookup_hmac: lookup,
+      p_consent_purpose: "upload_status",
+      p_consented_at: new Date().toISOString(),
+      p_verification_token_hash: bytea(tokenHash),
+      p_verification_expires_at: expiresAt,
+    });
+  } catch {
+    return json({ error: "CONTACT_REGISTRATION_UNAVAILABLE" }, 503, corsOrigin);
+  }
   if (!registration.ok) return json({ error: "CONTACT_REGISTRATION_FAILED" }, 502, corsOrigin);
   const registered = await registration.json().catch(() => null);
   const contactId = typeof registered === "string" ? registered : "";
@@ -203,14 +248,26 @@ Deno.serve(async (request: Request) => {
     return json({ error: "CONTACT_REGISTRATION_INVALID" }, 502, corsOrigin);
   }
 
-  const contactResponse = await fetch(
-    config.supabaseUrl + "/rest/v1/notification_contacts?id=eq." + encodeURIComponent(contactId) + "&select=status",
-    { headers: { apikey: config.key, Authorization: "Bearer " + config.key, Accept: "application/json" } },
-  );
+  let contactResponse: Response;
+  try {
+    contactResponse = await fetch(
+      config.supabaseUrl + "/rest/v1/notification_contacts?id=eq." + encodeURIComponent(contactId) + "&select=status",
+      {
+        headers: {
+          ...supabaseServiceHeaders(config.serverKey!),
+          Accept: "application/json",
+        },
+        signal: AbortSignal.timeout(10000),
+        cache: "no-store",
+      },
+    );
+  } catch {
+    contactResponse = new Response(null, { status: 503 });
+  }
   const contacts = contactResponse.ok ? await contactResponse.json().catch(() => []) : [];
   const contact = Array.isArray(contacts) ? contacts[0] : null;
   if (!contact) {
-    await rpc(config, "revoke_notification_contact", { p_contact_id: contactId, p_upload_id: uploadId });
+    await rpc(config, "revoke_notification_contact", { p_contact_id: contactId, p_upload_id: uploadId }).catch(() => null);
     return json({ error: "CONTACT_STATUS_UNAVAILABLE" }, 503, corsOrigin);
   }
   if (contact.status === "verified") return json({ ok: true, alreadyVerified: true }, 200, corsOrigin);
@@ -236,14 +293,15 @@ Deno.serve(async (request: Request) => {
           '<p><a href="' + verifyUrl + '">Confirm email notifications</a></p>' +
           '<p>This link expires in 24 hours. If you did not request this, you can ignore this message.</p>',
       }),
+      signal: AbortSignal.timeout(15000),
     });
   } catch {
-    await rpc(config, "revoke_notification_contact", { p_contact_id: contactId, p_upload_id: uploadId });
+    await rpc(config, "revoke_notification_contact", { p_contact_id: contactId, p_upload_id: uploadId }).catch(() => null);
     return json({ error: "VERIFICATION_EMAIL_UNAVAILABLE" }, 503, corsOrigin);
   }
 
   if (!emailResponse.ok) {
-    await rpc(config, "revoke_notification_contact", { p_contact_id: contactId, p_upload_id: uploadId });
+    await rpc(config, "revoke_notification_contact", { p_contact_id: contactId, p_upload_id: uploadId }).catch(() => null);
     return json({ error: "VERIFICATION_EMAIL_REJECTED" }, 502, corsOrigin);
   }
 
