@@ -3002,6 +3002,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
   const [recoveryError, setRecoveryError] = useState("");
   const [recoveryStatus, setRecoveryStatus] = useState("");
   const [isRecoveryLoading, setIsRecoveryLoading] = useState(false);
+  const [isPushConsentChecked, setIsPushConsentChecked] = useState(false);
   useEffect(() => {
     if (!googleIdToken) return;
     const session = readStoredGoogleSession();
@@ -4799,7 +4800,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
     if (!response.ok) {
       throw new Error(typeof result?.error === "string" ? result.error : `Recovery API ${response.status}`);
     }
-    return result as { recoverySecret?: string; recoveredCount?: number; revokedCount?: number };
+    return result as { recoverySecret?: string; recoveredCount?: number; revokedCount?: number; publicKey?: string; registeredUploads?: number; revokedUploads?: number };
   }, [anonymousAccount, googleIdToken]);
 
   const createAnonymousRecoveryKey = useCallback(async () => {
@@ -4864,6 +4865,93 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
       setRecoveryError("Clipboard access is unavailable. Select and copy the key manually.");
     }
   }, [recoverySecretToSave]);
+
+  const enableAnonymousPushNotifications = useCallback(async () => {
+    const recoverySecret = recoverySecretToSave || recoverySecretInput.trim();
+    if (!isPushConsentChecked) {
+      setRecoveryError("Confirm consent before enabling push notifications.");
+      return;
+    }
+    if (!/^[A-Za-z0-9_-]{43}$/.test(recoverySecret)) {
+      setRecoveryError("Create or enter your recovery key before enabling notifications.");
+      return;
+    }
+    setIsRecoveryLoading(true);
+    setRecoveryError("");
+    setRecoveryStatus("");
+    let createdSubscription: PushSubscription | null = null;
+    try {
+      if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+        throw new Error("This browser does not support web push notifications.");
+      }
+
+      // Permission is requested only from this explicit opt-in button.
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") throw new Error("Browser notification permission was not granted.");
+
+      const keyResult = await postAnonymousRecoveryAction("get-notification-vapid-public-key");
+      if (!keyResult.publicKey) throw new Error("The push public key is unavailable.");
+      const normalizedKey = keyResult.publicKey.replace(/-/g, "+").replace(/_/g, "/");
+      const paddedKey = normalizedKey + "=".repeat((4 - normalizedKey.length % 4) % 4);
+      const decodedKey = window.atob(paddedKey);
+      const applicationServerKey = Uint8Array.from(decodedKey, (character) => character.charCodeAt(0));
+
+      await navigator.serviceWorker.register("/notification-sw.js", { scope: "/" });
+      const registration = await navigator.serviceWorker.ready;
+      let subscription = await registration.pushManager.getSubscription();
+      if (!subscription) {
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey,
+        });
+        createdSubscription = subscription;
+      }
+
+      const result = await postAnonymousRecoveryAction("register-anonymous-push-subscription", {
+        recoverySecret,
+        subscription: subscription.toJSON(),
+        consent: true,
+        consentPurpose: "upload_status",
+      });
+      setRecoveryStatus(`Push notifications enabled for ${Number(result.registeredUploads) || 0} upload(s).`);
+      setIsPushConsentChecked(false);
+    } catch (error) {
+      if (createdSubscription) await createdSubscription.unsubscribe().catch(() => false);
+      setRecoveryError(error instanceof Error ? error.message : "Could not enable push notifications.");
+    } finally {
+      setIsRecoveryLoading(false);
+    }
+  }, [isPushConsentChecked, postAnonymousRecoveryAction, recoverySecretInput, recoverySecretToSave]);
+
+  const revokeAnonymousPushNotifications = useCallback(async () => {
+    const recoverySecret = recoverySecretToSave || recoverySecretInput.trim();
+    if (!/^[A-Za-z0-9_-]{43}$/.test(recoverySecret)) {
+      setRecoveryError("Enter the recovery key to revoke this push subscription.");
+      return;
+    }
+    setIsRecoveryLoading(true);
+    setRecoveryError("");
+    setRecoveryStatus("");
+    try {
+      const registration = await navigator.serviceWorker.getRegistration("/");
+      const subscription = await registration?.pushManager.getSubscription();
+      if (!subscription) {
+        setRecoveryStatus("No active push subscription exists in this browser.");
+        return;
+      }
+      const result = await postAnonymousRecoveryAction("revoke-anonymous-push-subscription", {
+        recoverySecret,
+        endpoint: subscription.endpoint,
+      });
+      await subscription.unsubscribe();
+      setIsPushConsentChecked(false);
+      setRecoveryStatus(`Push notifications revoked for ${Number(result.revokedUploads) || 0} upload(s).`);
+    } catch (error) {
+      setRecoveryError(error instanceof Error ? error.message : "Could not revoke push notifications.");
+    } finally {
+      setIsRecoveryLoading(false);
+    }
+  }, [postAnonymousRecoveryAction, recoverySecretInput, recoverySecretToSave]);
 
   const openLibrary = () => {
     setIsAccountMenuOpen(false);
@@ -6692,6 +6780,34 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
                   Restore library
                 </button>
               </form>
+              <div className="anonymous-push-consent">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={isPushConsentChecked}
+                    onChange={(event) => setIsPushConsentChecked(event.currentTarget.checked)}
+                    disabled={isRecoveryLoading}
+                  />
+                  I consent to push notifications about my upload status.
+                </label>
+                <div className="anonymous-recovery-actions">
+                  <button
+                    type="button"
+                    onClick={() => void enableAnonymousPushNotifications()}
+                    disabled={isRecoveryLoading || !isPushConsentChecked || (recoverySecretToSave || recoverySecretInput.trim()).length !== 43}
+                  >
+                    Enable push notifications
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void revokeAnonymousPushNotifications()}
+                    disabled={isRecoveryLoading}
+                  >
+                    Revoke push subscription
+                  </button>
+                </div>
+                <p>Permission is requested only after you choose Enable. Your recovery key is used once to verify ownership and is never stored by this browser.</p>
+              </div>
               {recoveryError && <div className="library-error">{recoveryError}</div>}
               {recoveryStatus && <div className="anonymous-recovery-status" role="status">{recoveryStatus}</div>}
             </section>
