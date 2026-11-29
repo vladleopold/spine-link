@@ -128,34 +128,195 @@ async function markItemFailed(
   });
 }
 
+type EmailDelivery = {
+  delivery_id: string;
+  contact_id: string;
+  status: "pending" | "sent" | "dead";
+  email_ciphertext: string | null;
+};
+
+function decodeHex(value: string): Uint8Array | null {
+  const normalized = value.startsWith("\\x") ? value.slice(2) : value;
+  if (!/^(?:[a-f0-9]{2})+$/i.test(normalized)) return null;
+  return new Uint8Array(normalized.match(/.{2}/g)!.map((part) => parseInt(part, 16)));
+}
+
+async function decryptEmail(ciphertext: string, rawKeyHex: string): Promise<string> {
+  const keyBytes = decodeHex(rawKeyHex);
+  const encrypted = decodeHex(ciphertext);
+  if (!keyBytes || keyBytes.length !== 32 || !encrypted || encrypted.length < 29) {
+    throw new Error("invalid_email_ciphertext");
+  }
+  const key = await crypto.subtle.importKey("raw", keyBytes, "AES-GCM", false, ["decrypt"]);
+  const nonce = encrypted.slice(0, 12);
+  const payload = encrypted.slice(12);
+  const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv: nonce }, key, payload);
+  const email = new TextDecoder("utf-8", { fatal: true }).decode(plaintext);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("invalid_decrypted_email");
+  return email;
+}
+
+async function processEmailDeliveries(
+  credentials: ServerCredentials,
+  item: OutboxItem,
+  message: { title: string; body: string },
+): Promise<{ count: number; pending: number; sent: number; dead: number }> {
+  const deliveries = await rpc<EmailDelivery[]>(
+    credentials,
+    "prepare_notification_email_deliveries",
+    { p_outbox_id: item.id, p_lease_token: item.lease_token },
+  );
+  if (!Array.isArray(deliveries)) throw new Error("invalid_email_delivery_context");
+
+  let pending = 0;
+  let sent = 0;
+  let dead = 0;
+  let attempted = 0;
+  const resendKey = (Deno.env.get("RESEND_API_KEY") || "").trim();
+  const fromAddress = (Deno.env.get("NOTIFICATION_FROM_EMAIL") || "").trim();
+
+  const pendingDeliveries = deliveries.filter((delivery) => delivery.status === "pending");
+  let encryptionKey = "";
+  if (pendingDeliveries.length > 0) {
+    if (!resendKey || !fromAddress) throw new Error("email_provider_not_configured");
+    const material = await rpc<Array<{ encryption_key: string }>>(
+      credentials,
+      "notification_consent_crypto_material",
+      {},
+    );
+    encryptionKey = Array.isArray(material) ? String(material[0]?.encryption_key || "") : "";
+    if (!/^[a-f0-9]{64}$/i.test(encryptionKey)) throw new Error("email_encryption_key_unavailable");
+  }
+
+  for (const delivery of deliveries) {
+    if (delivery.status === "sent") { sent++; continue; }
+    if (delivery.status === "dead") { dead++; continue; }
+    if (delivery.status !== "pending") { pending++; continue; }
+    if (attempted >= MAX_RECIPIENTS_PER_ITEM) { pending++; continue; }
+    attempted++;
+
+    const eligible = await rpc<boolean>(
+      credentials,
+      "notification_email_contact_is_eligible",
+      {
+        p_outbox_id: item.id,
+        p_lease_token: item.lease_token,
+        p_contact_id: delivery.contact_id,
+      },
+    );
+    if (eligible !== true) {
+      const state = await rpc<string>(
+        credentials,
+        "record_notification_email_result",
+        {
+          p_outbox_id: item.id,
+          p_lease_token: item.lease_token,
+          p_contact_id: delivery.contact_id,
+          p_success: false,
+          p_permanent: true,
+          p_provider_message_id: null,
+          p_error: "consent_revoked_or_no_longer_eligible",
+        },
+      );
+      if (state === "dead") dead++; else pending++;
+      continue;
+    }
+
+    try {
+      if (!delivery.email_ciphertext) throw new Error("missing_email_ciphertext");
+      const recipient = await decryptEmail(delivery.email_ciphertext, encryptionKey);
+      const response = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + resendKey,
+          "Content-Type": "application/json",
+          "Idempotency-Key": "spine-link-outbox-" + delivery.delivery_id,
+        },
+        body: JSON.stringify({
+          from: fromAddress,
+          to: [recipient],
+          subject: message.title,
+          text: message.body,
+          html: "<p>" + message.body + "</p>",
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+
+      if (!response.ok) {
+        const transient = response.status === 408 || response.status === 409 ||
+          response.status === 425 || response.status === 429 || response.status >= 500;
+        const state = await rpc<string>(
+          credentials,
+          "record_notification_email_result",
+          {
+            p_outbox_id: item.id,
+            p_lease_token: item.lease_token,
+            p_contact_id: delivery.contact_id,
+            p_success: false,
+            p_permanent: !transient,
+            p_provider_message_id: null,
+            p_error: "resend_http_" + response.status,
+          },
+        );
+        if (state === "dead") dead++; else pending++;
+        continue;
+      }
+
+      const provider = await response.json().catch(() => ({}));
+      const state = await rpc<string>(
+        credentials,
+        "record_notification_email_result",
+        {
+          p_outbox_id: item.id,
+          p_lease_token: item.lease_token,
+          p_contact_id: delivery.contact_id,
+          p_success: true,
+          p_permanent: false,
+          p_provider_message_id: typeof provider.id === "string" ? provider.id : "resend_accepted",
+          p_error: null,
+        },
+      );
+      if (state === "sent") sent++; else if (state === "dead") dead++; else pending++;
+    } catch (error) {
+      const statusCode = statusCodeFromError(error);
+      const state = await rpc<string>(
+        credentials,
+        "record_notification_email_result",
+        {
+          p_outbox_id: item.id,
+          p_lease_token: item.lease_token,
+          p_contact_id: delivery.contact_id,
+          p_success: false,
+          p_permanent: false,
+          p_provider_message_id: null,
+          p_error: statusCode ? "email_transport_http_" + statusCode : "email_delivery_transport_error",
+        },
+      );
+      if (state === "dead") dead++; else pending++;
+    }
+  }
+
+  return { count: deliveries.length, pending, sent, dead };
+}
+
 async function processItem(
   credentials: ServerCredentials,
   item: OutboxItem,
   vapid: VapidCredentials,
 ): Promise<"sent" | "skipped" | "retry"> {
-  const deliveries = await rpc<Delivery[]>(
+  const pushDeliveries = await rpc<Delivery[]>(
     credentials,
     "prepare_notification_push_deliveries",
-    {
-      p_outbox_id: item.id,
-      p_lease_token: item.lease_token,
-    },
+    { p_outbox_id: item.id, p_lease_token: item.lease_token },
   );
-
-  if (!Array.isArray(deliveries)) {
-    throw new Error("invalid_push_delivery_context");
-  }
-
-  if (deliveries.length === 0) {
-    await rpc(credentials, "skip_notification_push_delivery", {
-      p_outbox_id: item.id,
-      p_lease_token: item.lease_token,
-      p_reason: "No active Web Push subscription with matching explicit consent",
-    });
-    return "skipped";
-  }
+  if (!Array.isArray(pushDeliveries)) throw new Error("invalid_push_delivery_context");
 
   const message = genericMessage(item.event_type);
+  let pushPending = 0;
+  let pushSent = 0;
+  let pushDead = 0;
+  let attemptedPush = 0;
+
   const payload = JSON.stringify({
     title: message.title,
     body: message.body,
@@ -163,30 +324,12 @@ async function processItem(
     url: "/",
   });
 
-  let pending = 0;
-  let sent = 0;
-  let dead = 0;
-  let attempted = 0;
-
-  for (const delivery of deliveries) {
-    if (delivery.status === "sent") {
-      sent++;
-      continue;
-    }
-    if (delivery.status === "dead") {
-      dead++;
-      continue;
-    }
-    if (delivery.status !== "pending") {
-      pending++;
-      continue;
-    }
-
-    if (attempted >= MAX_RECIPIENTS_PER_ITEM) {
-      pending++;
-      continue;
-    }
-    attempted++;
+  for (const delivery of pushDeliveries) {
+    if (delivery.status === "sent") { pushSent++; continue; }
+    if (delivery.status === "dead") { pushDead++; continue; }
+    if (delivery.status !== "pending") { pushPending++; continue; }
+    if (attemptedPush >= MAX_RECIPIENTS_PER_ITEM) { pushPending++; continue; }
+    attemptedPush++;
 
     const subscription = delivery.subscription_data;
     if (
@@ -197,104 +340,83 @@ async function processItem(
       typeof subscription.keys.p256dh !== "string" ||
       typeof subscription.keys.auth !== "string"
     ) {
-      const state = await rpc<string>(
-        credentials,
-        "record_notification_push_result",
-        {
-          p_outbox_id: item.id,
-          p_lease_token: item.lease_token,
-          p_subscription_id: delivery.subscription_id,
-          p_success: false,
-          p_permanent: true,
-          p_revoke_subscription: false,
-          p_provider_message_id: null,
-          p_error: "invalid_stored_push_subscription",
-        },
-      );
-      if (state === "dead") dead++;
-      else pending++;
+      const state = await rpc<string>(credentials, "record_notification_push_result", {
+        p_outbox_id: item.id, p_lease_token: item.lease_token,
+        p_subscription_id: delivery.subscription_id,
+        p_success: false, p_permanent: true, p_revoke_subscription: false,
+        p_provider_message_id: null, p_error: "invalid_stored_push_subscription",
+      });
+      if (state === "dead") pushDead++; else pushPending++;
       continue;
     }
 
     try {
-      const receipt = await webPush.sendNotification(
-        subscription,
-        payload,
-        {
-          vapidDetails: {
-            subject: vapid.subject,
-            publicKey: vapid.public_key,
-            privateKey: vapid.private_key,
-          },
-          TTL: 300,
-          urgency: "normal",
-          timeout: 5000,
+      const receipt = await webPush.sendNotification(subscription, payload, {
+        vapidDetails: {
+          subject: vapid.subject,
+          publicKey: vapid.public_key,
+          privateKey: vapid.private_key,
         },
-      );
-
-      const state = await rpc<string>(
-        credentials,
-        "record_notification_push_result",
-        {
-          p_outbox_id: item.id,
-          p_lease_token: item.lease_token,
-          p_subscription_id: delivery.subscription_id,
-          p_success: true,
-          p_permanent: false,
-          p_revoke_subscription: false,
-          p_provider_message_id: "webpush_http_" + String(receipt.statusCode || 201),
-          p_error: null,
-        },
-      );
-      if (state === "sent") sent++;
-      else if (state === "dead") dead++;
-      else pending++;
+        TTL: 300,
+        urgency: "normal",
+        timeout: 5000,
+      });
+      const state = await rpc<string>(credentials, "record_notification_push_result", {
+        p_outbox_id: item.id, p_lease_token: item.lease_token,
+        p_subscription_id: delivery.subscription_id,
+        p_success: true, p_permanent: false, p_revoke_subscription: false,
+        p_provider_message_id: "webpush_http_" + String(receipt.statusCode || 201),
+        p_error: null,
+      });
+      if (state === "sent") pushSent++; else if (state === "dead") pushDead++; else pushPending++;
     } catch (error) {
       const statusCode = statusCodeFromError(error);
       const expired = statusCode === 404 || statusCode === 410;
-      const permanent =
-        expired ||
-        (statusCode >= 400 && statusCode < 500 &&
-          statusCode !== 408 && statusCode !== 425 &&
-          statusCode !== 429 && statusCode !== 401 &&
-          statusCode !== 403);
-
-      const state = await rpc<string>(
-        credentials,
-        "record_notification_push_result",
-        {
-          p_outbox_id: item.id,
-          p_lease_token: item.lease_token,
-          p_subscription_id: delivery.subscription_id,
-          p_success: false,
-          p_permanent: permanent,
-          p_revoke_subscription: expired,
-          p_provider_message_id: null,
-          p_error: statusCode
-            ? "webpush_http_" + statusCode
-            : "webpush_transport_error",
-        },
+      const permanent = expired || (
+        statusCode >= 400 && statusCode < 500 &&
+        statusCode !== 408 && statusCode !== 425 &&
+        statusCode !== 429 && statusCode !== 401 && statusCode !== 403
       );
-
-      if (state === "dead") dead++;
-      else pending++;
+      const state = await rpc<string>(credentials, "record_notification_push_result", {
+        p_outbox_id: item.id, p_lease_token: item.lease_token,
+        p_subscription_id: delivery.subscription_id,
+        p_success: false, p_permanent: permanent, p_revoke_subscription: expired,
+        p_provider_message_id: null,
+        p_error: statusCode ? "webpush_http_" + statusCode : "webpush_transport_error",
+      });
+      if (state === "dead") pushDead++; else pushPending++;
     }
   }
 
-  if (pending > 0) {
+  const email = await processEmailDeliveries(credentials, item, message);
+  const hasRecipients = pushDeliveries.length > 0 || email.count > 0;
+  const totalPending = pushPending + email.pending;
+
+  if (totalPending > 0) {
     await markItemFailed(
       credentials,
       item,
-      "webpush_retry_pending:" + pending,
+      "delivery_retry_pending:push=" + pushPending + ";email=" + email.pending,
     );
     return "retry";
+  }
+
+  if (!hasRecipients) {
+    await rpc(credentials, "skip_notification_push_delivery", {
+      p_outbox_id: item.id,
+      p_lease_token: item.lease_token,
+      p_reason: "No active, verified recipient with matching explicit consent",
+    });
+    return "skipped";
   }
 
   await rpc(credentials, "finish_notification_delivery", {
     p_outbox_id: item.id,
     p_lease_token: item.lease_token,
     p_success: true,
-    p_provider_message_id: "webpush:sent=" + sent + ";expired_or_invalid=" + dead,
+    p_provider_message_id:
+      "push:sent=" + pushSent + ";dead=" + pushDead +
+      ";email:sent=" + email.sent + ";dead=" + email.dead,
     p_error: null,
   });
   return "sent";
