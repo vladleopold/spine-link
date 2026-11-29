@@ -4800,7 +4800,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
     if (!response.ok) {
       throw new Error(typeof result?.error === "string" ? result.error : `Recovery API ${response.status}`);
     }
-    return result as { recoverySecret?: string; recoveredCount?: number; revokedCount?: number; publicKey?: string; registeredUploads?: number; revokedUploads?: number };
+    return result as { recoverySecret?: string; recoveredCount?: number; revokedCount?: number; revokedPushSubscriptions?: number; publicKey?: string; registeredUploads?: number; revokedUploads?: number };
   }, [anonymousAccount, googleIdToken]);
 
   const createAnonymousRecoveryKey = useCallback(async () => {
