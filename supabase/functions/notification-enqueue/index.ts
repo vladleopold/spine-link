@@ -55,28 +55,35 @@ Deno.serve(async (request: Request) => {
     return json({ error: 'files_ready requires upload ID and verified commit/index SHA values' }, 400);
   }
 
-  const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
-  const legacyServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
-  let serviceKey = legacyServiceKey;
-  if (!serviceKey) {
-    try {
-      const secretKeys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}');
-      serviceKey = String(secretKeys.default || '');
-    } catch {
-      serviceKey = '';
-    }
+  type DatabaseCredentials = { url: string; key: string; legacyJwt: boolean };
+  const supabaseUrl = (Deno.env.get('SUPABASE_URL') || '').replace(/\/+$/, '');
+  let database: DatabaseCredentials | null = null;
+  try {
+    const secretKeys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}');
+    const current = String(secretKeys.default || '').trim();
+    if (current) database = { url: supabaseUrl, key: current, legacyJwt: false };
+  } catch {
+    // Fall back to the legacy JWT service-role credential only if the current key map is absent.
   }
-  if (!supabaseUrl || !serviceKey) {
+  if (!database) {
+    const legacy = (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '').trim();
+    if (legacy) database = { url: supabaseUrl, key: legacy, legacyJwt: true };
+  }
+  if (!supabaseUrl || !database) {
     return json({ error: 'Supabase server-side database credentials are unavailable' }, 503);
   }
+  const headers: Record<string, string> = {
+    apikey: database.key,
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+  };
+  if (database.legacyJwt) headers.Authorization = 'Bearer ' + database.key;
 
-  const enqueueResponse = await fetch(supabaseUrl.replace(/\/+$/, '') + '/rest/v1/rpc/enqueue_upload_notification', {
+
+  const enqueueResponse = await fetch(database.url + '/rest/v1/rpc/enqueue_upload_notification', {
     method: 'POST',
     headers: {
-      apikey: serviceKey,
-      Authorization: 'Bearer ' + serviceKey,
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
+      ...headers,
     },
     body: JSON.stringify({
       p_upload_id: uploadId,
