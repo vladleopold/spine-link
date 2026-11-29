@@ -1,6 +1,6 @@
 -- Fix PL/pgSQL OUT-parameter ambiguity in push receipt insertion.
 -- Refer to the unique constraint by name; OUT parameter subscription_id otherwise
--- conflicts with the target column in ON CONFLICT (outbox_id, subscription_id).
+-- conflicts with the target column in a positional conflict target.
 
 CREATE OR REPLACE FUNCTION public.prepare_notification_push_deliveries(
   p_outbox_id uuid,
