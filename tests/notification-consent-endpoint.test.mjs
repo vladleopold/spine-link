@@ -27,8 +27,8 @@ test('email encryption and lookup use independent Vault keys, never duplicated e
   assert.match(source, /notification_consent_crypto_material/);
   assert.match(source, /readVaultCryptoMaterial/);
   assert.doesNotMatch(source, /Deno\.env\.get\(["']NOTIFICATION_(?:ENCRYPTION|LOOKUP_HMAC)_KEY["']\)/);
-  assert.match(cryptoHelpers, /AES-GCM/);
-  assert.match(cryptoHelpers, /HMAC/);
+  assert.match(source, /AES-GCM/);
+  assert.match(source, /HMAC/);
   assert.doesNotMatch(source, /p_email\s*:/);
 });
 
