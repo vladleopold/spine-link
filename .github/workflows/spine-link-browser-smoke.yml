@@ -740,6 +740,9 @@ jobs:
         env:
           SITE: https://spine-link.vercel.app
         run: node tests/spine37-binary-preview.e2e.mjs
+      - name: Verify production Spine 2.1.27 anniu preview and all animations
+        if: always()
+        run: node tests/spine21-production-preview.e2e.mjs
       - name: Verify production rejects invalid Google credentials
         if: always()
         shell: bash
