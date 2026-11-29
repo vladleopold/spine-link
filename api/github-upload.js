@@ -1336,6 +1336,14 @@ export default async function handler(request, response) {
     }
 
 
+    // Resolve the active collection once before a multi-file upload. The
+    // caller then pins every stage/finalize request to this collection, avoiding
+    // a GitHub root/index scan for every individual file.
+    if (action === 'get-active-library') {
+      if (!googlePayload && !anonymousAccount) throw unauthorized('Anonymous account is required');
+      return response.status(200).json({ ok: true, basePath: settings.basePath });
+    }
+
     // Fast path: one Vercel request per file (or large-file part), with no
     // GitHub branch write or intermediate commit. Four files may stage in parallel.
     if (action === 'stage-blob') {
