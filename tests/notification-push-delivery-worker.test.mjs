@@ -54,7 +54,7 @@ test('worker requires the independent Vault worker token before claiming work', 
   assert.match(worker, /verify_notification_worker_token/);
   assert.match(worker, /claim_notification_outbox/);
   assert.match(worker, /options\.dryRun === true/);
-  assert.match(worker, /vapidConfigured: true/);
+  assert.match(worker, /vapidConfigured: vapid !== null/);
   assert.ok(worker.indexOf("options.dryRun === true") < worker.indexOf('"claim_notification_outbox"'));
 });
 
