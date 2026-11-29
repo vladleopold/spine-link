@@ -44,6 +44,7 @@ type HomeFeedItem = {
   title?: string;
   ownerName?: string;
   previewUrl?: string;
+  collectionBasePath?: string;
   webmPreview?: string;
   thumbnailPoster?: string;
   thumbnail?: string;
@@ -639,7 +640,7 @@ async function loadHomeFeed() {
           visitorId = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
           localStorage.setItem("spine-link-metrics-visitor", visitorId);
         }
-        const response = await fetch("/api/github-upload", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "track-metric", metricAction: "like", entryId: id, visitorId, liked: !wasLiked }) });
+        const response = await fetch("/api/github-upload", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "track-metric", metricAction: "like", entryId: id, collectionBasePath: entry.collectionBasePath || '', visitorId, liked: !wasLiked }) });
         const payload = await response.json();
         if (!response.ok || !payload.metric) throw new Error("Like failed");
         document.querySelectorAll<HTMLButtonElement>(".home-feed-like").forEach(button => {
