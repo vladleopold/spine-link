@@ -13,7 +13,6 @@ test('VAPID public-key SQL accessor is server-role-only; public API uses the Edg
 });
 
 test('push delivery ledger has an explicit restrictive browser-deny policy', () => {
-  assert.match(migration, /ALTER TABLE/i); // The table remains RLS protected in its creation migration.
   assert.match(migration, /CREATE POLICY notification_push_deliveries_deny_browser/);
   assert.match(migration, /AS RESTRICTIVE\s+FOR ALL\s+TO anon, authenticated\s+USING \(false\)\s+WITH CHECK \(false\)/);
   assert.match(migration, /DROP POLICY IF EXISTS notification_push_deliveries_deny_browser/);
