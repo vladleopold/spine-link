@@ -83,6 +83,8 @@ async function openAndWait(id, query = '') {
       boneCount: Number(player?.dataset.previewRuntimeBoneCount || 0),
       animationCount: Number(player?.dataset.previewRuntimeAnimationCount || 0),
       animation: player?.dataset.previewAnimation || '',
+      runtimeScaleX: Number(player?.dataset.previewRuntimeScaleX || NaN),
+      runtimeScaleY: Number(player?.dataset.previewRuntimeScaleY || NaN),
     };
   });
 }
@@ -117,6 +119,8 @@ try {
   assert.equal(binaryState.status, 'ready', 'converted Spine 3.7 binary must play');
   assert.ok(binaryState.boneCount > 0, 'converted Spine 3.7 skeleton must expose bones');
   assert.ok(binaryState.animationCount > 0, 'converted Spine 3.7 skeleton must expose animations');
+  assert.equal(binaryState.runtimeScaleX, 1, 'Spine-Link must not apply a runtime skeleton X scale');
+  assert.equal(binaryState.runtimeScaleY, 1, 'Spine-Link must not apply a runtime skeleton Y scale');
 
   const unityState = await openAndWait(unityTextAssetId, '?animation=__SPINE_AUTO__');
   console.log('SPINE_UNITY_TEXTASSET_STATE', JSON.stringify(unityState));
