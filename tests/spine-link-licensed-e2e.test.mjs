@@ -40,12 +40,12 @@ test('E2E uses the production upload API and awaits the licensed export result',
   assert.match(script, /background-finalize-fast/);
   assert.match(script, /get-entry/);
   assert.match(script, /conversionStatus,'ready'/);
-  assert.match(script, /conversionStatus,'failed'/);
-  assert.match(script, /conversionStatus,'needs-editor'/);
+  assert.match(script, /status==='failed'/);
+  assert.match(script, /status==='needs-editor'/);
 });
 
 test('E2E proves live browser playback and cleans up the temporary production entry', () => {
-  assert.match(script, /from 'playwright'/);
+  assert.match(script, /import\('playwright'\)/);
   assert.match(script, /#player canvas/);
   assert.match(script, /Chromium Spine canvas did not change frames/);
   assert.match(script, /finally\s*\{/);
