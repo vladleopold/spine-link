@@ -148,7 +148,7 @@ Deno.serve(async (request: Request) => {
   let outboxRows: unknown;
   try {
     outboxRows = await rpc(config, "claim_push_notification_outbox", {
-      p_limit: 5,
+      p_limit: 1,
       p_lease_seconds: 900,
     });
   } catch {
@@ -171,7 +171,7 @@ Deno.serve(async (request: Request) => {
     try {
       // Process bounded batches. The database ledger gives every subscription
       // its own lease, so a retry never resends to subscriptions already marked sent.
-      for (let batchNumber = 0; batchNumber < 5; batchNumber += 1) {
+      for (let batchNumber = 0; batchNumber < 1; batchNumber += 1) {
         const claimed = await rpc(config, "claim_notification_push_deliveries", {
           p_outbox_id: outboxId,
           p_outbox_lease_token: outboxLease,
