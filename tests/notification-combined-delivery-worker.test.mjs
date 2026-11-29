@@ -82,3 +82,16 @@ test('consent collection is enabled only after the combined delivery worker is i
   assert.match(consent, /notification_worker_runtime_status/);
   assert.match(consent, /workerScheduled/);
 });
+
+test('email consent is revalidated after decrypt and immediately before Resend dispatch', () => {
+  const firstGuard = worker.indexOf('"notification_email_contact_is_eligible"');
+  const decrypt = worker.indexOf('await decryptEmail(delivery.email_ciphertext, encryptionKey)');
+  const secondGuard = worker.indexOf('"notification_email_contact_is_eligible"', firstGuard + 1);
+  const send = worker.indexOf('fetch("https://api.resend.com/emails"', decrypt);
+  assert.ok(firstGuard >= 0, 'initial email consent check must exist');
+  assert.ok(decrypt > firstGuard, 'email address is decrypted only after initial consent check');
+  assert.ok(secondGuard > decrypt, 'consent must be checked again after decryption');
+  assert.ok(send > secondGuard, 'Resend must not be called before the final consent check');
+  assert.match(worker.slice(secondGuard, send), /p_contact_id: delivery\.contact_id/);
+  assert.match(worker.slice(secondGuard, send), /if \(eligible !== true\)/);
+});
