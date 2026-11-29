@@ -2,6 +2,10 @@ name: Spine 3.7 production playback E2E
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - 'tests/spine37-binary-preview.e2e.mjs'
+      - '.github/workflows/spine37-production-playback-e2e.yml'
   push:
     branches: [main]
     paths:
@@ -36,6 +40,7 @@ jobs:
       - name: Install browser tooling
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Wait for this commit's Vercel production deployment
+        if: github.event_name == 'push'
         run: |
           node --input-type=module <<'NODE'
           const contexts = ['Vercel'];
