@@ -1314,11 +1314,22 @@ export default async function handler(request, response) {
       branch: process.env.GITHUB_BRANCH || body?.settings?.branch || defaultBranch,
       token,
     };
-    // An explicit setting still wins; otherwise uploads follow the newest folder.
-    const routePathHint = cleanRepoPath(body?.uploadPath || body?.path || body?.entry?.previewPath || body?.collectionBasePath || '');
+    // Metrics pages already know the collection that owns each entry. Use
+    // that hint to avoid an authenticated repository-root scan on every view.
+    const requestedMetricCollections = body?.collectionBasePaths && typeof body.collectionBasePaths === 'object'
+      ? Object.values(body.collectionBasePaths).find(isLibraryCollectionName)
+      : '';
+    const routePathHint = cleanRepoPath(
+      body?.uploadPath || body?.path || body?.entry?.previewPath ||
+      body?.collectionBasePath || requestedMetricCollections || '',
+    );
     const routeCollectionCandidate = routePathHint.split('/')[0] || '';
-    const routeCollectionHint = /^library(_\d+)?$/i.test(routeCollectionCandidate) ? routeCollectionCandidate : '';
-    settings.basePath = cleanRepoPath(process.env.GITHUB_BASE_PATH || body?.settings?.basePath || routeCollectionHint || (await newestLibraryBasePath(settings)));
+    const routeCollectionHint = isLibraryCollectionName(routeCollectionCandidate) ? routeCollectionCandidate : '';
+    const isMetricsRequest = action === 'get-metrics' || action === 'track-metric';
+    settings.basePath = cleanRepoPath(
+      process.env.GITHUB_BASE_PATH || body?.settings?.basePath || routeCollectionHint ||
+      (isMetricsRequest ? DEFAULT_BASE_PATH_PREFIX + '02' : await newestLibraryBasePath(settings)),
+    );
 
     const files = Array.isArray(body?.files) ? body.files : [];
     const file = body?.file;
