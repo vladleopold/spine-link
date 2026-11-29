@@ -17,6 +17,12 @@ test('Spine 2.1 JSON previews request a derived 3.8 skeleton while preserving th
   assert.ok(assetSource.includes('SPINE_21_CONVERSION_UNSUPPORTED'));
 });
 
+test('the browser embeds and calls the strict Spine 2.1 converted-source gate', () => {
+  assert.ok(previewSource.includes('const isSupportedSpinePlayerSource = \${isSupportedSpinePlayerSource.toString()};'));
+  assert.ok(previewSource.includes('if (!isSupportedSpinePlayerSource('));
+  assert.ok(previewSource.includes('activeSet.value.jsonUrl || ""'));
+});
+
 test('Spine 3.8 previews use the same-origin official runtime and compatible atlas response', () => {
   assert.ok(previewSource.includes('setPlayerStylesheet("/vendor-spine-player-3.8.css")'));
   assert.ok(previewSource.includes('loadScriptOnce("/vendor-spine-player-3.8.js")'));
