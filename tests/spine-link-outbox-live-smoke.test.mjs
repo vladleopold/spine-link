@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { retryRateLimitedE2EAction } from '../scripts/lib/e2e-rate-limit-retry.mjs';
 
 const workflow = fs.readFileSync('.github/workflows/spine-link-project-ingest-e2e.yml', 'utf8');
 
