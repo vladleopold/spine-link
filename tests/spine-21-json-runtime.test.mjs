@@ -129,7 +129,8 @@ test('real anniu 2.1.27 conversion loads in Spine 3.8, exposes all clips and ren
         hasSlotColor: types.some((name) => name === 'ColorTimeline'),
         hasAttachment: types.some((name) => name === 'AttachmentTimeline'),
         hasDrawOrder: types.some((name) => name === 'DrawOrderTimeline'),
-        hasEvent: types.some((name) => name === 'EventTimeline'),\n        hasDeform: types.some((name) => name === 'DeformTimeline'),
+        hasEvent: types.some((name) => name === 'EventTimeline'),
+        hasDeform: types.some((name) => name === 'DeformTimeline'),
         eventDefinition: data.findEvent('footstep')?.stringValue,
       };
     });
