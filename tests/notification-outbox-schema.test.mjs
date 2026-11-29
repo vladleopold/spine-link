@@ -10,7 +10,7 @@ test('notification contact records require explicit consent and verified email b
   assert.match(migration, /status\s+IN\s*\('pending_verification',\s*'verified',\s*'revoked'\)/i);
   assert.match(migration, /verification_token_hash\s+bytea/i);
   assert.match(migration, /email_ciphertext\s+bytea\s+NOT NULL/i);
-  assert.doesNotMatch(migration, /email\s+text\s+NOT NULL/i);
+  assert.match(migration, /email_lookup_hmac\s+text\s+NOT NULL/i);
 });
 
 test('push subscriptions are stored encrypted and can be revoked', () => {
