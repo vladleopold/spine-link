@@ -20,6 +20,7 @@ export async function retryRateLimitedE2EAction(action, invoke, {
   onRetry = () => {},
 } = {}) {
   const attempts = Math.max(1, Math.min(5, Number(maxAttempts) || 1));
+  let totalWaitedSeconds = 0;
 
   for (let attempt = 1; attempt <= attempts; attempt++) {
     const result = await invoke();
@@ -37,9 +38,10 @@ export async function retryRateLimitedE2EAction(action, invoke, {
       attempt < attempts &&
       Number.isFinite(retrySeconds) &&
       retrySeconds > 0 &&
-      retrySeconds <= maxWaitSeconds;
+      totalWaitedSeconds + retrySeconds <= maxWaitSeconds;
 
     if (canRetry) {
+      totalWaitedSeconds += retrySeconds;
       onRetry({ action, attempt, retryAfterSeconds: retrySeconds });
       await sleep(retrySeconds * 1000);
       continue;
