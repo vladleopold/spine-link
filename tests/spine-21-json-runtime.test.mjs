@@ -100,10 +100,13 @@ test('real anniu 2.1.27 conversion loads in Spine 3.8, exposes all clips and ren
   const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
   try {
     const page = await browser.newPage({ viewport: { width: 1000, height: 800 } });
+    const browserErrors = [];
+    page.on('pageerror', (error) => browserErrors.push(String(error)));
+    page.on('console', (message) => { if (message.type() === 'error') browserErrors.push(message.text()); });
     await page.goto('http://127.0.0.1:' + address.port + '/', { waitUntil: 'load' });
-    await page.waitForFunction(() => window.__load && window.__load.status !== 'pending', null, { timeout: 20000 });
+    await page.waitForFunction(() => window.__load && window.__load.status !== 'pending', null, { timeout: 12000 }).catch(() => {});
     const loaded = await page.evaluate(() => window.__load);
-    assert.equal(loaded.status, 'ready', loaded.error || 'Spine runtime did not load');
+    assert.equal(loaded.status, 'ready', (loaded.error || 'Spine runtime did not load') + '; browser errors: ' + JSON.stringify(browserErrors));
     assert.deepEqual(loaded.names, ['animation', 'animation2', 'animation3']);
     const timelineChecks = await page.evaluate(() => {
       const data = window.__spinePlayer.skeleton.data;
