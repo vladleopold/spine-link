@@ -317,11 +317,11 @@ test('preview builds Spine set file lists from the indexed file manifest when Gi
 });
 
 test('Spine version preflight embeds and calls the shared fail-closed source gate', () => {
-  assert.match(preview, /const isSupportedSpinePlayerSource = \\(?:.*)?/);
+  assert.ok(preview.includes('const isSupportedSpinePlayerSource = ${isSupportedSpinePlayerSource.toString()};'));
   const startup = section(preview, 'async function createPlayer()', 'function renderAnimationList()');
-  assert.match(startup, /if \\(!isSupportedSpinePlayerSource\\(/);
-  assert.match(startup, /activeSet\\.value\\.runtimeVersionOverride/);
-  assert.match(startup, /activeSet\\.value\\.jsonUrl/);
+  assert.ok(startup.includes('if (!isSupportedSpinePlayerSource('));
+  assert.ok(startup.includes('activeSet.value.runtimeVersionOverride'));
+  assert.ok(startup.includes('activeSet.value.jsonUrl'));
 });
 
 test('Spine 3.7 binary is explicitly blocked before loading an incompatible runtime', () => {
