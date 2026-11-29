@@ -62,6 +62,12 @@ test('preserves independent scale timelines on individual Spine 3.7 bones', asyn
   });
   const converted = JSON.parse(new TextDecoder().decode(result.data));
   const timelines = converted.animations.independentBoneScale.bones;
+  const setupScales = new Map(converted.bones.map(bone => [
+    bone.name,
+    { scaleX: bone.scaleX ?? 1, scaleY: bone.scaleY ?? 1 },
+  ]));
+  assert.deepEqual(setupScales.get('chain1'), { scaleX: 1.25, scaleY: 0.75 });
+  assert.deepEqual(setupScales.get('bag3_7'), { scaleX: -1.5, scaleY: 2.25 });
 
   assert.deepEqual(
     timelines.chain1.scale.map(({ time, x, y }) => ({ time, x, y })),
