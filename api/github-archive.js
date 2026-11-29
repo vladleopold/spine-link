@@ -2,6 +2,7 @@ import { metricCountsForId, parseMetricsJson } from '../lib/spine-metrics.js';
 import { cacheProfiles, setCacheHeaders, setNoStoreHeaders } from '../lib/cache-headers.js';
 import { appendAssetVersion, assetVersionForEntry } from '../lib/asset-version.js';
 import { cachedGithubText } from '../lib/github-content-cache.js';
+import { libraryCollectionFromPreviewPath } from '../lib/github-metrics-collections.js';
 
 const defaultOwner = 'vladleopold';
 const defaultRepo = 'spine';
@@ -611,6 +612,7 @@ function homepageFeedEntries(origin, entries, metrics) {
       ownerName: String(entry?.ownerName || 'Spine creator'),
       ownerUrl: entry?.publicOwnerId ? `${origin}/u/${encodeURIComponent(String(entry.publicOwnerId))}` : '',
       previewUrl: `${origin}${previewUrl(entry)}`,
+      collectionBasePath: libraryCollectionFromPreviewPath(entry?.previewPath || ''),
       webmPreview: entryVideoLowSrc(origin, entry),
       previewAnimation: selectedPreview.name,
       thumbnailPoster: poster,
@@ -990,9 +992,9 @@ function legacyArchiveHtml({ origin, entries, exclusions, metrics }) {
         <span class="tile-select-check" aria-hidden="true">✓</span>
         <div class="tile-overlay">
           <strong class="tile-title">${title}</strong>
-          <span class="tile-stats" data-metric-id="${entryId}" data-metric-label="stats" aria-label="${likes} likes and ${views} views">
-            <span class="tile-stat tile-like-button" data-metric-id="${entryId}" data-metric-like data-metric-current-likes="${likes}" data-metric-current-views="${views}" role="button" tabindex="0" aria-pressed="false" title="Like"><span data-metric-like-icon aria-hidden="true">♡</span><strong data-metric-likes>${likes}</strong></span>
-            <span class="tile-stat" data-metric-id="${entryId}" data-metric-current-likes="${likes}" data-metric-current-views="${views}"><span aria-hidden="true">◉</span><strong data-metric-views>${views}</strong></span>
+          <span class="tile-stats" data-metric-id="${entryId}" data-metric-base-path="${escapeHtml(libraryCollectionFromPreviewPath(entry?.previewPath || ''))}" data-metric-label="stats" aria-label="${likes} likes and ${views} views">
+            <span class="tile-stat tile-like-button" data-metric-id="${entryId}" data-metric-base-path="${escapeHtml(libraryCollectionFromPreviewPath(entry?.previewPath || ''))}" data-metric-like data-metric-current-likes="${likes}" data-metric-current-views="${views}" role="button" tabindex="0" aria-pressed="false" title="Like"><span data-metric-like-icon aria-hidden="true">♡</span><strong data-metric-likes>${likes}</strong></span>
+            <span class="tile-stat" data-metric-id="${entryId}" data-metric-base-path="${escapeHtml(libraryCollectionFromPreviewPath(entry?.previewPath || ''))}" data-metric-current-likes="${likes}" data-metric-current-views="${views}"><span aria-hidden="true">◉</span><strong data-metric-views>${views}</strong></span>
           </span>
         </div>
       </div>`;
@@ -2268,9 +2270,9 @@ function archiveItemHtml({ origin, entry, metrics }) {
             <p class="muted">Spine media preview</p>
             <h2 class="item-title">${displayTitle}</h2>
             <p class="muted">${escapeHtml(animationLabel)}</p>
-            <div class="metric-row" data-metric-id="${safeEntryId}" data-metric-label="stats" aria-label="${metric.likes} likes and ${metric.views} views">
-              <span class="metric-pill metric-like-button" data-metric-id="${safeEntryId}" data-metric-like data-metric-current-likes="${metric.likes}" data-metric-current-views="${metric.views}" role="button" tabindex="0" aria-pressed="false" title="Like"><span data-metric-like-icon aria-hidden="true">♡</span><strong data-metric-likes>${metric.likes}</strong></span>
-              <span class="metric-pill" data-metric-id="${safeEntryId}" data-metric-current-likes="${metric.likes}" data-metric-current-views="${metric.views}"><span aria-hidden="true">◉</span><strong data-metric-views>${metric.views}</strong></span>
+            <div class="metric-row" data-metric-id="${safeEntryId}" data-metric-base-path="${escapeHtml(libraryCollectionFromPreviewPath(entry?.previewPath || ''))}" data-metric-label="stats" aria-label="${metric.likes} likes and ${metric.views} views">
+              <span class="metric-pill metric-like-button" data-metric-id="${safeEntryId}" data-metric-base-path="${escapeHtml(libraryCollectionFromPreviewPath(entry?.previewPath || ''))}" data-metric-like data-metric-current-likes="${metric.likes}" data-metric-current-views="${metric.views}" role="button" tabindex="0" aria-pressed="false" title="Like"><span data-metric-like-icon aria-hidden="true">♡</span><strong data-metric-likes>${metric.likes}</strong></span>
+              <span class="metric-pill" data-metric-id="${safeEntryId}" data-metric-base-path="${escapeHtml(libraryCollectionFromPreviewPath(entry?.previewPath || ''))}" data-metric-current-likes="${metric.likes}" data-metric-current-views="${metric.views}"><span aria-hidden="true">◉</span><strong data-metric-views>${metric.views}</strong></span>
             </div>
           </div>
           ${sourceProofUrl || blockchainAnchorUrl ? `<div class="proof-panel">
@@ -2286,7 +2288,7 @@ function archiveItemHtml({ origin, entry, metrics }) {
         <p>${displayTitle} is a Spine animation${ownerName !== 'Spine creator' ? ` by ${escapeHtml(ownerName)}` : ''} ${animationDescription} in the World SPINE ARCHIVE. Open the interactive Spine player to preview the animation in real time, or watch the WebM video preview. You can like this work, view its metrics, and explore more Spine animations in the public archive.</p>
       </section>
     </main>
-    <script>window.SpineLinkMetricsConfig = { viewId: ${JSON.stringify(entryId)} };</script>
+    <script>window.SpineLinkMetricsConfig = { viewId: ${JSON.stringify(entryId)}, collectionBasePath: ${JSON.stringify(libraryCollectionFromPreviewPath(entry?.previewPath || ''))} };</script>
     <script src="/spine-metrics.js" defer></script>
     <script src="/drop-handoff.js" defer></script>
   </body>
