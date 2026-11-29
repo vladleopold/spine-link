@@ -42,7 +42,8 @@ test('workflow executes the real production E2E and retains diagnostics on failu
 });
 
 test('licensed E2E reports executor failure without waiting for conversion timeout', () => {
-  assert.match(script, /api\.github\.com\/repos\/vladleopold\/spine\/actions\/runs/);
+  assert.match(script, /const base = 'https:\/\/api\.github\.com\/repos\/vladleopold\/spine'/);
+  assert.match(script, /'\/actions\/runs\?branch=main&event=repository_dispatch/);
   assert.match(script, /Spine-Link project export/);
   assert.match(script, /executor.*failed|failed.*executor/i);
 });
