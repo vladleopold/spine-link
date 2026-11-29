@@ -7,7 +7,7 @@ const assetSource = readFileSync(new URL('../api/github-asset.js', import.meta.u
 
 
 test('Spine 2.1 JSON previews request a derived 3.8 skeleton while preserving the source asset', () => {
-  assert.ok(previewSource.includes("import { runtimeVersionOverrideForSpineSkeleton, selectSpineRuntimeSkeleton }"));
+  assert.ok(previewSource.includes("import { isSupportedSpinePlayerSource, runtimeVersionOverrideForSpineSkeleton, selectSpineRuntimeSkeleton }"));
   assert.ok(previewSource.includes("['spine21-json-adapter-v1']"));
   assert.ok(previewSource.includes("path: `${skeleton.path}.spine38`"));
   assert.ok(previewSource.includes('&spineRuntime=2.1-to-3.8'));
