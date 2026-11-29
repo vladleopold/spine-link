@@ -56,4 +56,6 @@ test('push and email recipients share one outbox lease; no channel short-circuit
 
 test('consent collection is enabled only after the combined delivery worker is implemented', () => {
   assert.match(consent, /NOTIFICATION_DELIVERY_WORKER_IMPLEMENTED = true/);
+  assert.match(consent, /notification_worker_runtime_status/);
+  assert.match(consent, /workerScheduled/);
 });
