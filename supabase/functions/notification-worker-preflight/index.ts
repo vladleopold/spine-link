@@ -50,9 +50,6 @@ Deno.serve(async (request: Request) => {
     "Content-Type": "application/json",
     Accept: "application/json",
   };
-  // Legacy service-role keys are JWTs and must also populate Authorization.
-  // Current sb_secret_* API keys belong only in apikey; Bearer would be parsed
-  // as a JWT and rejected by the Supabase gateway.
   if (serverKey.legacyJwt) {
     authHeaders.Authorization = "Bearer " + serverKey.key;
   }
@@ -108,12 +105,12 @@ Deno.serve(async (request: Request) => {
   const fromAddress = (Deno.env.get("NOTIFICATION_FROM_EMAIL") || "").trim();
   const vapidSubject = (Deno.env.get("VAPID_SUBJECT") || "https://spine-link.vercel.app").trim();
 
-  const emailConfigured = Boolean(resendKey && fromAddress && encryptionConfigured);
-  const webPushConfigured = Boolean(
+  const emailProviderConfigured = Boolean(resendKey && fromAddress && encryptionConfigured);
+  const webPushKeysConfigured = Boolean(
     vapidPublicConfigured && vapidPrivateConfigured && vapidSubject && encryptionConfigured,
   );
 
-  // Return configuration booleans only; never return Vault values or provider keys.
+  // This endpoint is only a credential preflight; no delivery worker exists yet.
   return json({
     ok: true,
     authenticated: true,
@@ -122,9 +119,10 @@ Deno.serve(async (request: Request) => {
       lookupHmacKeyConfigured: lookupHmacConfigured,
     },
     delivery: {
-      emailConfigured,
-      webPushConfigured,
-      ready: emailConfigured || webPushConfigured,
+      emailProviderConfigured,
+      webPushKeysConfigured,
+      workerImplemented: false,
+      ready: false,
     },
   });
 });
