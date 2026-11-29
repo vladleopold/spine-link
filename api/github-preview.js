@@ -162,7 +162,7 @@ export function publicProjectConversionMessage(entry = {}) {
 
   const conversionError = String(entry?.conversionError || '').trim();
   const missingAtlasMatch = conversionError.match(
-    /^Runtime validation failed: ([1-9]\\d{0,4}) referenced attachment regions are missing from the atlas$/,
+    /^Runtime validation failed: ([1-9]\d{0,4}) referenced attachment regions are missing from the atlas$/,
   );
   if (status === 'failed' && missingAtlasMatch) {
     const count = Number(missingAtlasMatch[1]);
