@@ -243,7 +243,8 @@ async function processEmailDeliveries(
       });
 
       if (!response.ok) {
-        const transient = response.status === 408 || response.status === 409 ||
+        const transient = response.status === 401 || response.status === 403 ||
+          response.status === 408 || response.status === 409 ||
           response.status === 425 || response.status === 429 || response.status >= 500;
         const state = await rpc<string>(
           credentials,
