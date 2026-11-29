@@ -53,3 +53,16 @@ test('both unsubscribe RPCs remain restricted to service_role', () => {
     /GRANT EXECUTE ON FUNCTION public\.revoke_notification_push_uploads\(text\[\]\)\s+TO service_role/i,
   );
 });
+
+
+test('email delivery receipts remain explicitly inaccessible to browser roles', () => {
+  const migration = readCleanupMigration();
+  assert.match(
+    migration,
+    /REVOKE ALL ON TABLE public\.notification_email_deliveries\s+FROM PUBLIC, anon, authenticated/i,
+  );
+  assert.match(
+    migration,
+    /CREATE POLICY notification_email_deliveries_deny_browser[\s\S]*AS RESTRICTIVE[\s\S]*FOR ALL[\s\S]*TO anon, authenticated[\s\S]*USING \(false\)[\s\S]*WITH CHECK \(false\)/i,
+  );
+});
