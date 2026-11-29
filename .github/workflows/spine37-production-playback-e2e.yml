@@ -29,5 +29,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Install browser tooling
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify individual local bone scale preservation
+        run: node --test tests/spine37-local-bone-scale.test.mjs
       - name: Verify real Spine 3.7 binary conversion and production playback
         run: node tests/spine37-binary-preview.e2e.mjs
