@@ -5,6 +5,18 @@ import {readFileSync} from 'node:fs';
 const previewSource = readFileSync(new URL('../api/github-preview.js', import.meta.url), 'utf8');
 const assetSource = readFileSync(new URL('../api/github-asset.js', import.meta.url), 'utf8');
 
+
+test('Spine 2.1 JSON previews request a derived 3.8 skeleton while preserving the source asset', () => {
+  assert.ok(previewSource.includes("import { runtimeVersionOverrideForSpineSkeleton, selectSpineRuntimeSkeleton }"));
+  assert.ok(previewSource.includes("['spine21-json-adapter-v1']"));
+  assert.ok(previewSource.includes("path: `${skeleton.path}.spine38`"));
+  assert.ok(previewSource.includes('&spineRuntime=2.1-to-3.8'));
+  assert.ok(assetSource.includes("spineRuntimeRequest === '2.1-to-3.8'"));
+  assert.ok(assetSource.includes('convertSpine21JsonBuffer(buffer)'));
+  assert.ok(assetSource.includes("response.status(422).send"));
+  assert.ok(assetSource.includes('SPINE_21_CONVERSION_UNSUPPORTED'));
+});
+
 test('Spine 3.8 previews use the same-origin official runtime and compatible atlas response', () => {
   assert.ok(previewSource.includes('setPlayerStylesheet("/vendor-spine-player-3.8.css")'));
   assert.ok(previewSource.includes('loadScriptOnce("/vendor-spine-player-3.8.js")'));
