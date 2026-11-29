@@ -20,7 +20,7 @@ test('individual Push unsubscribe purges the encrypted endpoint and cancels pend
   assert.match(fn, /subscription_ciphertext = ''::bytea/i);
   assert.match(fn, /delivery\.status = 'dead'/i);
   assert.match(fn, /delivery\.subscription_id = ANY\(v_subscription_ids\)/i);
-  assert.match(fn, /revoked_at = coalesce\(revoked_at, now\(\)\)/i);
+  assert.match(fn, /revoked_at = coalesce\((?:subscription\.)?revoked_at, now\(\)\)/i);
 });
 
 test('recovery-key bulk revoke also purges previously revoked endpoint ciphertext', () => {
