@@ -7,7 +7,7 @@ on:
     paths:
       - .github/workflows/spine-link-live-preview-smoke.yml
   workflow_run:
-    workflows: ["Vercel deploy and alias"]
+    workflows: ["Vercel Git Integration production verification"]
     types: [completed]
 
 permissions:
