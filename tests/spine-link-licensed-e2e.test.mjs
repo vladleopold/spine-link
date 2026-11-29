@@ -52,7 +52,7 @@ test('licensed E2E resolves the active collection once before staging every proj
   assert.ok(script.indexOf("call('get-active-library'") < script.indexOf('stageAll(input)'));
   assert.match(script, /settings\.basePath=basePath/);
   assert.match(script, /uploadPath:collection/);
-  assert.match(script, /path:collection\+'\\/'\+file\.name/);
+  assert.match(script, /path:collection\+'\/'\+file\.name/);
 });
 
 test('E2E uses the production upload API and awaits the licensed export result', () => {
