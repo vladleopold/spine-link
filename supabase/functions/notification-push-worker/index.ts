@@ -110,9 +110,9 @@ type VapidCredentials = {
   subject: string;
 };
 
-const MAX_OUTBOX_ITEMS = 8;
-const MAX_RECIPIENTS_PER_ITEM = 30;
-const LEASE_SECONDS = 180;
+const MAX_OUTBOX_ITEMS = 1;
+const MAX_RECIPIENTS_PER_ITEM = 20;
+const LEASE_SECONDS = 300;
 
 async function markItemFailed(
   credentials: ServerCredentials,
@@ -228,6 +228,7 @@ async function processItem(
           },
           TTL: 300,
           urgency: "normal",
+          timeout: 5000,
         },
       );
 
