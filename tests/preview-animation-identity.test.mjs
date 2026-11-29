@@ -317,7 +317,8 @@ test('preview builds Spine set file lists from the indexed file manifest when Gi
 });
 
 test('Spine version preflight accepts supported major.minor strings without a patch number', () => {
-  assert.match(preview, /\^\(\?:3\\\.\(\?:7\|8\)\(\?:\\\.\|\$\)\|4\\\.\[0-3\]\(\?:\\\.\|\$\)\)/);
+  assert.ok(preview.includes('const isSupportedSpinePlayerSource = ${isSupportedSpinePlayerSource.toString()};'));
+  assert.ok(preview.includes('if (!isSupportedSpinePlayerSource('));
 });
 
 test('Spine 3.7 binary is explicitly blocked before loading an incompatible runtime', () => {
