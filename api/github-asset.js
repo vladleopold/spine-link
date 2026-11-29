@@ -7,6 +7,7 @@ import { ddsToPng } from '../lib/dds-png.js';
 import { canReadPublicSpineWithoutToken } from '../lib/github-read-access.js';
 import { convertLegacySpineAsset } from '../lib/spine-binary-conversion.js';
 import { extractSpineJsonFromUnityTextAsset } from '../lib/spine-unity-textasset.js';
+import { convertSpine21JsonTo38 } from '../lib/spine-21-json-converter.js';
 
 const memoryCache = globalThis.__spineLinkAssetMemoryCache || {
   entries: new Map(),
@@ -57,7 +58,7 @@ async function contentBufferFromGitHubContent(data, token) {
 
 function contentTypeFor(path) {
   const lowerPath = path.toLowerCase();
-  if (lowerPath.endsWith('.json')) return 'application/json; charset=utf-8';
+  if (lowerPath.endsWith('.json') || lowerPath.endsWith('.json.spine38')) return 'application/json; charset=utf-8';
   if (lowerPath.endsWith('.atlas') || lowerPath.endsWith('.atlas.txt') || lowerPath.endsWith('.atlas.docx') || lowerPath.endsWith('.atlas.spine43') || lowerPath.endsWith('.atlas.txt.spine43')) return 'text/plain; charset=utf-8';
   if (lowerPath.endsWith('.png')) return 'image/png';
   // Spine Web Player needs an image, not raw BC3/DXT DDS bytes.
@@ -142,7 +143,7 @@ function isAtlasPath(path) {
 }
 
 function isSkeletonJsonPath(path) {
-  return String(path || '').toLowerCase().endsWith('.json');
+  return /\\.json(?:\\.spine38)?$/i.test(String(path || ''));
 }
 
 function sanitizeSkeletonJsonBuffer(buffer) {
@@ -150,6 +151,24 @@ function sanitizeSkeletonJsonBuffer(buffer) {
   const source = buffer.toString('utf8');
   const normalized = sanitizeSkeletonJsonText(source);
   return normalized === source ? buffer : Buffer.from(normalized, 'utf8');
+}
+
+
+function convertSpine21JsonBuffer(buffer) {
+  let source;
+  try {
+    source = JSON.parse(buffer.toString('utf8'));
+  } catch {
+    throw new Error('SPINE_21_JSON_INVALID');
+  }
+  const result = convertSpine21JsonTo38(source);
+  if (!result.ok) {
+    const details = result.losses.slice(0, 12)
+      .map((loss) => loss.path + ':' + loss.reason)
+      .join(', ');
+    throw new Error('SPINE_21_CONVERSION_UNSUPPORTED: ' + details);
+  }
+  return Buffer.from(JSON.stringify(result.data), 'utf8');
 }
 
 function byteRangeFromHeader(rangeHeader = '', size = 0) {
@@ -414,7 +433,9 @@ export default async function handler(request, response) {
   const extractUnitySkeleton = spineRuntimeRequest === '4.2' && /\.(?:skel|bytes|json)\.json$/i.test(assetPath);
   const convertedSkeleton = convertTo43 && /\.skel\.json$/i.test(assetPath);
   const convertedAtlas = convertTo43 && /\.atlas(?:\.txt)?\.spine43$/i.test(assetPath);
-  const sourcePath = convertedSkeleton || extractUnitySkeleton
+  const sourcePath = convertedSpine21Json
+    ? assetPath.slice(0, -8)
+    : convertedSkeleton || extractUnitySkeleton
     ? assetPath.slice(0, -5)
     : convertedAtlas
       ? assetPath.slice(0, -8)
@@ -476,7 +497,11 @@ export default async function handler(request, response) {
           if (!alreadyPng) buffer = ddsToPng(buffer);
           response.setHeader('X-Spine-Link-Texture-Transcoded', 'DXT-to-PNG-v1');
         }
-        if (extractUnitySkeleton) {
+        if (convertedSpine21Json) {
+          buffer = convertSpine21JsonBuffer(buffer);
+          response.setHeader('X-Spine-Link-Converted', 'spine-2.1-json-to-3.8-json');
+          response.setHeader('X-Spine-Link-Conversion-Loss-Count', '0');
+        } else if (extractUnitySkeleton) {
           buffer = Buffer.from(extractSpineJsonFromUnityTextAsset(buffer), 'utf8');
           response.setHeader('X-Spine-Link-Converted', 'unity-textasset-to-spine-json');
         } else if (convertedSkeleton) {
@@ -522,7 +547,7 @@ export default async function handler(request, response) {
       const earlyResponse = setAssetResponseHeaders(request, response, { path: assetPath, assetVersion, etag });
       if (earlyResponse) return earlyResponse;
     }
-    if (!convertedSkeleton && !convertedAtlas && !extractUnitySkeleton) {
+    if (!convertedSkeleton && !convertedAtlas && !extractUnitySkeleton && !convertedSpine21Json) {
       const headResponse = sendAssetHeadFromMetadata(request, response, { path: assetPath, assetVersion, data, etag });
       if (headResponse) return headResponse;
       const rangeResponse = await sendGitHubRangeAsset(request, response, { path: assetPath, assetVersion, data, token, etag });
@@ -530,7 +555,11 @@ export default async function handler(request, response) {
     }
     let buffer = await contentBufferFromGitHubContent(data, token);
     if (!buffer.length) return response.status(404).send('Asset is empty');
-    if (extractUnitySkeleton) {
+    if (convertedSpine21Json) {
+      buffer = convertSpine21JsonBuffer(buffer);
+      response.setHeader('X-Spine-Link-Converted', 'spine-2.1-json-to-3.8-json');
+      response.setHeader('X-Spine-Link-Conversion-Loss-Count', '0');
+    } else if (extractUnitySkeleton) {
       buffer = Buffer.from(extractSpineJsonFromUnityTextAsset(buffer), 'utf8');
       response.setHeader('X-Spine-Link-Converted', 'unity-textasset-to-spine-json');
     } else if (convertedSkeleton) {
@@ -571,6 +600,10 @@ export default async function handler(request, response) {
     response.setHeader('X-Spine-Link-Asset-Memory', 'miss');
     return sendAssetBuffer(request, response, { path: assetPath, assetVersion, buffer, etag });
   } catch (error) {
+    if (convertedSpine21Json) {
+      setNoStoreHeaders(response);
+      return response.status(422).send(error instanceof Error ? error.message : 'Spine 2.1 conversion rejected');
+    }
     if (convertedSkeleton || convertedAtlas) {
       console.error('[SPINE-ASSET-CONVERSION] failed', JSON.stringify({
         path: assetPath,
