@@ -350,6 +350,25 @@ Deno.serve(async (request: Request) => {
     return json({ error: { code: "VAPID_CONFIGURATION_INVALID" } }, 503);
   }
 
+  let options: Record<string, unknown>;
+  try {
+    const body = await request.json();
+    options = body && typeof body === "object" && !Array.isArray(body) ? body : {};
+  } catch {
+    return json({ error: { code: "INVALID_JSON_BODY" } }, 400);
+  }
+
+  // Authenticated readiness probe; importantly, it never claims outbox rows.
+  if (options.dryRun === true) {
+    return json({
+      ok: true,
+      authenticated: true,
+      vapidConfigured: true,
+      workerReady: true,
+      dryRun: true,
+    });
+  }
+
   let claimed: OutboxItem[];
   try {
     claimed = await rpc<OutboxItem[]>(
