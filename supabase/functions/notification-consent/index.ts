@@ -3,6 +3,7 @@ import {
   readVaultCryptoMaterial,
   supabaseServiceHeaders,
 } from "./crypto.mjs";
+import { normalizeConsentEmail } from "./validation.mjs";
 
 const NOTIFICATION_DELIVERY_WORKER_IMPLEMENTED = true;
 
@@ -178,7 +179,7 @@ Deno.serve(async (request: Request) => {
         cryptoStatus?.lookupKeyConfigured === true &&
         workerScheduled,
       );
-      return json({ ready }, 200, corsOrigin);
+      return json({ ready, registrationReady: ready }, 200, corsOrigin);
     }
 
     const contactId = url.searchParams.get("contact") || "";
@@ -210,19 +211,17 @@ Deno.serve(async (request: Request) => {
 
   // Do not collect contacts or send verification mail until the actual
   // consent-aware delivery worker is implemented and its provider is ready.
-  if (!NOTIFICATION_DELIVERY_WORKER_IMPLEMENTED || !config.emailProviderConfigured) {
+  if (
+    !NOTIFICATION_DELIVERY_WORKER_IMPLEMENTED ||
+    !config.emailProviderConfigured ||
+    !(await isNotificationWorkerScheduled(config))
+  ) {
     return json({ error: "NOTIFICATION_DELIVERY_NOT_CONFIGURED" }, 503, corsOrigin);
   }
 
   const cryptoMaterial = await getCryptoMaterial(config);
   if (!cryptoMaterial) {
     return json({ error: "NOTIFICATION_CRYPTO_NOT_CONFIGURED" }, 503, corsOrigin);
-  }
-
-  const authorization = request.headers.get("authorization") || "";
-  const accessToken = authorization.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() || "";
-  if (!accessToken || accessToken.length > 4096) {
-    return json({ error: "UNAUTHORIZED" }, 401, corsOrigin);
   }
 
   let body: Record<string, unknown>;
@@ -240,20 +239,9 @@ Deno.serve(async (request: Request) => {
     return json({ error: "INVALID_UPLOAD_ID" }, 400, corsOrigin);
   }
 
-  let identityResponse: Response;
-  try {
-    identityResponse = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
-      headers: { Authorization: "Bearer " + accessToken },
-      signal: AbortSignal.timeout(10000),
-    });
-  } catch {
-    return json({ error: "GOOGLE_IDENTITY_UNAVAILABLE" }, 503, corsOrigin);
-  }
-  if (!identityResponse.ok) return json({ error: "GOOGLE_TOKEN_REJECTED" }, 401, corsOrigin);
-  const identity = await identityResponse.json().catch(() => null);
-  const email = typeof identity?.email === "string" ? identity.email.trim().toLowerCase() : "";
-  if (identity?.email_verified !== true || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return json({ error: "VERIFIED_GOOGLE_EMAIL_REQUIRED" }, 403, corsOrigin);
+  const email = normalizeConsentEmail(body.email);
+  if (!email) {
+    return json({ error: "INVALID_EMAIL" }, 400, corsOrigin);
   }
 
   const verificationToken = crypto.getRandomValues(new Uint8Array(32));
@@ -286,6 +274,9 @@ Deno.serve(async (request: Request) => {
   }
   if (!registration.ok) return json({ error: "CONTACT_REGISTRATION_FAILED" }, 502, corsOrigin);
   const registered = await registration.json().catch(() => null);
+  if (registered === null) {
+    return json({ error: "VERIFICATION_RATE_LIMITED" }, 429, corsOrigin);
+  }
   const contactId = typeof registered === "string" ? registered : "";
   if (!/^[0-9a-f-]{36}$/i.test(contactId)) {
     return json({ error: "CONTACT_REGISTRATION_INVALID" }, 502, corsOrigin);

@@ -2946,16 +2946,18 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
   const [isIntroDocking, setIsIntroDocking] = useState(false);
   const [isUploadPage, setIsUploadPage] = useState(initialUpload);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
-  const [notificationDeliveryAvailable, setNotificationDeliveryAvailable] = useState(false);
+  const [notificationConsentAvailable, setNotificationConsentAvailable] = useState(false);
   const [notificationConsent, setNotificationConsent] = useState(false);
+  const [notificationEmail, setNotificationEmail] = useState("");
   useEffect(() => {
     let cancelled = false;
     fetch("https://sctuuheqwwylptshfqlc.supabase.co/functions/v1/notification-consent?status=1", {
       headers: { Accept: "application/json" },
+      cache: "no-store",
     }).then((response) => response.ok ? response.json() : null).then((result) => {
-      if (!cancelled) setNotificationDeliveryAvailable(result?.ready === true);
+      if (!cancelled) setNotificationConsentAvailable(result?.registrationReady === true);
     }).catch(() => {
-      if (!cancelled) setNotificationDeliveryAvailable(false);
+      if (!cancelled) setNotificationConsentAvailable(false);
     });
     return () => { cancelled = true; };
   }, []);
@@ -5477,15 +5479,17 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
         // duplicate "published" key from blocking a retry.
         publishedKeysRef.current.delete(publishKey);
         setStatus(`Ready. Animations found: ${animationNames.length}. Upload failed: ${finalProgress.error || "publishing error"}`);
-      } else if (notificationConsent && googleIdToken) {
+      } else if (notificationConsent && notificationEmail.trim()) {
         try {
           const response = await fetch("https://sctuuheqwwylptshfqlc.supabase.co/functions/v1/notification-consent", {
             method: "POST",
-            headers: {
-              Authorization: `Bearer ${googleIdToken}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ consent: true, purpose: "upload_status", uploadId }),
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              consent: true,
+              purpose: "upload_status",
+              uploadId,
+              email: notificationEmail.trim(),
+            }),
           });
           const result = await response.json().catch(() => ({}));
           if (response.ok && result.alreadyVerified) {
@@ -5499,6 +5503,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
           setStatus("Upload complete. Email notification setup is unavailable; your upload is safe.");
         } finally {
           setNotificationConsent(false);
+          setNotificationEmail("");
         }
       }
     } catch (nextError) {
@@ -6394,15 +6399,26 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
                         files may be analyzed by automated systems and used as learning, testing, and reference material for
                         AI animator agents. Personal account data is not sold or shared for unrelated marketing.
                       </p>
-                      {googleUser && notificationDeliveryAvailable && googleIdToken && (
-                        <label className="upload-notification-consent">
+                      {notificationConsentAvailable && (
+                        <div className="upload-notification-consent">
+                          <label className="upload-notification-consent-choice">
+                            <input
+                              type="checkbox"
+                              checked={notificationConsent}
+                              onChange={(event) => setNotificationConsent(event.target.checked)}
+                            />
+                            <span>Email me about this upload. I will verify the address using a one-time link before it can receive status updates.</span>
+                          </label>
                           <input
-                            type="checkbox"
-                            checked={notificationConsent}
-                            onChange={(event) => setNotificationConsent(event.target.checked)}
+                            type="email"
+                            value={notificationEmail}
+                            onChange={(event) => setNotificationEmail(event.target.value)}
+                            placeholder="Email address"
+                            autoComplete="email"
+                            maxLength={254}
+                            aria-label="Email address for upload status notifications"
                           />
-                          <span>Email me when this upload is ready. A confirmation link will be sent to {googleUser.email}; no email is stored until I confirm.</span>
-                        </label>
+                        </div>
                       )}
                       {googleUser && (
                         <span className="portfolio-upload-status" title={googleUser.email}>
