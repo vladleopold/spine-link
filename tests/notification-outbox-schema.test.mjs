@@ -29,7 +29,7 @@ test('outbox deduplicates upload events and requires a commit receipt for files_
 
 test('outbox claim uses row locks and a bounded retry lease', () => {
   assert.match(migration, /FOR UPDATE SKIP LOCKED/i);
-  assert.match(migration, /locked_until/i);
+  assert.match(migration, /locked_until/i);\n  assert.match(migration, /lease_token\\s+uuid/i);\n  assert.match(migration, /lease_token\\s*=\\s*gen_random_uuid\\(\\)/i);\n  assert.match(migration, /lease_token\\s*=\\s*p_lease_token/i);\n  assert.match(migration, /worker lease expired at retry limit/i);
   assert.match(migration, /attempt_count/i);
   assert.match(migration, /next_attempt_at/i);
 });
