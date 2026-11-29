@@ -46,7 +46,7 @@ test('preserves per-bone local scale through the actual Spine 3.7 binary to 4.3 
     targetFormat: 'binary',
   });
   assert.equal(converter.detect(sourceBinary.data).format, 'binary');
-  assert.match(converter.detect(sourceBinary.data).version, /^3\\.7(?:\\.|$)/);
+  assert.match(converter.detect(sourceBinary.data).version, /^3\.7(?:\.|$)/);
 
   const convertedResult = await convertLegacySpineAsset(sourceBinary.data, 'skeleton', converter);
   const converted = JSON.parse(convertedResult.buffer.toString('utf8'));
