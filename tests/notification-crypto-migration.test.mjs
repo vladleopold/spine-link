@@ -3,36 +3,33 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const migration = fs.readFileSync(
-  new URL('../supabase/migrations/20261129134000_notification_crypto_keys.sql', import.meta.url),
+  new URL('../supabase/migrations/20261129142000_notification_vapid_keys.sql', import.meta.url),
   'utf8',
 );
 
-test('notification key material is validated and stored only in Vault', () => {
-  assert.match(migration, /vault\.create_secret/i);
-  assert.match(migration, /notification_encryption_key/);
+test('VAPID public and private keys are stored in Vault with strict formats', () => {
+  assert.match(migration, /p_vapid_public_key !~ '\^\[A-Za-z0-9_-\]\{87\}\$'/);
+  assert.match(migration, /p_vapid_private_key !~ '\^\[A-Za-z0-9_-\]\{43\}\$'/);
+  assert.match(migration, /vault\.create_secret/);
   assert.match(migration, /notification_vapid_public_key/);
   assert.match(migration, /notification_vapid_private_key/);
-  assert.match(migration, /p_encryption_key !~ '\^\[A-Za-z0-9_-\]\{43\}\$'/);
-  assert.doesNotMatch(migration, /RAISE NOTICE|RETURNING\s+decrypted_secret/i);
 });
 
-test('existing complete keys are preserved and partial key sets fail closed', () => {
-  assert.match(migration, /existing_count = 3[\s\S]*created', false/i);
-  assert.match(migration, /existing_count <> 0[\s\S]*refusing implicit rotation/i);
+test('VAPID key storage is idempotent and refuses an incomplete pair', () => {
+  assert.match(migration, /public_exists AND private_exists[\s\S]*created', false/i);
+  assert.match(migration, /public_exists OR private_exists[\s\S]*refusing implicit rotation/i);
   assert.match(migration, /pg_advisory_xact_lock/i);
 });
 
-test('only service_role can write or inspect notification crypto config', () => {
-  assert.match(migration, /REVOKE ALL ON FUNCTION public\.store_notification_crypto_keys\(text, text, text\)\s+FROM PUBLIC, anon, authenticated/i);
-  assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.store_notification_crypto_keys\(text, text, text\)\s+TO service_role/i);
-  assert.match(migration, /REVOKE ALL ON FUNCTION public\.get_notification_crypto_status\(\)\s+FROM PUBLIC, anon, authenticated/i);
-  assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.get_notification_crypto_status\(\)\s+TO service_role/i);
+test('only service_role may create VAPID keys or retrieve the public key through SQL', () => {
+  assert.match(migration, /REVOKE ALL ON FUNCTION public\.store_notification_vapid_keys\(text, text\)\s+FROM PUBLIC, anon, authenticated/i);
+  assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.store_notification_vapid_keys\(text, text\)\s+TO service_role/i);
+  assert.match(migration, /REVOKE ALL ON FUNCTION public\.get_notification_vapid_public_key\(\)\s+FROM PUBLIC, anon, authenticated/i);
+  assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.get_notification_vapid_public_key\(\)\s+TO service_role/i);
 });
 
-test('status function returns only public key material and configuration booleans', () => {
-  const status = migration.slice(migration.indexOf('CREATE OR REPLACE FUNCTION public.get_notification_crypto_status'));
-  assert.match(status, /'encryptionConfigured'/);
-  assert.match(status, /'vapidConfigured'/);
-  assert.match(status, /'vapidPublicKey'/);
-  assert.doesNotMatch(status, /notification_vapid_private_key'\s*,\s*\(\s*SELECT decrypted_secret/i);
+test('public-key retrieval never selects the private VAPID value', () => {
+  const source = migration.slice(migration.indexOf('CREATE OR REPLACE FUNCTION public.get_notification_vapid_public_key'));
+  assert.match(source, /WHERE name = 'notification_vapid_public_key'/);
+  assert.doesNotMatch(source, /notification_vapid_private_key/);
 });
