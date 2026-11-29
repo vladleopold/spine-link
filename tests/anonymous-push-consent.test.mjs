@@ -70,3 +70,20 @@ test('cache cleanup preserves the independently opted-in push service worker', (
   assert.match(main, /notification-sw\.js/);
   assert.match(main, /isNotificationWorker \? Promise\.resolve\(false\) : registration\.unregister\(\)/);
 });
+
+
+test('trusted push manager supports bulk revocation when an anonymous recovery key is revoked', () => {
+  assert.match(manager, /operation !== "revoke-uploads"/);
+  assert.match(manager, /revoke_notification_push_uploads/);
+  assert.match(manager, /p_upload_ids:\s*uploadIds/);
+});
+
+test('revoking the recovery key also unsubscribes this browser push endpoint', () => {
+  const start = app.indexOf('const revokeAnonymousRecoveryKey');
+  const end = app.indexOf('const recoverAnonymousLibrary', start);
+  assert.ok(start >= 0 && end > start);
+  const handler = app.slice(start, end);
+  assert.match(handler, /getRegistration\(["']\/["']\)/);
+  assert.match(handler, /pushManager\.getSubscription\(\)/);
+  assert.match(handler, /subscription\?\.unsubscribe\(\)/);
+});
