@@ -21,8 +21,8 @@ test('real anniu 2.1.27 conversion loads in Spine 3.8, exposes all clips and ren
       response.end(`<!doctype html><html><head><link rel="stylesheet" href="/runtime.css"></head><body><div id="player" style="width:800px;height:600px"></div><script src="/runtime.js"></script><script>
         window.__load = { status: 'pending' };
         try {
-          if (typeof SpinePlayer !== 'function') throw new Error('SpinePlayer global is unavailable');
-          window.__spinePlayer = new SpinePlayer('player', {
+          if (typeof spine === 'undefined' || typeof spine.SpinePlayer !== 'function') throw new Error('spine.SpinePlayer runtime export is unavailable');
+          window.__spinePlayer = new spine.SpinePlayer('player', {
           jsonUrl: '/anniu.json',
           atlasUrl: '/anniu.atlas',
           animation: 'animation',
