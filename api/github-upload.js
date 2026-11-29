@@ -24,6 +24,7 @@ import { metricCountsForIds, parseMetricsJson, sanitizeMetricId, sanitizeMetricI
 import { appendAssetVersion, assetVersionForEntry } from '../lib/asset-version.js';
 import { inspectRuntimeAssetBundle, inspectRuntimeAssetSet } from '../lib/runtime-acceptance.js';
 import { isValidSpineAtlasHeader } from '../lib/spine-atlas-integrity.js';
+import { enqueueFilesReadyNotification } from '../lib/notification-outbox-client.js';
 
 const CENSORSHIP_FILE = 'library/censorship.json';
 
@@ -1158,6 +1159,41 @@ async function commitGitHubChanges(settings, { writes, stagedBlobs = [], deletio
 
 // Receipts for the batch commit: one commit covers every path, so the per-file
 // identity is the blob sha the client hashes back into its source proof.
+async function enqueueFilesReadyAfterCommit(settings, commit, indexPath, uploadId) {
+  if (!process.env.SUPABASE_URL && !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    return { queued: false, reason: 'not_configured' };
+  }
+  try {
+    const commitSha = String(commit?.sha || '');
+    const treeSha = String(commit?.tree?.sha || '');
+    if (!/^[a-f0-9]{40}$/i.test(commitSha) || !/^[a-f0-9]{40}$/i.test(treeSha)) {
+      throw new Error('GitHub did not return a verified commit/tree receipt');
+    }
+    // Walk one tree level at a time. Recursive Git Trees responses are
+    // truncated for large repositories; a shallow path walk remains complete.
+    const parts = indexPath.split('/').filter(Boolean);
+    let currentTreeSha = treeSha;
+    let indexSha = '';
+    for (let position = 0; position < parts.length; position += 1) {
+      const tree = await githubApi(settings, 'GET',
+        '/repos/' + settings.owner + '/' + settings.repo + '/git/trees/' + currentTreeSha);
+      const item = (Array.isArray(tree?.tree) ? tree.tree : [])
+        .find(candidate => candidate?.path === parts[position]);
+      if (!item) break;
+      if (position === parts.length - 1 && item.type === 'blob') indexSha = String(item.sha || '');
+      else if (item.type === 'tree') currentTreeSha = String(item.sha || '');
+      else break;
+    }
+    if (!/^[a-f0-9]{40}$/i.test(indexSha)) {
+      throw new Error('Committed library index blob receipt is missing');
+    }
+    return await enqueueFilesReadyNotification({ uploadId, commitSha, indexSha });
+  } catch (error) {
+    console.error('[UPLOAD] files_ready outbox enqueue failed:', String(error?.message || error).slice(0, 500));
+    return { queued: false, reason: 'enqueue_failed' };
+  }
+}
+
 function publicBatchReceipts(commit, writes) {
   const commitSha = String(commit?.sha || '');
   const commitUrl = String(commit?.html_url || '');
@@ -1611,6 +1647,9 @@ export default async function handler(request, response) {
           ? await dispatchSpineProjectExport(settings, nextEntry, origin)
           : { status: 'unavailable', error: 'Spine Editor export disabled' }
         : await dispatchSpineExportWebm(settings, nextEntry, origin);
+      const notificationQueue = await enqueueFilesReadyAfterCommit(
+        settings, commit, indexPath, uploadId,
+      );
       if (dispatch?.status === 'failed') {
         console.error('[UPLOAD] Preview dispatch failed for committed upload', uploadId,
           String(dispatch.error || '').slice(0, 300));
@@ -1618,6 +1657,7 @@ export default async function handler(request, response) {
       return response.status(200).json({
         ok: true, path: workPath, indexed: true,
         dispatch,
+        notificationQueue,
         requiresSpineExport: isEditorProject,
         files: prepared.receipts.map((item, i) => ({ ...item, name: relativeFiles[i] })),
         github: { commitSha: String(commit?.commit?.sha || commit?.sha || '') },
@@ -2069,8 +2109,12 @@ export default async function handler(request, response) {
           writes.filter((write) => assetPaths.includes(write.path))),
       ];
 
+      let notificationQueue = { queued: false, reason: 'not_applicable' };
       if (finalize && nextEntry) {
         dispatch = await dispatchSpineExportWebm(settings, nextEntry, origin);
+        notificationQueue = await enqueueFilesReadyAfterCommit(
+          settings, commit, joinRepoPath(settings.basePath, 'index.json'), String(nextEntry.id || ''),
+        );
       }
 
       return response.status(200).json({
@@ -2080,6 +2124,7 @@ export default async function handler(request, response) {
         anchor,
         dataScience,
         dispatch,
+        notificationQueue,
         receipts,
         github: { commitSha: String(commit?.sha || ''), commitUrl: String(commit?.html_url || '') },
       });
