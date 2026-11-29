@@ -23,7 +23,7 @@ test('converts Spine 3.7 binary skeleton data to Spine 4.3 JSON', async () => {
   assert.deepEqual(converter.optionsSeen, {
     targetVersion: '4.3',
     targetFormat: 'json',
-    failOnLoss: true,
+    
   });
 });
 
@@ -36,7 +36,7 @@ test('rejects any conversion result that reports data loss', async () => {
     convertLegacySpineAsset(new Uint8Array([1, 2, 3]), 'skeleton', converter),
     /rejected lossy output \(1 loss events; max impact: pose\)/,
   );
-  assert.equal(converter.optionsSeen.failOnLoss, true);
+  assert.equal(converter.optionsSeen.failOnLoss, undefined, 'conversion must return the full report before policy rejection');
 });
 
 test('converts a legacy atlas to the matching Spine 4.3 atlas format', async () => {
