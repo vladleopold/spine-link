@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { chromium } from 'playwright';
 import { createProductionSmokeMetricsResponse } from '../scripts/lib/production-smoke-metrics.mjs';
 
@@ -93,7 +94,7 @@ async function openAndWait(id, query = '') {
 }
 
 try {
-  const binaryState = await openAndWait(binaryId);
+  const binaryState = await openAndWait(binaryId, '?animation=__SPINE_AUTO__');
   console.log('SPINE37_BINARY_STATE', JSON.stringify(binaryState));
   assert.ok(binaryState.version.startsWith('3.7.'), 'fixture must be a Spine 3.7 source');
   assert.equal(binaryState.runtimeOverride, '4.3', 'Spine 3.7 binary must use the converted 4.3 runtime');
@@ -136,6 +137,34 @@ try {
   assert.ok(binaryState.animationCount > 0, 'converted Spine 3.7 skeleton must expose animations');
   assert.equal(binaryState.runtimeScaleX, 1, 'Spine-Link must not apply a runtime skeleton X scale');
   assert.equal(binaryState.runtimeScaleY, 1, 'Spine-Link must not apply a runtime skeleton Y scale');
+
+  const binaryAnimationNames = (await page.locator('#animation-menu button').allTextContents())
+    .map(name => name.trim()).filter(Boolean);
+  assert.ok(binaryState.animation,
+    'Spine 3.7 automatic animation selection must resolve to a real track');
+  assert.ok(binaryAnimationNames.includes(binaryState.animation),
+    'Selected Spine 3.7 animation must exist in the player menu: ' +
+      JSON.stringify({selected:binaryState.animation,available:binaryAnimationNames}));
+  const binaryCanvas = page.locator('#player canvas').first();
+  await binaryCanvas.waitFor({state:'visible',timeout:15000});
+  const binaryCanvasDimensions = await binaryCanvas.evaluate(element => ({
+    width:element.width,height:element.height
+  }));
+  assert.ok(binaryCanvasDimensions.width > 100 && binaryCanvasDimensions.height > 100,
+    'Spine 3.7 canvas must have a real render surface: ' + JSON.stringify(binaryCanvasDimensions));
+  const binaryFrameA = await binaryCanvas.screenshot();
+  await page.waitForTimeout(1400);
+  const binaryFrameB = await binaryCanvas.screenshot();
+  const binaryFrameHashA = createHash('sha256').update(binaryFrameA).digest('hex');
+  const binaryFrameHashB = createHash('sha256').update(binaryFrameB).digest('hex');
+  assert.notEqual(binaryFrameHashA,binaryFrameHashB,
+    'Spine 3.7 animation ' + binaryState.animation + ' must visibly advance between canvas frames');
+  console.log('SPINE37_REAL_PLAYBACK_FRAMES',JSON.stringify({
+    animation:binaryState.animation,
+    dimensions:binaryCanvasDimensions,
+    frameA:binaryFrameHashA,
+    frameB:binaryFrameHashB
+  }));
 
   const unityState = await openAndWait(unityTextAssetId, '?animation=__SPINE_AUTO__');
   console.log('SPINE_UNITY_TEXTASSET_STATE', JSON.stringify(unityState));
