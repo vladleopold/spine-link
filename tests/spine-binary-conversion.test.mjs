@@ -93,6 +93,7 @@ test('accepts only the documented playback-identical Spine 3.7 skeleton scale ap
   assert.equal(result.reportedLossCount, 3, 'preserve the converter diagnostics without hiding them');
   assert.equal(result.reportedMaxImpact, 'control');
   assert.equal(result.acceptedControlCount, 3);
+  assert.equal(result.reportedLossCount, result.lossCount + result.acceptedControlCount);
   assert.deepEqual(result.report, report);
 
   // The stable code itself defines severity; some converter bindings omit
