@@ -147,7 +147,14 @@ test('subscription decryption happens only inside the service-role RPC', () => {
   assert.match(migration, /vault\.decrypted_secrets/);
   assert.match(migration, /notification_encryption_key/);
   assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.claim_notification_push_deliveries[\s\S]*TO service_role/);
+  assert.match(migration, /REVOKE ALL ON TABLE public\\.notification_push_deliveries FROM PUBLIC, anon, authenticated/);
   assert.match(migration, /FROM PUBLIC, anon, authenticated/);
+});
+
+test('outbox completion rejects an expired outer lease', () => {
+  const finishStart = migration.indexOf('CREATE OR REPLACE FUNCTION public.finish_push_notification_outbox');
+  const finishBlock = migration.slice(finishStart);
+  assert.match(finishBlock, /item\.lease_token = p_lease_token\s+AND item\.locked_until > now\(\)/);
 });
 
 test('VAPID private material and delivery state RPCs are service-role-only', () => {
