@@ -148,7 +148,9 @@ Deno.serve(async (request: Request) => {
       },
       email: {
         providerConfigured: emailProviderConfigured,
-        ready: false,
+        workerImplemented: true,
+        scheduled: workerScheduled,
+        ready: emailProviderConfigured && encryptionConfigured && lookupHmacConfigured && workerScheduled,
       },
     },
   });
