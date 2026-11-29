@@ -401,26 +401,27 @@ test('first eligible embedded-batch poster is preloaded when initial cards are b
   }
 });
 
-test('production deploys are queued instead of cancelled by later workflow_run completions',()=>{
+test('production deploy verification waits on the exact Vercel Git Integration commit status',()=>{
   const workflow=fs.readFileSync(new URL('../.github/workflows/vercel-deploy-and-alias.yml',import.meta.url),'utf8');
+  const statusScript=fs.readFileSync(new URL('../scripts/vercel-git-deployment-status.mjs',import.meta.url),'utf8');
   assert.match(workflow,/concurrency:\s*\n\s+group:\s*spine-link-production\s*\n\s+cancel-in-progress:\s*false/,
-    'a later skipped/failed workflow_run must not cancel an already validated deployment');
+    'a later workflow_run must not cancel an already validated production verification');
   assert.match(workflow,/github\.event\.workflow_run\.conclusion == 'success' && github\.event\.workflow_run\.head_branch == 'main'/,
-    'only successful main-branch CI may deploy');
+    'only successful main-branch CI may trigger production verification');
   assert.match(workflow,/Ensure source has not changed since the successful CI run/,
-    'queued deploys must still reject stale tested source');
-  assert.match(workflow,/commits\/\$deploy_sha\/status/,
-    'deduplication must inspect the exact source commit, not a workflow conclusion');
-  assert.match(workflow,/context == "Vercel" and \.state == "success"/,
-    'only an explicit successful Vercel production status may deduplicate a commit');
-  assert.ok(workflow.indexOf('context == "Vercel"') < workflow.indexOf('latest_failure='),
-    'an already-deployed commit must be recognized before applying the 24-hour quota cooldown');
+    'verification must reject stale tested source');
+  assert.match(workflow,/node scripts\/vercel-git-deployment-status\.mjs/,
+    'workflow must wait for Vercel Git Integration before production smoke checks');
+  assert.match(statusScript,/commits\/' \+ sha \+ '\/status/,
+    'deployment lookup must use the exact source commit SHA');
+  assert.match(statusScript,/item\.context === 'Vercel'/,
+    'only the Vercel deployment status may satisfy the wait');
+  assert.match(statusScript,/dateB - dateA/,
+    'the newest Vercel status must win over stale success statuses');
   assert.match(workflow,/name: Record verified production deployment on commit/,
-    'a production status may be written only after deploy and production smoke steps pass');
+    'a production status may be written only after deploy and smoke steps pass');
   assert.match(workflow,/statuses:\s*write/,
-    'the deploy workflow needs permission to record its verified production status');
-  assert.doesNotMatch(workflow,/last_success=.*status=success/,
-    'a skipped workflow run must never be mistaken for a production deployment');
+    'the workflow needs permission to record its verified production status');
 });
 
 test('preview sidebar keeps all supporting panels below the animation picker on desktop',()=>{
