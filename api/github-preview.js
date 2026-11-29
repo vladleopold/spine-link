@@ -151,6 +151,46 @@ function cleanPublicText(value = '', maxLength = 120) {
   return String(value).trim().slice(0, maxLength);
 }
 
+export function publicProjectSourceImageHtml(origin, uploadPath, entry = {}, title = 'Spine project') {
+  const basePath = cleanRepoPath(uploadPath);
+  const baseParts = basePath.split('/');
+  if (
+    baseParts.length !== 2 ||
+    !/^library(?:_\\d+)?$/i.test(baseParts[0]) ||
+    !/^[a-z0-9][a-z0-9._-]{0,180}$/i.test(baseParts[1])
+  ) return '';
+
+  const projectStem = basename(entry?.projectFile || '').replace(/\\.spine$/i, '').trim().toLowerCase();
+  if (!projectStem) return '';
+
+  const files = Array.isArray(entry?.files) ? entry.files : [];
+  const texturePaths = files
+    .map((file) => cleanRepoPath(typeof file === 'string' ? file : file?.path || file?.name || ''))
+    .filter((path) => {
+      const parts = path.split('/');
+      return (
+        parts.length >= 2 &&
+        parts[0].toLowerCase() === 'images' &&
+        parts.every((part) => part && part !== '.' && part !== '..' && !/[\\\\\\0-\\x1f]/.test(part)) &&
+        /\\.(png|jpe?g|webp)$/i.test(basename(path))
+      );
+    });
+
+  const selected = texturePaths.find((path) =>
+    basename(path).replace(/\\.[^.]+$/, '').trim().toLowerCase() === projectStem
+  );
+  if (!selected) return '';
+
+  const imagePath = joinRepoPath(basePath, selected);
+  const imageUrl = assetUrlForRepoPath(origin, imagePath, assetVersionForEntry(entry, selected));
+  if (!imageUrl) return '';
+
+  return `<figure class="source-project-preview">
+<img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(cleanPublicText(title, 120))} source texture" loading="lazy" decoding="async">
+<figcaption>Static source texture preview — not an animated Spine player.</figcaption>
+</figure>`;
+}
+
 export function publicProjectConversionMessage(entry = {}) {
   const status = String(entry?.conversionStatus || 'pending');
   if (status === 'pending' || status === 'running') {
@@ -3249,16 +3289,19 @@ async function createDynamicPreview(settings, uploadPath, origin, knownEntryReco
     const projectFile = String(entry?.projectFile || 'project.spine');
     const download = `${origin}/assets/${encodeRepoPath(joinRepoPath(uploadPath, projectFile))}`;
     const message = publicProjectConversionMessage(entry);
-    const title = escapeHtml(cleanPublicText(entry?.title || entryId || 'Spine project'));
+    const projectTitle = cleanPublicText(entry?.title || entryId || 'Spine project');
+    const title = escapeHtml(projectTitle);
+    const sourceImage = publicProjectSourceImageHtml(origin, uploadPath, entry, projectTitle);
     return {
       html: `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} | Spine-Link</title>
 <meta name="robots" content="noindex,follow">
 ${waiting ? '<meta http-equiv="refresh" content="15">' : ''}
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#08131d;color:#ecffff;font:16px/1.5 system-ui}main{max-width:570px;padding:32px;border:1px solid #41646b;border-radius:18px;background:#0b202d}a{color:#76e9d4}small{color:#a0b9c0}h1{font-size:25px}</style>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#08131d;color:#ecffff;font:16px/1.5 system-ui}main{width:min(730px,calc(100% - 32px));box-sizing:border-box;padding:32px;border:1px solid #41646b;border-radius:18px;background:#0b202d}a{color:#76e9d4}small{color:#a0b9c0}h1{font-size:25px}.source-project-preview{margin:20px 0;padding:12px;border:1px solid #284955;border-radius:12px;background:#081822}.source-project-preview img{display:block;max-width:100%;max-height:min(54vh,520px);margin:auto;object-fit:contain}.source-project-preview figcaption{margin-top:10px;color:#a0b9c0;font-size:13px}</style>
 </head><body><main><p><a href="/">Spine-Link</a></p><h1>${title}</h1>
 <p>${escapeHtml(message)}</p>
+${sourceImage}
 <p><small>Source: ${escapeHtml(projectFile)} + images/</small></p>
 <p><a href="${escapeHtml(download)}">Download original .spine</a></p>
 ${waiting ? '<small>This page will refresh when the editor export finishes.</small>' : '<small>Only licensed Spine Editor can export a project to playable JSON/SKEL and atlas.</small>'}
