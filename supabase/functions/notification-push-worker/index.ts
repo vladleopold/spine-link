@@ -373,7 +373,7 @@ Deno.serve(async (request: Request) => {
   try {
     claimed = await rpc<OutboxItem[]>(
       credentials,
-      "claim_notification_outbox",
+      "claim_push_notification_outbox",
       {
         p_limit: MAX_OUTBOX_ITEMS,
         p_lease_seconds: LEASE_SECONDS,
