@@ -30,7 +30,7 @@ test('worker authenticates a Vault token before reporting provider configuration
   assert.match(worker, /verify_notification_worker_token/);
   assert.match(worker, /SUPABASE_SECRET_KEYS/);
   assert.match(worker, /apikey:\s*serverKey\.key/);
-  assert.match(worker, /if\s*\(serverKey\.legacyJwt\)[\s\S]*authHeaders\.Authorization\s*=\s*`Bearer \$\{serverKey\.key\}`/i);
+  assert.match(worker, /if\s*\(serverKey\.legacyJwt\)[\s\S]*authHeaders\.Authorization\s*=\s*"Bearer "\s*\+\s*serverKey\.key/i);
 });
 
 test('preflight exposes presence booleans only and never reads outbox rows', () => {
@@ -41,7 +41,8 @@ test('preflight exposes presence booleans only and never reads outbox rows', () 
   assert.doesNotMatch(worker, /JSON\.stringify\([^)]*(?:resendKey|encryptionKey|vapidPrivateKey)/i);
 });
 
-test('email and web push require encryption material as well as provider configuration', () => {
-  assert.match(worker, /resendKey && fromAddress && encryptionKey/);
-  assert.match(worker, /vapidPublicKey && vapidPrivateKey && vapidSubject && encryptionKey/);
+test('email and web push require Vault encryption and provider configuration', () => {
+  assert.match(worker, /notification_worker_crypto_status/);
+  assert.match(worker, /resendKey && fromAddress && encryptionConfigured/);
+  assert.match(worker, /vapidPublicConfigured && vapidPrivateConfigured && vapidSubject && encryptionConfigured/);
 });
