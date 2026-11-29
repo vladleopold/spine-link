@@ -2359,7 +2359,7 @@ export default async function handler(request, response) {
 
     if (action === 'get-notification-vapid-public-key') {
       response.setHeader('Cache-Control', 'public, max-age=300');
-      const supabaseUrl = String(process.env.SUPABASE_URL || 'https://sctuuheqwwylptshfqlc.supabase.co').replace(/\\/+$/, '');
+      const supabaseUrl = String(process.env.SUPABASE_URL || 'https://sctuuheqwwylptshfqlc.supabase.co').replace(/\/+$/, '');
       const publicKeyResponse = await fetch(supabaseUrl + '/functions/v1/notification-vapid-public-key', {
         method: 'GET',
         headers: { Accept: 'application/json' },
@@ -2404,7 +2404,7 @@ export default async function handler(request, response) {
         return response.status(400).json({ error: 'Explicit push consent is required' });
       }
 
-      const supabaseUrl = String(process.env.SUPABASE_URL || 'https://sctuuheqwwylptshfqlc.supabase.co').replace(/\\/+$/, '');
+      const supabaseUrl = String(process.env.SUPABASE_URL || 'https://sctuuheqwwylptshfqlc.supabase.co').replace(/\/+$/, '');
       let affected = 0;
       for (let index = 0; index < uploadIds.length; index += 100) {
         const manageResponse = await fetch(supabaseUrl + '/functions/v1/notification-push-subscription', {
