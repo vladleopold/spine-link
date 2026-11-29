@@ -31,7 +31,8 @@ test('licensed production E2E is scheduled and manually dispatchable, never PR-t
 
 test('licensed E2E isolates concurrent production runs and cleans each temporary upload', () => {
   assert.match(workflow, /permissions:\n  contents: read/);
-  assert.match(workflow, /group: spine-link-licensed-cloud-e2e-\$\{\{ github\.run_id \}\}/);
+  assert.match(workflow, /group: spine-link-licensed-cloud-e2e(?:\\r?\\n|$)/);
+  assert.doesNotMatch(workflow, /group: spine-link-licensed-cloud-e2e-\\$\\{\\{\\s*github\\.run_id\\s*\\}\\}/);
   assert.match(workflow, /cancel-in-progress: false/);
   assert.match(script, /const id='licensed-e2e-'/);
   assert.match(script, /delete-entry/);
