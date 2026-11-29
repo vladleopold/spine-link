@@ -18,7 +18,7 @@ test('Spine 2.1 JSON previews request a derived 3.8 skeleton while preserving th
 });
 
 test('the browser embeds and calls the strict Spine 2.1 converted-source gate', () => {
-  assert.ok(previewSource.includes('const isSupportedSpinePlayerSource = \${isSupportedSpinePlayerSource.toString()};'));
+  assert.ok(previewSource.includes('const isSupportedSpinePlayerSource = ${isSupportedSpinePlayerSource.toString()};'));
   assert.ok(previewSource.includes('if (!isSupportedSpinePlayerSource('));
   assert.ok(previewSource.includes('activeSet.value.jsonUrl || ""'));
 });
