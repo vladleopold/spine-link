@@ -17,7 +17,7 @@ test('push subscriptions can belong directly to an upload with explicit consent 
 
 test('push subscription registration validates endpoint, keys, purpose and upload scope', () => {
   assert.match(migration, /cardinality\(p_upload_ids\) < 1[\s\S]*cardinality\(p_upload_ids\) > 100/);
-  assert.match(migration, /p_consent_purpose NOT IN \('upload_status', 'recovery'\)/);
+  assert.match(migration, /p_consent_purpose NOT IN \('upload_status', 'recovery', 'all_updates'\)/);
   assert.match(migration, /endpoint_value !~ '\^https:\/\//);
   assert.match(migration, /p256dh_value !~/);
   assert.match(migration, /octet_length\(p_subscription::text\) > 8192/);
