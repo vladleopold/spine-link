@@ -103,7 +103,10 @@
 
   async function postMetric(action, id, currentVisitorId, body) {
     const collectionBasePaths = collectionBasePathsFor([id]);
-    const button = document.querySelector('[data-metric-like][data-metric-id="' + CSS.escape(id) + '"]');
+    let button = null;
+    document.querySelectorAll("[data-metric-like]").forEach((element) => {
+      if (!button && element.dataset.metricId === id) button = element;
+    });
     const config = window.SpineLinkMetricsConfig || {};
     const collectionBasePath = String(body?.collectionBasePath || button?.dataset?.metricBasePath ||
       (String(config.viewId || "") === id ? config.collectionBasePath || "" : "") ||
