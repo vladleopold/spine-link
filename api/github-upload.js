@@ -2424,7 +2424,7 @@ export default async function handler(request, response) {
             operation,
             uploadIds: uploadIds.slice(index, index + 100),
             ...(operation === 'subscribe'
-              ? { subscription: body?.subscription, consent: true, consentPurpose: body?.consentPurpose || 'upload_status' }
+              ? { subscription: body?.subscription, consent: true, consentPurpose: body?.consentPurpose || 'all_updates' }
               : { endpoint: body?.endpoint }),
           }),
         });
