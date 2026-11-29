@@ -19,7 +19,10 @@ WHERE subscription.contact_id = contact.id
     OR subscription.consented_at IS NULL);
 
 ALTER TABLE public.notification_push_subscriptions
-  ALTER COLUMN contact_id DROP NOT NULL;
+  ALTER COLUMN contact_id DROP NOT NULL,
+  ALTER COLUMN upload_id SET NOT NULL,
+  ALTER COLUMN consent_purpose SET NOT NULL,
+  ALTER COLUMN consented_at SET NOT NULL;
 
 ALTER TABLE public.notification_push_subscriptions
   ADD CONSTRAINT notification_push_subscription_scope_check
@@ -74,6 +77,10 @@ BEGIN
   endpoint_value := p_subscription->>'endpoint';
   p256dh_value := p_subscription#>>'{keys,p256dh}';
   auth_value := p_subscription#>>'{keys,auth}';
+
+  IF octet_length(p_subscription::text) > 8192 THEN
+    RAISE EXCEPTION 'push subscription payload is too large' USING ERRCODE = '22023';
+  END IF;
 
   IF endpoint_value IS NULL OR length(endpoint_value) > 2048
      OR endpoint_value !~ '^https://[^[:space:]]+
