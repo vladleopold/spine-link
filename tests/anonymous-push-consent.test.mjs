@@ -85,5 +85,5 @@ test('revoking the recovery key also unsubscribes this browser push endpoint', (
   const handler = app.slice(start, end);
   assert.match(handler, /getRegistration\(["']\/["']\)/);
   assert.match(handler, /pushManager\.getSubscription\(\)/);
-  assert.match(handler, /subscription\\.unsubscribe\\(\\)/);
+  assert.match(handler, /subscription\.unsubscribe\(\)/);
 });
