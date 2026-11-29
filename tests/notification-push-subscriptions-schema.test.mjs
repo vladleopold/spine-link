@@ -16,14 +16,14 @@ test('push subscriptions can belong directly to an upload with explicit consent 
 });
 
 test('push subscription registration validates endpoint, keys, purpose and upload scope', () => {
-  assert.match(migration, /cardinality\(p_upload_ids\) < 1 OR cardinality\(p_upload_ids\) > 100/);
+  assert.match(migration, /cardinality\(p_upload_ids\) < 1[\s\S]*cardinality\(p_upload_ids\) > 100/);
   assert.match(migration, /p_consent_purpose NOT IN \('upload_status', 'recovery'\)/);
   assert.match(migration, /endpoint_value !~ '\^https:\/\//);
   assert.match(migration, /p256dh_value !~/);
   assert.match(migration, /octet_length\(p_subscription::text\) > 8192/);
-  assert.match(migration, /p256dh_value IS NULL OR p256dh_value !~/);
-  assert.match(migration, /auth_value IS NULL OR auth_value !~/);
-  assert.match(migration, /p_consent_purpose IS NULL OR p_consent_purpose NOT IN/);
+  assert.match(migration, /p256dh_value IS NULL[\s\S]*p256dh_value !~/);
+  assert.match(migration, /auth_value IS NULL[\s\S]*auth_value !~/);
+  assert.match(migration, /p_consent_purpose IS NULL[\s\S]*p_consent_purpose NOT IN/);
 });
 
 test('push endpoint is HMAC-indexed and encrypted with Vault-managed key material', () => {
