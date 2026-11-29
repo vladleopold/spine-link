@@ -93,5 +93,5 @@ test('email consent is revalidated after decrypt and immediately before Resend d
   assert.ok(secondGuard > decrypt, 'consent must be checked again after decryption');
   assert.ok(send > secondGuard, 'Resend must not be called before the final consent check');
   assert.match(worker.slice(secondGuard, send), /p_contact_id: delivery\.contact_id/);
-  assert.match(worker.slice(secondGuard, send), /if \(eligible !== true\)/);
+  assert.match(worker.slice(secondGuard, send), /if \((?:still)?Eligible !== true\)/);
 });
