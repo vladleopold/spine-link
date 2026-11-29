@@ -151,6 +151,29 @@ function cleanPublicText(value = '', maxLength = 120) {
   return String(value).trim().slice(0, maxLength);
 }
 
+export function publicProjectConversionMessage(entry = {}) {
+  const status = String(entry?.conversionStatus || 'pending');
+  if (status === 'pending' || status === 'running') {
+    return 'Project uploaded. Waiting for Spine Editor 4.3.26 export.';
+  }
+  if (status === 'ready') {
+    return 'Spine export is marked ready, but its runtime assets were not found.';
+  }
+
+  const conversionError = String(entry?.conversionError || '').trim();
+  const missingAtlasMatch = conversionError.match(
+    /^Runtime validation failed: ([1-9]\\d{0,4}) referenced attachment regions are missing from the atlas$/,
+  );
+  if (status === 'failed' && missingAtlasMatch) {
+    const count = Number(missingAtlasMatch[1]);
+    if (Number.isSafeInteger(count) && count <= 10000) {
+      return `The exported atlas is missing ${count} referenced texture regions. Re-upload the original .spine project with the complete images/ sequence frames.`;
+    }
+  }
+
+  return 'Automatic Spine Editor export is not configured or failed. The source project and images have been preserved.';
+}
+
 function safePublicImage(value = '') {
   const url = String(value).trim();
   return /^https:\/\/[^\s"'<>]+$/i.test(url) || /^data:image\/webp;base64,/i.test(url) ? url : '';
@@ -3218,11 +3241,7 @@ async function createDynamicPreview(settings, uploadPath, origin, knownEntryReco
     const waiting = status === 'pending' || status === 'running';
     const projectFile = String(entry?.projectFile || 'project.spine');
     const download = `${origin}/assets/${encodeRepoPath(joinRepoPath(uploadPath, projectFile))}`;
-    const message = waiting
-      ? 'Project uploaded. Waiting for Spine Editor 4.3.26 export.'
-      : status === 'ready'
-        ? 'Spine export is marked ready, but its runtime assets were not found.'
-        : 'Automatic Spine Editor export is not configured or failed. The source project and images have been preserved.';
+    const message = publicProjectConversionMessage(entry);
     const title = escapeHtml(cleanPublicText(entry?.title || entryId || 'Spine project'));
     return {
       html: `<!doctype html><html lang="en"><head><meta charset="utf-8">
