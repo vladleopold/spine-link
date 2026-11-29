@@ -2363,6 +2363,86 @@ export default async function handler(request, response) {
       });
     }
 
+    if (action === 'get-notification-vapid-public-key') {
+      response.setHeader('Cache-Control', 'public, max-age=300');
+      const supabaseUrl = String(process.env.SUPABASE_URL || 'https://sctuuheqwwylptshfqlc.supabase.co').replace(/\/+$/, '');
+      const publicKeyResponse = await fetch(supabaseUrl + '/functions/v1/notification-vapid-public-key', {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+      });
+      if (!publicKeyResponse.ok) return response.status(503).json({ error: 'Push notifications are not configured' });
+      const publicKeyPayload = await publicKeyResponse.json().catch(() => null);
+      if (!/^[A-Za-z0-9_-]{87}$/.test(String(publicKeyPayload?.publicKey || ''))) {
+        return response.status(503).json({ error: 'Push notifications are not configured' });
+      }
+      return response.status(200).json({ ok: true, publicKey: publicKeyPayload.publicKey });
+    }
+
+    if (action === 'register-anonymous-push-subscription' ||
+        action === 'revoke-anonymous-push-subscription') {
+      response.setHeader('Cache-Control', 'no-store, private');
+      response.setHeader('Pragma', 'no-cache');
+      if (googlePayload?.email) return response.status(400).json({ error: 'Push consent is currently available for anonymous uploads only' });
+      if (!anonymousAccount) throw unauthorized('Anonymous account is required');
+
+      const recoverySecret = normalizeRecoverySecret(body?.recoverySecret);
+      if (!recoverySecret) return response.status(400).json({ error: 'A valid recovery key is required' });
+      const recoveryHash = hashRecoverySecret(recoverySecret);
+      const collections = await libraryCollectionIndexes(settings);
+      const uploadIds = [...new Set(collections.flatMap(collection =>
+        collection.entries
+          .filter(item => {
+            const storedHash = String(item?.ownerRecoveryHash || '').toLowerCase();
+            const expectedHash = String(recoveryHash || '').toLowerCase();
+            return String(item?.ownerAnonId || '').toLowerCase() === anonymousAccount.id.toLowerCase() &&
+              /^[a-f0-9]{64}$/.test(storedHash) &&
+              timingSafeEqual(Buffer.from(storedHash, 'hex'), Buffer.from(expectedHash, 'hex'));
+          })
+          .map(item => String(item?.id || '').trim())
+          .filter(Boolean)
+      ))];
+      if (!uploadIds.length) {
+        return response.status(401).json({ error: 'Recovery key is invalid, revoked, or has no associated uploads' });
+      }
+
+      const operation = action === 'register-anonymous-push-subscription' ? 'subscribe' : 'revoke';
+      if (operation === 'subscribe' && body?.consent !== true) {
+        return response.status(400).json({ error: 'Explicit push consent is required' });
+      }
+
+      const supabaseUrl = String(process.env.SUPABASE_URL || 'https://sctuuheqwwylptshfqlc.supabase.co').replace(/\/+$/, '');
+      let affected = 0;
+      for (let index = 0; index < uploadIds.length; index += 100) {
+        const manageResponse = await fetch(supabaseUrl + '/functions/v1/notification-push-subscription', {
+          method: 'POST',
+          headers: {
+            Authorization: 'Bearer ' + token,
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({
+            operation,
+            uploadIds: uploadIds.slice(index, index + 100),
+            ...(operation === 'subscribe'
+              ? { subscription: body?.subscription, consent: true, consentPurpose: body?.consentPurpose || 'upload_status' }
+              : { endpoint: body?.endpoint }),
+          }),
+        });
+        const managePayload = await manageResponse.json().catch(() => null);
+        if (!manageResponse.ok || !managePayload?.ok) {
+          return response.status(manageResponse.status >= 400 && manageResponse.status < 500 ? manageResponse.status : 502)
+            .json({ error: 'Could not update push consent for the anonymous library' });
+        }
+        affected += Number(operation === 'subscribe'
+          ? managePayload.registeredCount
+          : managePayload.revokedCount) || 0;
+      }
+
+      return response.status(200).json(operation === 'subscribe'
+        ? { ok: true, registeredUploads: affected }
+        : { ok: true, revokedUploads: affected });
+    }
+
     if (action === 'create-anonymous-recovery-key') {
       response.setHeader('Cache-Control', 'no-store, private');
       response.setHeader('Pragma', 'no-cache');
