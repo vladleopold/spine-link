@@ -79,6 +79,17 @@ test('honours a primary GitHub rate-limit reset slightly longer than one hour', 
   assert.deepEqual(sleeps, [3_901_000]);
 });
 
+test('per-action collection settings override the workflow default', () => {
+  assert.match(workflow, /settings:body\?\.settings\?\?settings/);
+  assert.match(workflow, /action:'get-entry'[^]*settings:\{\.\.\.settings,basePath:actualPath\.split\('\\/'\)\[0\]\}/);
+});
+
+test('failed production smoke always attempts to delete its published fixture', () => {
+  assert.match(workflow, /if\(published&&!deleted\)\s*\{[^]*action:'delete-entry'/);
+  assert.match(workflow, /Unable to delete failed test upload/);
+  assert.match(workflow, /update-entry-visibility/);
+});
+
 test('production outbox smoke has a full primary-rate-limit reset budget', () => {
   assert.match(workflow, /retryRateLimitedE2EAction\('background-finalize-fast'/);
   assert.match(workflow, /maxAttempts:5/);
