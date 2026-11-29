@@ -96,7 +96,7 @@ try {
   assert.equal(binaryState.runtimeOverride, '4.3', 'Spine 3.7 binary must use the converted 4.3 runtime');
   assert.match(binaryState.jsonUrl, /B507201\.skel\.json/);
   assert.match(binaryState.atlasUrl, /B507201\.atlas\.txt\.spine43/);
-  const responses = await Promise.all(conversionResponses);
+  let responses = await Promise.all(conversionResponses);
   console.log('SPINE37_CONVERSION_ASSET_RESPONSES', JSON.stringify(responses));
   console.log('SPINE37_CONVERSION_REQUEST_FAILURES', JSON.stringify(conversionRequestFailures));
   console.log('SPINE37_BROWSER_ERRORS', JSON.stringify(pageErrors));
