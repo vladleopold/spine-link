@@ -4911,7 +4911,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
         recoverySecret,
         subscription: subscription.toJSON(),
         consent: true,
-        consentPurpose: "upload_status",
+        consentPurpose: "all_updates",
       });
       setRecoveryStatus(`Push notifications enabled for ${Number(result.registeredUploads) || 0} upload(s).`);
       setIsPushConsentChecked(false);
@@ -6788,7 +6788,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
                     onChange={(event) => setIsPushConsentChecked(event.currentTarget.checked)}
                     disabled={isRecoveryLoading}
                   />
-                  I consent to push notifications about my upload status.
+                  I consent to upload-status and recovery push notifications.
                 </label>
                 <div className="anonymous-recovery-actions">
                   <button
