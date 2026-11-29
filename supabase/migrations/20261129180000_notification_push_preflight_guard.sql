@@ -1,6 +1,7 @@
 -- Revalidate Push consent after endpoint decryption and immediately before provider I/O.
 -- A revoke that wins before this RPC atomically kills the pending receipt.
--- Network delivery already initiated before a concurrent revoke cannot be recalled.
+-- This narrows but cannot eliminate the external-provider race: a request concurrent
+-- with revocation may already be in flight and cannot be recalled.
 
 CREATE OR REPLACE FUNCTION public.notification_push_subscription_is_eligible(
   p_outbox_id uuid,
