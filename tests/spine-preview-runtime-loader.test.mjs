@@ -7,7 +7,7 @@ const assetSource = readFileSync(new URL('../api/github-asset.js', import.meta.u
 
 
 test('Spine 2.1 JSON previews request a derived 3.8 skeleton while preserving the source asset', () => {
-  assert.ok(previewSource.includes("import { runtimeVersionOverrideForSpineSkeleton, selectSpineRuntimeSkeleton }"));
+  assert.ok(previewSource.includes("import { isSupportedSpinePlayerSource, runtimeVersionOverrideForSpineSkeleton, selectSpineRuntimeSkeleton }"));
   assert.ok(previewSource.includes("['spine21-json-adapter-v1']"));
   assert.ok(previewSource.includes("path: `${skeleton.path}.spine38`"));
   assert.ok(previewSource.includes('&spineRuntime=2.1-to-3.8'));
@@ -15,6 +15,12 @@ test('Spine 2.1 JSON previews request a derived 3.8 skeleton while preserving th
   assert.ok(assetSource.includes('convertSpine21JsonBuffer(buffer)'));
   assert.ok(assetSource.includes("response.status(422).send"));
   assert.ok(assetSource.includes('SPINE_21_CONVERSION_UNSUPPORTED'));
+});
+
+test('the browser embeds and calls the strict Spine 2.1 converted-source gate', () => {
+  assert.ok(previewSource.includes('const isSupportedSpinePlayerSource = ${isSupportedSpinePlayerSource.toString()};'));
+  assert.ok(previewSource.includes('if (!isSupportedSpinePlayerSource('));
+  assert.ok(previewSource.includes('activeSet.value.jsonUrl || ""'));
 });
 
 test('Spine 3.8 previews use the same-origin official runtime and compatible atlas response', () => {
