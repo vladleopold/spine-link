@@ -69,6 +69,14 @@ test('push and email recipients share one outbox lease; no channel short-circuit
   assert.match(worker, /skip_notification_push_delivery/);
 });
 
+test('email delivery can proceed when Web Push VAPID credentials are absent', () => {
+  assert.match(worker, /vapid: VapidCredentials \| null/);
+  assert.match(worker, /if \(!vapid\)[\s\S]{0,160}pushPending\+\+/);
+  assert.match(worker, /get_notification_vapid_credentials/);
+  assert.match(worker, /catch \{\s*vapidRows = \[\];\s*\}/);
+  assert.doesNotMatch(worker, /VAPID_CREDENTIALS_UNAVAILABLE/);
+});
+
 test('consent collection is enabled only after the combined delivery worker is implemented', () => {
   assert.match(consent, /NOTIFICATION_DELIVERY_WORKER_IMPLEMENTED = true/);
   assert.match(consent, /notification_worker_runtime_status/);
