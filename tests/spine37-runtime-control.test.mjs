@@ -52,7 +52,7 @@ test('Spine-Link player code does not mutate whole-skeleton scale or flip at run
 });
 
 test('production playback E2E runs only after main receives a commit and Vercel is ready', () => {
-  assert.match(productionWorkflow, /push:\\s*branches:\\s*\\[main\\]/);
+  assert.match(productionWorkflow, /push:\s*branches:\s*\[main\]/);
   assert.doesNotMatch(productionWorkflow, /pull_request:/);
   assert.ok(productionWorkflow.includes('Wait for this commit\'s Vercel production deployment'));
   assert.ok(productionWorkflow.includes("const contexts = ['Vercel', 'vercel/production'];"));
