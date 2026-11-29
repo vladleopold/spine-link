@@ -23,7 +23,7 @@ test('asset API preserves conversion diagnostics on an in-memory cache hit', asy
   let fetchCalls = 0;
   globalThis.fetch = async (input) => {
     fetchCalls += 1;
-    assert.match(String(input), /contents\\/library_02\\/anniu-2026-10-24T02-06-22-726Z\\/anniu\\.json\\?ref=main/);
+    assert.match(String(input), /contents\/library_02\/anniu-2026-10-24T02-06-22-726Z\/anniu\.json\?ref=main/);
     const bytes = Buffer.from(JSON.stringify(source), 'utf8');
     return {
       ok: true,
