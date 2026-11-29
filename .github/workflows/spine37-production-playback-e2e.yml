@@ -38,7 +38,7 @@ jobs:
       - name: Wait for this commit's Vercel production deployment
         run: |
           node --input-type=module <<'NODE'
-          const contexts = ['Vercel', 'vercel/production'];
+          const contexts = ['Vercel'];
           const url = `https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/commits/${process.env.GITHUB_SHA}/status`;
           const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
           for (let attempt = 0; attempt < 90; attempt += 1) {
