@@ -1989,9 +1989,13 @@ export default async function handler(request, response) {
       await putGitHubContent(settings, indexPath, textToBase64(JSON.stringify(nextEntries, null, 2)), `${commitPrefix}: update library index`, currentIndex?.sha, origin);
       const dataScience = await updateDataScienceCatalog(settings, body, nextEntry, commitPrefix, origin);
       const dispatch = nextEntry.sourceKind === 'spine-project'
-        ? process.env.SPINE_PROJECT_EXPORT_ENABLED === 'false'
-          ? { status: 'unavailable', error: 'Spine Editor export disabled' }
-          : await dispatchSpineProjectExport(settings, nextEntry, origin)
+        ? nextEntry.conversionStatus !== 'pending'
+          ? { status: 'not-dispatched', reason: 'conversion-not-pending' }
+          : existingEntry?.conversionStatus === 'pending'
+            ? { status: 'not-dispatched', reason: 'already-pending' }
+            : process.env.SPINE_PROJECT_EXPORT_ENABLED === 'false'
+              ? { status: 'unavailable', error: 'Spine Editor export disabled' }
+              : await dispatchSpineProjectExport(settings, nextEntry, origin)
         : await dispatchSpineExportWebm(settings, nextEntry, origin);
       return response.status(200).json({ ok: true, indexed: nextEntries.length, dataScience, dispatch });
     }
