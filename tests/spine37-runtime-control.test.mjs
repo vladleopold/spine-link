@@ -5,6 +5,7 @@ import { inspectSpine37RuntimeControlState } from '../lib/spine37-runtime-contro
 
 const previewSource = readFileSync(new URL('../api/github-preview.js', import.meta.url), 'utf8');
 const appSource = readFileSync(new URL('../src/SpineApp.tsx', import.meta.url), 'utf8');
+const productionWorkflow = readFileSync(new URL('../.github/workflows/spine37-production-playback-e2e.yml', import.meta.url), 'utf8');
 
 test('accepts only the identity runtime scale used by Spine-Link previews', () => {
   assert.deepEqual(
@@ -48,4 +49,12 @@ test('Spine-Link player code does not mutate whole-skeleton scale or flip at run
   const runtimeMutation = /(?:skeleton|(?:loadedPlayer|player)\\.skeleton)\\.(?:scaleX|scaleY|flipX|flipY)\\s*=|(?:skeleton|(?:loadedPlayer|player)\\.skeleton)\\.setScale\\s*\\(/;
   assert.doesNotMatch(previewSource, runtimeMutation);
   assert.doesNotMatch(appSource, runtimeMutation);
+});
+
+test('production playback E2E runs only after main receives a commit and Vercel is ready', () => {
+  assert.match(productionWorkflow, /push:\\s*branches:\\s*\\[main\\]/);
+  assert.doesNotMatch(productionWorkflow, /pull_request:/);
+  assert.ok(productionWorkflow.includes('Wait for this commit\'s Vercel production deployment'));
+  assert.ok(productionWorkflow.includes("const contexts = ['Vercel', 'vercel/production'];"));
+  assert.ok(productionWorkflow.includes('node tests/spine37-binary-preview.e2e.mjs'));
 });
