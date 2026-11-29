@@ -53,12 +53,12 @@ async function call(action,body, collectionOverride='') {
       data,
     };
   }, {
-    maxAttempts: 2,
-    maxWaitSeconds: 1800,
+    maxAttempts: 5,
+    maxWaitSeconds: 3600,
     sleep: delay,
     onRetry: ({ action: retryAction, retryAfterSeconds }) => {
       console.warn('GitHub API rate limit while ' + retryAction +
-        '; waiting ' + retryAfterSeconds + 's for reset before one safe retry');
+        '; waiting ' + retryAfterSeconds + 's for reset before retrying');
     },
   });
 }
