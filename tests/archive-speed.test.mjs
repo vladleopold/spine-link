@@ -404,15 +404,24 @@ test('first eligible embedded-batch poster is preloaded when initial cards are b
 test('production deploy verification waits on the exact Vercel Git Integration commit status',()=>{
   const workflow=fs.readFileSync(new URL('../.github/workflows/vercel-deploy-and-alias.yml',import.meta.url),'utf8');
   const statusScript=fs.readFileSync(new URL('../scripts/vercel-git-deployment-status.mjs',import.meta.url),'utf8');
-  assert.match(workflow,/concurrency:\\s*\\n\\s+group:\\s*spine-link-production\\s*\\n\\s+cancel-in-progress:\\s*false/,\n    'a later workflow_run must not cancel an already validated production verification');
-  assert.match(workflow,/github\\.event\\.workflow_run\\.conclusion == 'success' && github\\.event\\.workflow_run\\.head_branch == 'main'/,\n    'only successful main-branch CI may trigger production verification');
-  assert.match(workflow,/Ensure source has not changed since the successful CI run/,\n    'verification must reject stale tested source');
-  assert.match(workflow,/node scripts\\/vercel-git-deployment-status\\.mjs/,\n    'workflow must wait for Vercel Git Integration before production smoke checks');
-  assert.match(statusScript,/commits\\/' \\+ sha \\+ '\\/status/,\n    'deployment lookup must use the exact source commit SHA');
-  assert.match(statusScript,/item\\.context === 'Vercel'/,\n    'only the Vercel deployment status may satisfy the wait');
-  assert.match(statusScript,/dateB - dateA/,\n    'the newest Vercel status must win over stale success statuses');
-  assert.match(workflow,/name: Record verified production deployment on commit/,\n    'a production status may be written only after deploy and smoke steps pass');
-  assert.match(workflow,/statuses:\\s*write/,\n    'the workflow needs permission to record its verified production status');
+  assert.match(workflow,/concurrency:\s*\n\s+group:\s*spine-link-production\s*\n\s+cancel-in-progress:\s*false/,
+    'a later workflow_run must not cancel an already validated production verification');
+  assert.match(workflow,/github\.event\.workflow_run\.conclusion == 'success' && github\.event\.workflow_run\.head_branch == 'main'/,
+    'only successful main-branch CI may trigger production verification');
+  assert.match(workflow,/Ensure source has not changed since the successful CI run/,
+    'verification must reject stale tested source');
+  assert.match(workflow,/node scripts\/vercel-git-deployment-status\.mjs/,
+    'workflow must wait for Vercel Git Integration before production smoke checks');
+  assert.match(statusScript,/commits\/' \+ sha \+ '\/status/,
+    'deployment lookup must use the exact source commit SHA');
+  assert.match(statusScript,/item\.context === 'Vercel'/,
+    'only the Vercel deployment status may satisfy the wait');
+  assert.match(statusScript,/dateB - dateA/,
+    'the newest Vercel status must win over stale success statuses');
+  assert.match(workflow,/name: Record verified production deployment on commit/,
+    'a production status may be written only after deploy and smoke steps pass');
+  assert.match(workflow,/statuses:\s*write/,
+    'the workflow needs permission to record its verified production status');
 });
 
 test('preview sidebar keeps all supporting panels below the animation picker on desktop',()=>{
