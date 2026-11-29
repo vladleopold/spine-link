@@ -59,7 +59,7 @@ test('surfaces Supabase function failures so callers cannot report a queued even
       uploadId: 'upload-1',
       commitSha: 'a'.repeat(40),
       indexSha: 'b'.repeat(40),
-      env: { SUPABASE_URL: 'https://example.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'server-secret' },
+      env: { SUPABASE_URL: 'https://example.supabase.co', GITHUB_TOKEN: 'github-server-token' },
       fetchImpl: async () => new Response('database unavailable', { status: 503 }),
     }),
     /Supabase notification enqueue failed: 503/,
