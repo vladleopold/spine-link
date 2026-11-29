@@ -148,25 +148,12 @@ async function updateLibraryCollectionIndex(settings, collection, transform, mes
   throw new Error(`Could not update library index: ${collection.basePath}`);
 }
 
-/** metrics.json of the collection that holds this work. Prefer the path already on the entry. */
+/** metrics.json path comes from the page's stable previewPath shard. Never scan the repository root from a metric event. */
 async function metricsPathForEntry(settings, entryId, requestedCollectionBasePath = '') {
   const collection = isLibraryCollectionName(requestedCollectionBasePath)
     ? String(requestedCollectionBasePath).trim()
     : libraryCollectionFromPreviewPath(requestedCollectionBasePath);
-  if (collection) return joinRepoPath(collection, 'metrics.json');
-
-  // Compatibility fallback for old clients that do not send the page's known shard.
-  for (const folder of await collectionFoldersWithIndex(settings)) {
-    const index = await getGitHubContent(settings, joinRepoPath(folder, 'index.json'));
-    if (!index || index.encoding !== 'base64') continue;
-    try {
-      const entries = JSON.parse(base64ToText(index.content));
-      if (Array.isArray(entries) && entries.some((entry) => entry && entry.id === entryId)) {
-        return joinRepoPath(folder, 'metrics.json');
-      }
-    } catch {}
-  }
-  return joinRepoPath(settings.basePath, 'metrics.json');
+  return joinRepoPath(collection || settings.basePath, 'metrics.json');
 }
 
 /** Read only the collections represented by the visible entries. Raw GitHub CDN reads do not consume the server's authenticated API quota. */
