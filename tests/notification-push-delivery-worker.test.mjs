@@ -23,6 +23,7 @@ test('delivery context checks the live outbox lease and filters by explicit cons
   assert.match(migration, /status = 'processing'[\s\S]*lease_token = p_lease_token/);
   assert.match(migration, /WHEN v_event_type = 'recovery_available' THEN 'recovery'/);
   assert.match(migration, /ELSE 'upload_status'/);
+  assert.match(migration, /subscription\.consent_purpose IN \(v_consent_purpose, 'all_updates'\)/);
   assert.match(migration, /pgp_sym_decrypt/);
 });
 
