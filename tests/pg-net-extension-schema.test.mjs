@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const migration = fs.readFileSync(
-  new URL('../supabase/migrations/202611290003_pg_net_extension_schema.sql', import.meta.url),
+  new URL('../supabase/migrations/20261129125107_pg_net_extension_schema.sql', import.meta.url),
   'utf8',
 );
 
