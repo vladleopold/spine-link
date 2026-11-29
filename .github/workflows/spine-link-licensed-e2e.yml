@@ -1,0 +1,83 @@
+name: Spine-Link licensed cloud E2E
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '43 3 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spine-link-licensed-cloud-e2e
+  cancel-in-progress: false
+
+jobs:
+  licensed-cloud-e2e:
+    name: Real .spine upload → licensed export → playable page
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - name: Checkout public Spine-Link app
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Fetch official Spine 4.3 Spineboy fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch 4.3 https://github.com/EsotericSoftware/spine-runtimes.git "$RUNNER_TEMP/spine-runtimes"
+          source="$RUNNER_TEMP/spine-runtimes/examples/spineboy"
+          test -s "$source/spineboy-ess.spine"
+          test -s "$source/license.txt"
+          test -d "$source/images"
+          image_count="$(find "$source/images" -maxdepth 1 -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \) | wc -l)"
+          test "$image_count" -ge 30
+          mkdir -p official/examples
+          cp -a "$source" official/examples/spineboy
+          echo "Official Spineboy fixture prepared with $image_count image files."
+
+      - name: Install Chromium and Linux dependencies
+        run: npx playwright install --with-deps chromium
+
+      - name: Run real cloud conversion and browser playback acceptance
+        id: e2e
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          node scripts/spine-link-full-cloud-e2e.mjs 2>&1 | tee artifacts/spine-link-licensed-e2e.log
+
+      - name: Preserve E2E diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: spine-link-licensed-e2e-\${{ github.run_id }}
+          path: artifacts/spine-link-licensed-e2e.log
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Publish acceptance summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## Spine-Link licensed cloud E2E"
+            echo
+            echo "- Trigger: \${{ github.event_name }}"
+            echo "- Runner: Ubuntu 24.04"
+            echo "- Fixture: official Spine Runtimes branch 4.3 / Spineboy Essential"
+            echo "- Result: \${{ steps.e2e.outcome || 'not-started' }}"
+            echo "- Required acceptance: licensed conversion, JSON + atlas + textures, source-byte preservation, and changing Chromium canvas frames at desktop and mobile viewports."
+            echo "- Temporary test upload cleanup is handled by the E2E script in \`finally\`."
+          } >> "$GITHUB_STEP_SUMMARY"
