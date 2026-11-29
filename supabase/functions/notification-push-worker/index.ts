@@ -303,7 +303,7 @@ async function processEmailDeliveries(
 async function processItem(
   credentials: ServerCredentials,
   item: OutboxItem,
-  vapid: VapidCredentials,
+  vapid: VapidCredentials | null,
 ): Promise<"sent" | "skipped" | "retry"> {
   const pushDeliveries = await rpc<Delivery[]>(
     credentials,
@@ -348,6 +348,13 @@ async function processItem(
         p_provider_message_id: null, p_error: "invalid_stored_push_subscription",
       });
       if (state === "dead") pushDead++; else pushPending++;
+      continue;
+    }
+
+    if (!vapid) {
+      // Email remains an independent delivery channel. Leave pending Push
+      // receipts for a later retry when VAPID credentials are provisioned.
+      pushPending++;
       continue;
     }
 
@@ -469,7 +476,7 @@ Deno.serve(async (request: Request) => {
     return json({ error: { code: "UNAUTHORIZED" } }, 401);
   }
 
-  let vapidRows: VapidCredentials[];
+  let vapidRows: VapidCredentials[] = [];
   try {
     vapidRows = await rpc<VapidCredentials[]>(
       credentials,
@@ -477,18 +484,18 @@ Deno.serve(async (request: Request) => {
       {},
     );
   } catch {
-    return json({ error: { code: "VAPID_CREDENTIALS_UNAVAILABLE" } }, 503);
+    // A missing Push configuration must not disable the independent email
+    // channel. Pending Push receipts stay pending and are retried later.
+    vapidRows = [];
   }
 
-  const vapid = Array.isArray(vapidRows) ? vapidRows[0] : null;
-  if (
-    !vapid ||
-    !/^[A-Za-z0-9_-]{87}$/.test(vapid.public_key || "") ||
-    !/^[A-Za-z0-9_-]{43}$/.test(vapid.private_key || "") ||
-    vapid.subject !== "https://spine-link.vercel.app"
-  ) {
-    return json({ error: { code: "VAPID_CONFIGURATION_INVALID" } }, 503);
-  }
+  const candidateVapid = Array.isArray(vapidRows) ? vapidRows[0] : null;
+  const vapid = candidateVapid &&
+    /^[A-Za-z0-9_-]{87}$/.test(candidateVapid.public_key || "") &&
+    /^[A-Za-z0-9_-]{43}$/.test(candidateVapid.private_key || "") &&
+    candidateVapid.subject === "https://spine-link.vercel.app"
+      ? candidateVapid
+      : null;
 
   let options: Record<string, unknown>;
   try {
@@ -503,7 +510,8 @@ Deno.serve(async (request: Request) => {
     return json({
       ok: true,
       authenticated: true,
-      vapidConfigured: true,
+      vapidConfigured: vapid !== null,
+      emailWorkerImplemented: true,
       workerReady: true,
       dryRun: true,
     });
