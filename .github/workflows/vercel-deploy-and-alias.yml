@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/vercel-deploy-and-alias.yml'
+      - '.github/workflows/spine-link-browser-smoke.yml'
   workflow_run:
     workflows: ["Spine-Link Agent API CI", "Spine-Link upload and delete regression", "Spine archive WebP-first performance regression", "Spine runtime compatibility CI"]
     types: [completed]
