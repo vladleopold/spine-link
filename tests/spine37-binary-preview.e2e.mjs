@@ -50,13 +50,25 @@ page.on('response', response => {
       converted: headers['x-spine-link-converted'] || '',
       conversionLossCount: headers['x-spine-link-conversion-loss-count'] || '',
       conversionMaxImpact: headers['x-spine-link-conversion-max-impact'] || '',
+      reportedLossCount: headers['x-spine-link-conversion-reported-loss-count'] || '',
+      reportedMaxImpact: headers['x-spine-link-conversion-reported-max-impact'] || '',
+      acceptedControlCount: headers['x-spine-link-conversion-accepted-control-count'] || '',
       conversionWarnings: headers['x-spine-link-conversion-warnings'] || '',
       conversionPolicy: headers['x-spine-link-conversion-policy'] || '',
       bodyBytes: Buffer.byteLength(body),
       bodyPreview: body.slice(0, 1200),
       jsonVersion: json?.skeleton?.spine || '',
       boneCount: Array.isArray(json?.bones) ? json.bones.length : 0,
-      animationCount: Array.isArray(json?.animations) ? json.animations.length : 0,
+      scaleControlBones: Array.isArray(json?.bones)
+        ? json.bones.filter(bone => ['root', 'chain1', 'bag3_7'].includes(bone.name)).map(bone => ({
+            name: bone.name,
+            scaleX: bone.scaleX ?? 1,
+            scaleY: bone.scaleY ?? 1,
+            transform: bone.transform || 'normal',
+            rotation: bone.rotation ?? 0,
+          }))
+        : [],
+      animationCount: Array.isArray(json?.animations) ? Object.keys(json.animations).length : 0,
     };
   })());
 });
@@ -117,16 +129,29 @@ try {
   assert.ok(skeletonResponse, 'converted 3.7 skeleton response must be observed: ' + JSON.stringify(responses));
   assert.ok(atlasResponse, 'converted 3.7 atlas response must be observed: ' + JSON.stringify(responses));
   assert.equal(skeletonResponse.status, 200, 'converted 3.7 skeleton HTTP response: ' + JSON.stringify(skeletonResponse));
-  assert.equal(skeletonResponse.conversionPolicy, 'spine37-scale-control-v2',
+  assert.equal(skeletonResponse.conversionPolicy, 'spine37-identity-runtime-control-v3',
     'production must serve the current explicit conversion policy: ' + JSON.stringify(skeletonResponse));
   assert.ok(skeletonResponse.contentType.includes('application/json'),
     'converted 3.7 skeleton must be served as JSON: ' + JSON.stringify(skeletonResponse));
   assert.ok(skeletonResponse.boneCount > 0,
     'converted 3.7 JSON must contain bones: ' + JSON.stringify(skeletonResponse));
-  assert.equal(skeletonResponse.conversionLossCount, '3',
-    'the three known scale approximations must remain visible in diagnostics');
-  assert.equal(skeletonResponse.conversionMaxImpact, 'control',
-    'the accepted conversion warning must remain classified as control-only');
+  assert.equal(skeletonResponse.conversionLossCount, '0',
+    'the identity-scale player contract must have zero effective conversion losses');
+  assert.equal(skeletonResponse.conversionMaxImpact, 'none');
+  assert.equal(skeletonResponse.reportedLossCount, '3',
+    'retain the converter raw loss count rather than hiding its diagnostics');
+  assert.equal(skeletonResponse.reportedMaxImpact, 'control');
+  assert.equal(skeletonResponse.acceptedControlCount, '3',
+    'all three source-scale control diagnostics are accepted only by the guarded preview policy');
+  assert.deepEqual(
+    skeletonResponse.scaleControlBones.map(bone => bone.name).sort(),
+    ['bag3_7', 'chain1', 'root'],
+    'the converted JSON must retain all three source bones named by the control diagnostics',
+  );
+  for (const bone of skeletonResponse.scaleControlBones) {
+    assert.ok(Number.isFinite(bone.scaleX) && Number.isFinite(bone.scaleY),
+      'local scale components must be numeric for ' + bone.name);
+  }
   for (const bonePath of ['bones.root', 'bones.chain1', 'bones.bag3_7']) {
     assert.ok(skeletonResponse.conversionWarnings.includes(`skeleton.scale.approximated@${bonePath}:control`),
       'conversion warning must expose ' + bonePath + ': ' + JSON.stringify(skeletonResponse));
