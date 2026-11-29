@@ -39,7 +39,8 @@ BEGIN
     RAISE EXCEPTION 'email lookup HMAC must be lowercase SHA-256 hex' USING ERRCODE = '22023';
   END IF;
 
-  IF p_consent_purpose NOT IN ('upload_status', 'recovery')
+  IF p_consent_purpose IS NULL
+    OR p_consent_purpose NOT IN ('upload_status', 'recovery')
     OR p_consented_at IS NULL
     OR p_consented_at > now() THEN
     RAISE EXCEPTION 'explicit, timestamped supported consent is required' USING ERRCODE = '22023';
