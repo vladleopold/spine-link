@@ -367,10 +367,22 @@ async function dispatchSpineProjectExport(settings, entry, origin) {
   // licensed Spine CLI workflow must produce JSON/atlas before any runtime can
   // animate them. Never pretend a .spine file is a .skel runtime export.
   try {
-    // The public storage repository owns the licensed Ubuntu executor.
-    // Dispatch directly there; the private repository is only credential storage.
-    // Its hourly public queue scan recovers pending projects if dispatch is denied.
-    const result = await fetch(`https://api.github.com/repos/${settings.owner}/${settings.repo}/dispatches`, {
+    // The export executor can live in a private repository that owns the encrypted
+    // Spine Editor license and installer URL. The public storage repository remains
+    // the source of project files; the configured runner writes exports back there.
+    const exportRepository = String(
+      process.env.SPINE_LICENSED_EXPORT_REPO || `${settings.owner}/${settings.repo}`,
+    ).trim();
+    const repositoryParts = exportRepository.split('/');
+    const dispatchOwner = repositoryParts[0] || '';
+    const dispatchRepo = repositoryParts[1] || '';
+    if (repositoryParts.length !== 2 ||
+        !/^[A-Za-z0-9-]{1,39}$/.test(dispatchOwner) ||
+        !/^[A-Za-z0-9._-]{1,100}$/.test(dispatchRepo) ||
+        dispatchRepo === '.' || dispatchRepo === '..') {
+      throw new Error('SPINE_LICENSED_EXPORT_REPO must be a valid owner/repository pair');
+    }
+    const result = await fetch(`https://api.github.com/repos/${dispatchOwner}/${dispatchRepo}/dispatches`, {
       method: 'POST',
       headers: githubHeaders(settings.token),
       body: JSON.stringify({
@@ -385,7 +397,7 @@ async function dispatchSpineProjectExport(settings, entry, origin) {
         },
       }),
     });
-    return result.ok ? { status: 'dispatched' } :
+    return result.ok ? { status: 'dispatched', runnerRepository: exportRepository } :
       { status: 'failed', error: 'Project conversion workflow dispatch HTTP ' + result.status };
   } catch (error) {
     return { status: 'failed', error: String(error) };
