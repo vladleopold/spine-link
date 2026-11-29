@@ -24,7 +24,7 @@ test('queues files_ready with the verified commit and index blob receipt', async
     env: { SUPABASE_URL: 'https://example.supabase.co', GITHUB_TOKEN: 'github-server-token' },
     fetchImpl: async (url, options) => {
       request = { url, options };
-      return new Response(JSON.stringify({ id: 'outbox-1', status: 'pending' }), { status: 200 });
+      return new Response(JSON.stringify({ queued: true, id: 'outbox-1', status: 'pending' }), { status: 200 });
     },
   });
   assert.equal(result.queued, true);
@@ -32,10 +32,9 @@ test('queues files_ready with the verified commit and index blob receipt', async
   assert.equal(request.options.headers.apikey, undefined);
   assert.equal(request.options.headers.Authorization, 'Bearer github-server-token');
   assert.deepEqual(JSON.parse(request.options.body), {
-    p_upload_id: 'upload-1',
-    p_event_type: 'files_ready',
-    p_payload: {},
-    p_commit_receipt: { commit_sha: 'a'.repeat(40), index_sha: 'b'.repeat(40) },
+    uploadId: 'upload-1',
+    commitSha: 'a'.repeat(40),
+    indexSha: 'b'.repeat(40),
   });
 });
 
@@ -46,7 +45,7 @@ test('rejects invalid or missing commit receipts before making a network request
       uploadId: 'upload-1',
       commitSha: 'not-a-sha',
       indexSha: 'b'.repeat(40),
-      env: { SUPABASE_URL: 'https://example.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'server-secret' },
+      env: { SUPABASE_URL: 'https://example.supabase.co', GITHUB_TOKEN: 'github-server-token' },
       fetchImpl: async () => { calls += 1; return new Response('{}'); },
     }),
     /verified GitHub commit and index blob SHA/,
