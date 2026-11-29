@@ -49,6 +49,10 @@ test('worker requires the independent Vault worker token before claiming work', 
 test('worker uses pinned Web Push implementation and sends privacy-safe payloads', () => {
   assert.match(worker, /npm:web-push@3\.6\.7/);
   assert.match(worker, /sendNotification/);
+  assert.match(worker, /const MAX_OUTBOX_ITEMS = 1/);
+  assert.match(worker, /const MAX_RECIPIENTS_PER_ITEM = 20/);
+  assert.match(worker, /const LEASE_SECONDS = 300/);
+  assert.match(worker, /timeout: 5000/);
   assert.match(worker, /Your upload was received/);
   assert.match(worker, /Your uploaded project is ready/);
   assert.match(worker, /recovery information is available/);
