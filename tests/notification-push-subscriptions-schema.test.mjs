@@ -20,7 +20,9 @@ test('push subscription registration validates endpoint, keys, purpose and uploa
   assert.match(migration, /p_consent_purpose NOT IN \('upload_status', 'recovery'\)/);
   assert.match(migration, /endpoint_value !~ '\^https:\/\//);
   assert.match(migration, /p256dh_value !~/);
-  assert.match(migration, /auth_value !~/);
+  assert.match(migration, /p256dh_value IS NULL OR p256dh_value !~/);
+  assert.match(migration, /auth_value IS NULL OR auth_value !~/);
+  assert.match(migration, /p_consent_purpose IS NULL OR p_consent_purpose NOT IN/);
 });
 
 test('push endpoint is HMAC-indexed and encrypted with Vault-managed key material', () => {
