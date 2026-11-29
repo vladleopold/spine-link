@@ -25,7 +25,7 @@ CREATE INDEX IF NOT EXISTS notification_push_deliveries_due_idx
   WHERE status IN ('pending', 'processing');
 
 ALTER TABLE public.notification_push_deliveries ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON TABLE public.notification_push_deliveries FROM anon, authenticated;
+REVOKE ALL ON TABLE public.notification_push_deliveries FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.notification_push_deliveries TO service_role;
 
 CREATE OR REPLACE FUNCTION public.claim_push_notification_outbox(
@@ -281,6 +281,7 @@ BEGIN
   WHERE item.id = p_outbox_id
     AND item.status = 'processing'
     AND item.lease_token = p_lease_token
+    AND item.locked_until > now()
   FOR UPDATE;
 
   IF outbox_row.id IS NULL THEN
