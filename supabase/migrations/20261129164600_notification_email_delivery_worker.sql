@@ -277,3 +277,80 @@ REVOKE ALL ON FUNCTION public.notification_email_crypto_status()
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.notification_email_crypto_status()
   TO service_role;
+
+
+CREATE INDEX IF NOT EXISTS notification_email_deliveries_contact_idx
+  ON public.notification_email_deliveries (contact_id, created_at DESC);
+
+-- The outbox cannot be finalized as sent while either channel still has pending receipts.
+CREATE OR REPLACE FUNCTION public.finish_notification_delivery(
+  p_outbox_id uuid,
+  p_lease_token uuid,
+  p_success boolean,
+  p_provider_message_id text DEFAULT NULL,
+  p_error text DEFAULT NULL
+)
+RETURNS public.notification_outbox
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  result_row public.notification_outbox;
+BEGIN
+  IF p_success IS NULL THEN
+    RAISE EXCEPTION 'delivery success flag is required' USING ERRCODE = '22023';
+  END IF;
+
+  IF p_success AND (
+    EXISTS (
+      SELECT 1 FROM public.notification_push_deliveries
+      WHERE outbox_id = p_outbox_id AND status = 'pending'
+    )
+    OR EXISTS (
+      SELECT 1 FROM public.notification_email_deliveries
+      WHERE outbox_id = p_outbox_id AND status = 'pending'
+    )
+  ) THEN
+    RAISE EXCEPTION 'cannot finalize outbox while recipient deliveries remain pending'
+      USING ERRCODE = '55000';
+  END IF;
+
+  UPDATE public.notification_outbox
+  SET status = CASE
+        WHEN p_success THEN 'sent'
+        WHEN attempt_count >= 12 THEN 'dead'
+        ELSE 'pending'
+      END,
+      sent_at = CASE WHEN p_success THEN now() ELSE NULL END,
+      provider_message_id = CASE
+        WHEN p_success THEN left(p_provider_message_id, 500)
+        ELSE provider_message_id
+      END,
+      last_error = CASE
+        WHEN p_success THEN NULL
+        ELSE left(coalesce(p_error, 'delivery failed'), 2000)
+      END,
+      next_attempt_at = CASE
+        WHEN p_success OR attempt_count >= 12 THEN next_attempt_at
+        ELSE now() + make_interval(secs => least(21600, (30 * power(2, least(attempt_count, 10)))::integer))
+      END,
+      locked_until = NULL,
+      lease_token = NULL,
+      updated_at = now()
+  WHERE id = p_outbox_id
+    AND status = 'processing'
+    AND lease_token = p_lease_token
+  RETURNING * INTO result_row;
+
+  IF result_row.id IS NULL THEN
+    RAISE EXCEPTION 'outbox item is not leased or lease token is stale' USING ERRCODE = 'P0002';
+  END IF;
+  RETURN result_row;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.finish_notification_delivery(uuid, uuid, boolean, text, text)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.finish_notification_delivery(uuid, uuid, boolean, text, text)
+  TO service_role;
