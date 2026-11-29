@@ -19,6 +19,12 @@ const memoryCacheMaxEntries = 160;
 const memoryCacheTtlMs = 10 * 60 * 1000;
 const memoryCacheMaxObjectBytes = 16 * 1024 * 1024;
 const directRangeProxyMinBytes = 16 * 1024 * 1024;
+const conversionDiagnosticHeaderNames = [
+  'X-Spine-Link-Converted',
+  'X-Spine-Link-Conversion-Loss-Count',
+  'X-Spine-Link-Conversion-Max-Impact',
+  'X-Spine-Link-Conversion-Warnings',
+];
 
 function cleanRepoPath(value = '') {
   return String(value).trim().replace(/^\/+|\/+$/g, '').replace(/\/+/g, '/');
@@ -100,6 +106,19 @@ function requestMatchesEtag(request, etag) {
 
 function memoryCacheKey({ owner, repo, branch, path, assetVersion }) {
   return [owner, repo, branch, path, assetVersion].join('\n');
+}
+
+function getConversionDiagnosticHeaders(response) {
+  if (typeof response.getHeader !== 'function') return {};
+  return Object.fromEntries(conversionDiagnosticHeaderNames
+    .map((name) => [name, response.getHeader(name)])
+    .filter(([, value]) => value !== undefined));
+}
+
+function setConversionDiagnosticHeaders(response, headers = {}) {
+  for (const name of conversionDiagnosticHeaderNames) {
+    if (headers[name] !== undefined) response.setHeader(name, headers[name]);
+  }
 }
 
 function forgetMemoryCacheEntry(key) {
@@ -448,6 +467,7 @@ export default async function handler(request, response) {
   const cacheKey = memoryCacheKey({ owner, repo, branch, path: assetPath, assetVersion });
   const cachedAsset = getMemoryCacheEntry(cacheKey);
   if (cachedAsset) {
+    setConversionDiagnosticHeaders(response, cachedAsset.conversionHeaders);
     response.setHeader('X-Spine-Link-Asset-Memory', 'hit');
     return sendAssetBuffer(request, response, {
       path,
@@ -539,7 +559,11 @@ export default async function handler(request, response) {
         }
         if (assetPath === 'library/index.json') buffer = sanitizeLibraryIndex(buffer);
         const etag = rawResponse.headers.get('etag') || '';
-        putMemoryCacheEntry(cacheKey, { buffer, etag });
+        putMemoryCacheEntry(cacheKey, {
+          buffer,
+          etag,
+          conversionHeaders: getConversionDiagnosticHeaders(response),
+        });
         response.setHeader('X-Spine-Link-Asset-Memory', 'raw-fallback');
         return sendAssetBuffer(request, response, { path: assetPath, assetVersion, buffer, etag });
       }
@@ -623,7 +647,11 @@ export default async function handler(request, response) {
     if (assetPath === 'library/index.json') {
       buffer = sanitizeLibraryIndex(buffer);
     }
-    putMemoryCacheEntry(cacheKey, { buffer, etag });
+    putMemoryCacheEntry(cacheKey, {
+      buffer,
+      etag,
+      conversionHeaders: getConversionDiagnosticHeaders(response),
+    });
     response.setHeader('X-Spine-Link-Asset-Memory', 'miss');
     return sendAssetBuffer(request, response, { path: assetPath, assetVersion, buffer, etag });
   } catch (error) {
