@@ -77,6 +77,7 @@ test('real anniu 2.1.27 conversion loads in Spine 3.8, exposes all clips and ren
     assert.equal(loaded.status, 'ready', loaded.error || 'Spine runtime did not load');
     assert.deepEqual(loaded.names, ['animation', 'animation2', 'animation3']);
 
+    await page.waitForTimeout(250);
     const visiblePixels = await page.locator('#player canvas').evaluate(async (canvas) => {
       const image = new Image();
       image.src = canvas.toDataURL();
@@ -91,7 +92,8 @@ test('real anniu 2.1.27 conversion loads in Spine 3.8, exposes all clips and ren
       for (let i = 3; i < pixels.length; i += 4) if (pixels[i] > 0) count++;
       return count;
     });
-    assert.ok(visiblePixels > 0, 'runtime canvas must contain rendered texture pixels');
+    const canvasSize = await page.locator('#player canvas').evaluate((canvas) => ({ width: canvas.width, height: canvas.height }));
+    assert.ok(visiblePixels > 0, 'runtime canvas must contain rendered texture pixels; canvas=' + JSON.stringify(canvasSize));
 
     await page.waitForTimeout(180);
     const frameA = await page.locator('#player canvas').evaluate((canvas) => canvas.toDataURL());
