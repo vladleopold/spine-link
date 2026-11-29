@@ -88,8 +88,11 @@ test('accepts only the documented playback-identical Spine 3.7 skeleton scale ap
     { lossCount: 3, maxImpact: 'control', report },
   );
   const result = await convertLegacySpineAsset(new Uint8Array([1, 2, 3]), 'skeleton', converter);
-  assert.equal(result.lossCount, 3);
-  assert.equal(result.maxImpact, 'control');
+  assert.equal(result.lossCount, 0, 'identity-scale preview has no effective control losses');
+  assert.equal(result.maxImpact, 'none');
+  assert.equal(result.reportedLossCount, 3, 'preserve the converter diagnostics without hiding them');
+  assert.equal(result.reportedMaxImpact, 'control');
+  assert.equal(result.acceptedControlCount, 3);
   assert.deepEqual(result.report, report);
 
   // The stable code itself defines severity; some converter bindings omit
@@ -100,7 +103,9 @@ test('accepts only the documented playback-identical Spine 3.7 skeleton scale ap
     { lossCount: 3, maxImpact: 'control', report: compactReport },
   );
   const compactResult = await convertLegacySpineAsset(new Uint8Array([1, 2, 3]), 'skeleton', compact);
-  assert.equal(compactResult.lossCount, 3);
+  assert.equal(compactResult.lossCount, 0);
+  assert.equal(compactResult.reportedLossCount, 3);
+  assert.equal(compactResult.acceptedControlCount, 3);
   assert.deepEqual(compactResult.report, compactReport);
 });
 
