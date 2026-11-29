@@ -3078,6 +3078,7 @@ async function createDynamicPreview(settings, uploadPath, origin, knownEntryReco
       ...(atlasPages.some((page) => /\.dds$/i.test(page)) ? ['dds-png-v1'] : []),
       ...(runtimeVersionOverride === '3.8' || /^3\.8\./.test(skeletonVersion) ? ['spine38-runtime-compat-v2'] : []),
       ...(runtimeVersionOverride === '4.3' ? ['spine37-binary-convert-v1'] : []),
+      ...(!skeletonIsBinary && /^2\.1(?:\.|$)/.test(skeletonVersion) ? ['spine21-json-adapter-v1'] : []),
       ...(skeletonIsUnityTextAsset ? ['unity-textasset-extract-v1'] : []),
     ].filter(Boolean).join('-');
 
@@ -3085,8 +3086,11 @@ async function createDynamicPreview(settings, uploadPath, origin, knownEntryReco
     // Without this query, replacing a broken export at the same path can leave
     // the old cached binary in the browser even after GitHub has the new JSON.
     const needsSpine37BinaryConversion = skeletonIsBinary && runtimeVersionOverride === '4.3';
+    const needsSpine21JsonConversion = !skeletonIsBinary && /^2\.1(?:\.|$)/.test(skeletonVersion);
     const needsUnityTextAssetExtraction = skeletonIsUnityTextAsset;
-    const skeletonUrl = needsSpine37BinaryConversion
+    const skeletonUrl = needsSpine21JsonConversion
+      ? `${versionedAssetUrl(origin, { ...skeleton, path: `${skeleton.path}.spine38` }, assetVersion)}&spineRuntime=2.1-to-3.8`
+      : needsSpine37BinaryConversion
       ? `${versionedAssetUrl(origin, { ...skeleton, path: `${skeleton.path}.json` }, assetVersion)}&spineRuntime=4.3`
       : needsUnityTextAssetExtraction
         ? `${versionedAssetUrl(origin, { ...skeleton, path: `${skeleton.path}.json` }, assetVersion)}&spineRuntime=4.2`
