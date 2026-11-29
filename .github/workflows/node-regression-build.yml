@@ -1,6 +1,8 @@
 name: Node regression and build
 
 on:
+  push:
+    branches: [main, 'fix/archive-*']
   pull_request:
     paths:
       - 'api/**'
