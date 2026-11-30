@@ -77,6 +77,14 @@ const namedPages=[
   {...image(100,100,[[1,1,90,90]]),name:"badge.png"}
 ];
 namedPages[0].name="portrait.png";
+const validNamedPages=[
+  {...image(10,6,[[0,0,10,6]]),name:"portrait.png"},
+  {...image(6,9,[[0,0,6,9]]),name:"badge.png"}
+];
+const validNamed=reconstructAtlas(namedSkeleton,validNamedPages,{strict:true});
+assert.equal(validNamed.kind,"named-pages");
+assert.equal(validNamed.matched,2);
+assert.equal(validNamed.scale,.5);
 assert.throws(
   ()=>reconstructAtlas(namedSkeleton,namedPages,{strict:true}),
   /strict visual-geometry threshold/i
