@@ -7,6 +7,10 @@ const worker = fs.readFileSync(
   new URL('../supabase/functions/notification-push-worker/index.ts', import.meta.url),
   'utf8',
 );
+const resendRequest = fs.readFileSync(
+  new URL('../supabase/functions/notification-push-worker/resend-request.mjs', import.meta.url),
+  'utf8',
+);
 const migration = fs.readFileSync(
   new URL('../supabase/migrations/20261129151420_notification_email_delivery_worker.sql', import.meta.url),
   'utf8',
@@ -56,8 +60,8 @@ test('outbox cannot be marked sent while any push or email receipt remains pendi
 test('worker sends email with stable provider idempotency key and decrypts only in memory', () => {
   assert.match(worker, /notification_consent_crypto_material/);
   assert.match(worker, /AES-GCM/);
-  assert.match(worker, /api\.resend\.com\/emails/);
-  assert.match(worker, /Idempotency-Key/);
+  assert.match(resendRequest, /api\.resend\.com\/emails/);
+  assert.match(resendRequest, /Idempotency-Key/);
   assert.match(worker, /record_notification_email_result/);
   assert.doesNotMatch(worker, /console\.(log|error)/);
 });
@@ -88,7 +92,7 @@ test('email consent is revalidated after decrypt and immediately before Resend d
   const firstGuard = worker.indexOf('"notification_email_contact_is_eligible"');
   const decrypt = worker.indexOf('await decryptEmail(delivery.email_ciphertext, encryptionKey)');
   const secondGuard = worker.indexOf('"notification_email_contact_is_eligible"', firstGuard + 1);
-  const send = worker.indexOf('fetch("https://api.resend.com/emails"', decrypt);
+  const send = worker.indexOf('buildResendRequest({', decrypt);
   assert.ok(firstGuard >= 0, 'initial email consent check must exist');
   assert.ok(decrypt > firstGuard, 'email address is decrypted only after initial consent check');
   assert.ok(secondGuard > decrypt, 'consent must be checked again after decryption');
@@ -99,10 +103,10 @@ test('email consent is revalidated after decrypt and immediately before Resend d
 
 
 test('Resend retries reuse one receipt-scoped key and stay inside the provider 24-hour deduplication window', () => {
-  const idempotencyHeader = worker.match(/"Idempotency-Key":\s*"spine-link-outbox-"\s*\+\s*delivery\.delivery_id/);
+  const idempotencyHeader = resendRequest.match(/"Idempotency-Key":\s*"spine-link-outbox-"\s*\+\s*deliveryId/);
   assert.ok(idempotencyHeader, 'provider key must be deterministic and unique to the durable email receipt');
-  assert.doesNotMatch(worker.slice(worker.indexOf('"Idempotency-Key"'), worker.indexOf('"Idempotency-Key"') + 180), /randomUUID|Date\.now|crypto\.random/);
-  assert.match(worker, /"Idempotency-Key":\s*"spine-link-outbox-"\s*\+\s*delivery\.delivery_id/);
+  assert.doesNotMatch(resendRequest.slice(resendRequest.indexOf('"Idempotency-Key"'), resendRequest.indexOf('"Idempotency-Key"') + 180), /randomUUID|Date\.now|crypto\.random/);
+  assert.match(resendRequest, /"Idempotency-Key":\s*"spine-link-outbox-"\s*\+\s*deliveryId/);
 
   const retryPolicy = migration.match(/attempt_count\s*>=\s*(\d+)[\s\S]{0,260}make_interval\(secs\s*=>\s*least\((\d+),\s*\(30\s*\*\s*power\(2,\s*least\(attempt_count,\s*(\d+)\)\)\)::integer\)\)/);
   assert.ok(retryPolicy, 'email retry policy must retain its bounded exponential backoff and terminal attempt limit');
