@@ -95,3 +95,22 @@ test('email consent is revalidated after decrypt and immediately before Resend d
   assert.match(worker.slice(secondGuard, send), /p_contact_id: delivery\.contact_id/);
   assert.match(worker.slice(secondGuard, send), /if \((?:still)?Eligible !== true\)/);
 });
+
+
+test('Resend retries reuse one receipt-scoped key and stay inside the provider 24-hour deduplication window', () => {
+  const idempotencyHeader = worker.match(/"Idempotency-Key":\s*"spine-link-outbox-"\s*\+\s*delivery\.delivery_id/);
+  assert.ok(idempotencyHeader, 'provider key must be deterministic and unique to the durable email receipt');
+  assert.doesNotMatch(worker.slice(worker.indexOf('"Idempotency-Key"'), worker.indexOf('"Idempotency-Key"') + 180), /randomUUID|Date\.now|crypto\.random/);
+  assert.match(worker, /"Idempotency-Key":\s*"spine-link-outbox-"\s*\+\s*delivery\.delivery_id/);
+
+  const retryPolicy = migration.match(/attempt_count\s*>=\s*(\d+)[\s\S]{0,260}make_interval\(secs\s*=>\s*least\((\d+),\s*\(30\s*\*\s*power\(2,\s*least\(attempt_count,\s*(\d+)\)\)\)::integer\)\)/);
+  assert.ok(retryPolicy, 'email retry policy must retain its bounded exponential backoff and terminal attempt limit');
+  const maxAttempts = Number(retryPolicy[1]);
+  const maxBackoff = Number(retryPolicy[2]);
+  const exponentCap = Number(retryPolicy[3]);
+  const worstCaseDelaySeconds = Array.from({ length: maxAttempts }, (_, attempt) =>
+    Math.min(maxBackoff, 30 * 2 ** Math.min(attempt, exponentCap))
+  ).reduce((total, delay) => total + delay, 0);
+  assert.ok(worstCaseDelaySeconds < 24 * 60 * 60,
+    'all scheduled retries must fit inside Resend idempotency retention');
+});
