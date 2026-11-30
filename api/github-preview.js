@@ -727,8 +727,24 @@ globalThis.__spineLinkCollectionPathCache = collectionPathCache;
 async function libraryCollectionPaths(settings) {
   const basePath = cleanRepoPath(settings.basePath || defaultBasePath);
   const cacheKey = [settings.owner, settings.repo, settings.branch, basePath].join('\n');
+  const withNextCollection = (sourcePaths) => {
+    const paths = new Set(sourcePaths);
+    const knownNumbers = [...paths]
+      .map((name) => Number(String(name).match(/^library_(\d+)$/)?.[1] || 0))
+      .filter((number) => Number.isSafeInteger(number) && number > 0);
+    const nextCollection = Math.max(0, ...knownNumbers) + 1;
+    if (nextCollection > 1) paths.add('library_' + nextCollection);
+    return paths;
+  };
+  const rank = (name) => /^library_(\d+)$/.test(name)
+    ? Number(name.match(/^library_(\d+)$/)[1])
+    : name === 'library' ? 0 : -1;
   const cached = collectionPathCache.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) return [...cached.paths];
+  if (cached && cached.expiresAt > Date.now()) {
+    // A warm collection cache can predate the folder created by the latest
+    // rotation. Probe one shard ahead before returning the cached snapshot.
+    return [...withNextCollection(cached.paths)].filter(Boolean).sort((a, b) => rank(b) - rank(a));
+  }
 
   // GitHub root Contents listings may be truncated when a repository has many
   // root entries. Always search the two established public shards as well as
@@ -753,18 +769,10 @@ async function libraryCollectionPaths(settings) {
     // Fall back to established collection shards if the root listing is unavailable.
   }
   // A root Contents listing can be truncated, rate-limited, or briefly stale
-  // while a rotation creates the next library_NN folder. Probe one collection
-  // beyond the highest known shard so a newly uploaded page remains resolvable.
-  const knownNumbers = [...paths]
-    .map((name) => Number(String(name).match(/^library_(\d+)$/)?.[1] || 0))
-    .filter((number) => Number.isSafeInteger(number) && number > 0);
-  const nextCollection = Math.max(0, ...knownNumbers) + 1;
-  if (nextCollection > 1) paths.add('library_' + nextCollection);
+  // while a rotation creates the next library_NN folder.
+  for (const path of withNextCollection(paths)) paths.add(path);
   // New uploads are in the newest collection. Searching library_01 first can
   // download a 20+ MB legacy index and time out the Vercel invocation.
-  const rank = (name) => /^library_(\d+)$/.test(name)
-    ? Number(name.match(/^library_(\d+)$/)[1])
-    : name === 'library' ? 0 : -1;
   const result = [...paths].filter(Boolean).sort((a, b) => rank(b) - rank(a));
   collectionPathCache.set(cacheKey, { paths: result, expiresAt: Date.now() + 60_000 });
   if (collectionPathCache.size > 24) {
