@@ -195,7 +195,7 @@ try {
   const page=await fetch(site+'/p/'+id+'?e2e='+Date.now(),{
     headers:{'Cache-Control':'no-cache'},signal:AbortSignal.timeout(60000)});
   const html=await page.text();
-  assert.equal(page.status,200);
+  assert.equal(page.status,200,`public page ${site}/p/${id} returned HTTP ${page.status}: ${html.slice(0,400)}`);
   assert.ok(html.includes('/assets/'),'work page missing playable assets');
   assert.ok(html.includes('spine') && html.includes('atlas'),'work page lacks Spine runtime configuration');
   assert.ok(!html.includes('Waiting for Spine Editor 4.3.26 export'));
