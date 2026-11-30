@@ -22,10 +22,10 @@ function buildLibraryCollectionPaths({basePath='library',items=[],ok=true,cache=
   return {run:()=>fn({owner:'vladleopold',repo:'spine',branch:'main',basePath}),calls,cache};
 }
 
-test('preview discovery includes the next collection when root listing is truncated',async()=>{
+test('preview discovery probes the next collection when the root listing is truncated',async()=>{
   const {run}=buildLibraryCollectionPaths({
     basePath:'library',
-    items:[{type:'dir',name:'library_01'},{type:'dir',name:'library_02'}]
+    items:[{type:'dir',name:'library_01'},{type:'dir',name:'library_02'},...Array.from({length:98},(_,i)=>({type:'dir',name:'unrelated_'+i}))]
   });
   const paths=await run();
   assert.ok(paths.includes('library_03'),'newest collection must remain discoverable when root listing omits it');
