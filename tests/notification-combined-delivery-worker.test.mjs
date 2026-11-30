@@ -60,8 +60,8 @@ test('outbox cannot be marked sent while any push or email receipt remains pendi
 test('worker sends email with stable provider idempotency key and decrypts only in memory', () => {
   assert.match(worker, /notification_consent_crypto_material/);
   assert.match(worker, /AES-GCM/);
-  assert.match(resendRequest, /api\.resend\.com\/emails/);
-  assert.match(resendRequest, /Idempotency-Key/);
+  assert.match(resendRequestSource, /api\.resend\.com\/emails/);
+  assert.match(resendRequestSource, /Idempotency-Key/);
   assert.match(worker, /record_notification_email_result/);
   assert.doesNotMatch(worker, /console\.(log|error)/);
 });
@@ -105,8 +105,8 @@ test('email consent is revalidated after decrypt and immediately before Resend d
 test('Resend retries reuse one receipt-scoped key and stay inside the provider 24-hour deduplication window', () => {
   const idempotencyHeader = resendRequestSource.match(/"Idempotency-Key":\s*"spine-link-outbox-"\s*\+\s*deliveryId/);
   assert.ok(idempotencyHeader, 'provider key must be deterministic and unique to the durable email receipt');
-  assert.doesNotMatch(resendRequestSource.slice(resendRequest.indexOf('"Idempotency-Key"'), resendRequest.indexOf('"Idempotency-Key"') + 180), /randomUUID|Date\.now|crypto\.random/);
-  assert.match(resendRequest, /"Idempotency-Key":\s*"spine-link-outbox-"\s*\+\s*deliveryId/);
+  assert.doesNotMatch(resendRequestSource.slice(resendRequestSource.indexOf('"Idempotency-Key"'), resendRequestSource.indexOf('"Idempotency-Key"') + 180), /randomUUID|Date\.now|crypto\.random/);
+  assert.match(resendRequestSource, /"Idempotency-Key":\s*"spine-link-outbox-"\s*\+\s*deliveryId/);
 
   const retryPolicy = migration.match(/attempt_count\s*>=\s*(\d+)[\s\S]{0,260}make_interval\(secs\s*=>\s*least\((\d+),\s*\(30\s*\*\s*power\(2,\s*least\(attempt_count,\s*(\d+)\)\)\)::integer\)\)/);
   assert.ok(retryPolicy, 'email retry policy must retain its bounded exponential backoff and terminal attempt limit');
