@@ -46,5 +46,23 @@ assert.doesNotThrow(()=>assertAtlasInferenceUsable({
   inferred:false,confidence:1,coverage:1,matched:18,total:18
 }));
 
+
+// Unmatched attachments must never become fabricated 1x1 atlas regions.
+// Partial browser inference may omit uncertain regions; export inference must fail closed.
+const incompleteSkeleton={bones:[{name:"root"}],slots:[],skins:{
+  default:{slotA:{present:{type:"region",width:20,height:12}},
+    slotB:{missing:{type:"region",width:20,height:12}}}
+}};
+const incompleteImage=image(24,18,[[1,1,10,6]]);
+const partial=reconstructAtlas(incompleteSkeleton,[incompleteImage]);
+assert.equal(partial.total,2);
+assert.equal(partial.matched,1);
+assert.equal(partial.regions.filter(region=>region.box!==null).length,1);
+assert.doesNotMatch(partial.text,/size: 1,1/);
+assert.throws(
+  ()=>reconstructAtlas(incompleteSkeleton,[incompleteImage],{strict:true}),
+  /strict visual-geometry threshold/i
+);
+
 console.log("PASS infer atlas: 3/3 source regions, alpha coverage, rotation and UV bounds");
 console.log("PASS shared confidence gate: measured 13/18 case accepted; weak and invalid results rejected");
