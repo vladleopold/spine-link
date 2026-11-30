@@ -64,3 +64,10 @@ test('email and web push require Vault encryption and provider configuration', (
   assert.match(worker, /resendKey && fromAddress && emailEncryptionConfigured/);
   assert.match(worker, /vapidPublicConfigured && vapidPrivateConfigured && vapidSubject && encryptionConfigured/);
 });
+
+
+test('preflight exposes only boolean diagnostics for missing email provider settings', () => {
+  assert.match(worker, /apiKeyConfigured:\\s*Boolean\\(resendKey\\)/);
+  assert.match(worker, /fromAddressConfigured:\\s*Boolean\\(fromAddress\\)/);
+  assert.match(worker, /providerConfigured:\\s*emailProviderConfigured/);
+});
