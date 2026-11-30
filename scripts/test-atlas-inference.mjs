@@ -66,3 +66,18 @@ assert.throws(
 
 console.log("PASS infer atlas: 3/3 source regions, alpha coverage, rotation and UV bounds");
 console.log("PASS shared confidence gate: measured 13/18 case accepted; weak and invalid results rejected");
+
+// Named single-attachment pages must not bypass strict geometry validation.
+const namedSkeleton={bones:[{name:"root"}],slots:[],skins:{default:{
+  slotA:{portrait:{type:"region",width:20,height:12}},
+  slotB:{badge:{type:"region",width:12,height:18}}
+}}};
+const namedPages=[
+  image(100,100,[[1,1,90,90]]),
+  {...image(100,100,[[1,1,90,90]]),name:"badge.png"}
+];
+namedPages[0].name="portrait.png";
+assert.throws(
+  ()=>reconstructAtlas(namedSkeleton,namedPages,{strict:true}),
+  /strict visual-geometry threshold/i
+);
