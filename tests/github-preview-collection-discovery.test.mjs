@@ -48,3 +48,38 @@ test('warm preview collection cache probes the next shard before returning',asyn
   assert.ok(paths.includes('library_03'),'warm cache must not hide a newly created collection');
   assert.equal(calls.length,0,'a warm cache should be extended without an extra root API request');
 });
+
+test('preview resolver refreshes the actual newest shard after a forward-probe miss',async()=>{
+  const resolveStart=source.indexOf('async function resolveEntryRecord(');
+  const resolveEnd=source.indexOf('\nasync function findDirectPreviewPath',resolveStart);
+  assert.ok(resolveStart>=0&&resolveEnd>resolveStart,'resolveEntryRecord source must remain available for regression');
+  const declaration=source.slice(resolveStart,resolveEnd);
+  const entry={id:'e2e-entry',previewPath:'library_03/e2e-entry'};
+  const refreshes=[];
+  const githubText=async(_settings,path,options={})=>{
+    if(path==='library_04/index.json') return '';
+    if(path==='library_03/index.json'){
+      if(options.cacheBust){refreshes.push(path);return JSON.stringify([entry]);}
+      return '[]';
+    }
+    return '[]';
+  };
+  const cleanRepoPath=value=>String(value||'').trim().replace(/^\/+|\/+$/g,'').replace(/\/+/g,'/');
+  const joinRepoPath=(...parts)=>parts.map(cleanRepoPath).filter(Boolean).join('/');
+  const resolve=new Function(
+    'cleanRepoPath','libraryCollectionPaths','previewIndexPath','githubText',
+    'joinRepoPath','githubList','isSkeleton','isAtlas','isImage',
+    declaration+'\nreturn resolveEntryRecord;'
+  )(
+    cleanRepoPath,
+    async()=>['library_04','library_03','library_02'],
+    base=>base+'/index.json',
+    githubText,
+    joinRepoPath,
+    async()=>[],
+    ()=>false,()=>false,()=>false
+  );
+  const result=await resolve({owner:'vladleopold',repo:'spine',branch:'main',basePath:'library'},'e2e-entry');
+  assert.equal(result?.entry?.id,'e2e-entry','resolver must find a newly published entry in the actual newest collection');
+  assert.deepEqual(refreshes,['library_03/index.json']);
+});
