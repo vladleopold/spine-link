@@ -97,13 +97,14 @@ jobs:
             libwayland-egl1 ffmpeg
 
       - name: Run Export Script
+        env:
+          BATCH_JSON: ${{ toJSON(matrix.batch) }}
         run: |
           # One job exports the whole batch; a work that fails is recorded in
           # its own artifact so the rest of the batch still lands.
-          echo '${{ matrix.batch }}' > batch.json
           node -e "
             const fs = require('fs');
-            const ids = JSON.parse(fs.readFileSync('batch.json', 'utf8'));
+            const ids = JSON.parse(process.env.BATCH_JSON);
             // Trailing newline matters: `read` silently skips a last line
             // that has no terminator, which would drop one work per batch.
             fs.writeFileSync('batch-ids.txt', ids.map((id) => id + '\n').join(''));
@@ -204,7 +205,10 @@ jobs:
           script: |
             const fs = require('fs');
             const path = require('path');
-            const { entryForUpload } = await import('./scripts/resolve-library.mjs');
+            const { pathToFileURL } = require('node:url');
+            const { entryForUpload } = await import(
+              pathToFileURL(path.resolve(process.env.GITHUB_WORKSPACE, 'scripts/resolve-library.mjs')).href
+            );
             
             const origin = 'https://spine-link.vercel.app';
             const repoRoot = process.cwd();

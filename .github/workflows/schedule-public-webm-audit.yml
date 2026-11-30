@@ -18,5 +18,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh workflow run archive-live-speed.yml --ref main
+          gh workflow run archive-live-speed.yml --repo "$GITHUB_REPOSITORY" --ref main
           echo "Dispatched the production WebM audit workflow."
