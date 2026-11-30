@@ -63,14 +63,14 @@ test('metrics non-conflict errors are not retried',async()=>{
 
 test('metrics write preflight disables the public CDN fallback and defers on API rate limits', async()=>{
   const readStart=source.indexOf('async function readMetrics(');
-  const readEnd=source.indexOf('\\nasync function mutateMetrics',readStart);
+  const readEnd=source.indexOf('\nasync function mutateMetrics',readStart);
   assert.ok(readStart>=0&&readEnd>readStart,'readMetrics source must remain available for regression');
   const declaration=source.slice(readStart,readEnd);
   let options;
   const cache={read:async(_settings,_path,loader)=>loader()};
   const readMetrics=new Function(
     'githubMetricsCache','getGitHubContent','base64ToText','normalizeMetrics','parseMetricsJson','cachedGithubText',
-    declaration+'\\nreturn readMetrics;'
+    declaration+'\nreturn readMetrics;'
   )(
     cache,
     async(_settings,_path,receivedOptions)=>{options=receivedOptions;throw Object.assign(new Error('Storage read failed: 429'),{status:429,githubMessage:'API rate limit exceeded'});},
