@@ -11,10 +11,14 @@ const pageErrors = [];
 let portfolioLoads = 0;
 const sessionCookieHeaders = [];
 const apiActions = [];
+const sessionBootstrapRequests = [];
 page.on('request', request => {
   if (!request.url().includes('/api/github-upload')) return;
-  try { apiActions.push(JSON.parse(request.postData() || '{}').action || 'unknown'); }
-  catch { apiActions.push('unparseable'); }
+  try {
+    const body = JSON.parse(request.postData() || '{}');
+    apiActions.push(body.action || 'unknown');
+    if (body.action === 'get-session' && body.googleIdToken) sessionBootstrapRequests.push(body.googleIdToken);
+  } catch { apiActions.push('unparseable'); }
 });
 page.on('pageerror', error => pageErrors.push(String(error)));
 
@@ -37,12 +41,15 @@ await page.route('https://www.googleapis.com/oauth2/v3/userinfo', route => route
 await page.route('**/api/github-upload', async route => {
   const body = route.request().postDataJSON() || {};
   let payload = {ok:true};
-  const headers = { 'Set-Cookie':'spine_link_session=browser-test-session; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax' };
+  const headers = {};
   if (body.action === 'get-session') {
     const cookie = route.request().headers()['cookie'] || '';
     sessionCookieHeaders.push(cookie);
-    payload = {ok:true,authenticated:cookie.includes('spine_link_session=browser-test-session'),user:{sub:'spine-link-browser-test-subject',email:'spine-link-test@example.invalid'}};
+    const authenticatedByToken = Boolean(body.googleIdToken);
+    if (authenticatedByToken) headers['Set-Cookie'] = 'spine_link_session=browser-test-session; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax';
+    payload = {ok:true,authenticated:authenticatedByToken || cookie.includes('spine_link_session=browser-test-session'),user:{sub:'spine-link-browser-test-subject',email:'spine-link-test@example.invalid'}};
   } else if (body.action === 'merge-anonymous-account') {
+    headers['Set-Cookie'] = 'spine_link_session=browser-test-session; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax';
     payload = {ok:true,entries:[],merged:false};
   } else if (body.action === 'get-index') {
     if (body.scope === 'mine') portfolioLoads += 1;
@@ -60,9 +67,8 @@ try {
   await page.locator('button[aria-label="Sign in"]').click();
   await page.locator('.auth-user').waitFor({state:'visible',timeout:15000});
   await mergeResponse;
-  // Keep the mocked HttpOnly session available across the reload just as the API Set-Cookie does in production.
-  await context.addCookies([{name:'spine_link_session',value:'browser-test-session',url:SITE,httpOnly:true,sameSite:'Lax'}]);
-  assert.ok((await context.cookies(SITE)).some(cookie => cookie.name === 'spine_link_session'), 'Mock HttpOnly session cookie was not stored');
+  assert.ok(sessionBootstrapRequests.length > 0, 'Google sign-in must establish the HttpOnly server session before the avatar is exposed');
+  assert.ok((await context.cookies(SITE)).some(cookie => cookie.name === 'spine_link_session'), 'API Set-Cookie was not stored by the browser');
   assert.equal(await page.locator('.avatar-menu-toggle').isVisible(),true,'Avatar must appear after sign-in');
   const firstSession = await page.evaluate(() => JSON.parse(localStorage.getItem('spine-link-google-session') || 'null'));
   assert.equal(firstSession?.user?.email,'spine-link-test@example.invalid');
