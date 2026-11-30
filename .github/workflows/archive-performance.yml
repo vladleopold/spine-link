@@ -12,6 +12,7 @@ on:
       - lib/github-content-cache.js
       - tests/archive-initial-timing.test.mjs
       - tests/archive-exact-spine-export.test.mjs
+      - tests/github-preview-collection-discovery.test.mjs
       - scripts/spine-export-webm.mjs
       - scripts/preview-animation-choice.mjs
       - scripts/lib/source-set-choice.mjs
@@ -22,6 +23,7 @@ on:
       - .github/workflows/spine-export-full.yml
       - tests/spine-runtime-file-selection.test.mjs
       - tests/spine-atlas-integrity.test.mjs
+      - tests/github-preview-collection-discovery.test.mjs
       - lib/spine-atlas-integrity.js
       - lib/spine-runtime-file-selection.js
       - src/main.tsx
@@ -70,4 +72,4 @@ jobs:
           node --check api/github-archive.js
           node --check api/github-preview.js
           node --check scripts/spine-export-webm.mjs
-          node --test tests/preview-cache.test.mjs tests/archive-speed.test.mjs tests/archive-initial-timing.test.mjs tests/preview-animation-identity.test.mjs tests/animation-menu-scroll.test.mjs tests/spine-runtime-file-selection.test.mjs tests/spine-atlas-integrity.test.mjs tests/archive-exact-spine-export.test.mjs
+          node --test tests/preview-cache.test.mjs tests/archive-speed.test.mjs tests/archive-initial-timing.test.mjs tests/preview-animation-identity.test.mjs tests/animation-menu-scroll.test.mjs tests/spine-runtime-file-selection.test.mjs tests/spine-atlas-integrity.test.mjs tests/archive-exact-spine-export.test.mjs tests/github-preview-collection-discovery.test.mjs
