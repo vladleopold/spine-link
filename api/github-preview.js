@@ -756,7 +756,7 @@ async function libraryCollectionPaths(settings) {
   // while a rotation creates the next library_NN folder. Probe one collection
   // beyond the highest known shard so a newly uploaded page remains resolvable.
   const knownNumbers = [...paths]
-    .map((name) => Number(String(name).match(/^library_(\\d+)$/)?.[1] || 0))
+    .map((name) => Number(String(name).match(/^library_(\d+)$/)?.[1] || 0))
     .filter((number) => Number.isSafeInteger(number) && number > 0);
   const nextCollection = Math.max(0, ...knownNumbers) + 1;
   if (nextCollection > 1) paths.add('library_' + nextCollection);
