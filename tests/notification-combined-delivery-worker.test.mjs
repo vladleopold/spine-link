@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { buildResendRequest } from '../supabase/functions/notification-push-worker/resend-request.mjs';
 import fs from 'node:fs';
 
 const worker = fs.readFileSync(
@@ -113,4 +114,49 @@ test('Resend retries reuse one receipt-scoped key and stay inside the provider 2
   ).reduce((total, delay) => total + delay, 0);
   assert.ok(worstCaseDelaySeconds < 24 * 60 * 60,
     'all scheduled retries must fit inside Resend idempotency retention');
+});
+
+
+test('lost Resend response followed by retry reuses identical key and payload without a second acceptance', async () => {
+  const input = {
+    apiKey: 're_test_only',
+    deliveryId: '8d5aab6c-4a2f-4d8e-9c16-2f1dbbd3b7a1',
+    from: 'Spine-Link <notifications@example.test>',
+    recipient: 'recipient@example.test',
+    subject: 'Your upload is ready',
+    text: 'Your uploaded project is ready.',
+  };
+  const first = buildResendRequest(input);
+  const second = buildResendRequest(input);
+
+  assert.equal(first.url, 'https://api.resend.com/emails');
+  assert.equal(first.init.method, 'POST');
+  assert.equal(first.init.headers['Idempotency-Key'], second.init.headers['Idempotency-Key']);
+  assert.equal(first.init.body, second.init.body);
+  assert.equal(first.init.headers.Authorization, second.init.headers.Authorization);
+
+  const acceptedByKey = new Map();
+  let acceptedCount = 0;
+  let requestCount = 0;
+  async function mockResend(request) {
+    requestCount++;
+    const key = request.init.headers['Idempotency-Key'];
+    const body = request.init.body;
+    const existing = acceptedByKey.get(key);
+    if (existing) {
+      assert.equal(existing.body, body, 'same key must never be reused with a different payload');
+      return { id: existing.id };
+    }
+    const id = 'email_mock_001';
+    acceptedByKey.set(key, { id, body });
+    acceptedCount++;
+    throw new Error('simulated_response_lost_after_provider_acceptance');
+  }
+
+  await assert.rejects(() => mockResend(first), /simulated_response_lost/);
+  const retryResult = await mockResend(second);
+
+  assert.equal(requestCount, 2, 'worker made the initial request and one retry');
+  assert.equal(acceptedCount, 1, 'provider accepted only one email for the idempotency key');
+  assert.equal(retryResult.id, 'email_mock_001', 'retry resolves to the original provider message');
 });
