@@ -784,7 +784,7 @@ function pruneRecentViews(entry, now) {
 async function readMetrics(settings, metricsPath) {
   return githubMetricsCache.read(settings, metricsPath, async () => {
     try {
-      const current = await getGitHubContent(settings, metricsPath);
+      const current = await getGitHubContent(settings, metricsPath, { allowPublicFallback: false });
       const text = current?.content && current.encoding === 'base64' ? base64ToText(current.content) : '';
       return { current, metrics: normalizeMetrics(parseMetricsJson(text)) };
     } catch (error) {
