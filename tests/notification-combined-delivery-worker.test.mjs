@@ -11,6 +11,10 @@ const resendRequest = fs.readFileSync(
   new URL('../supabase/functions/notification-push-worker/resend-request.mjs', import.meta.url),
   'utf8',
 );
+const resendRequest = fs.readFileSync(
+  new URL('../supabase/functions/notification-push-worker/resend-request.mjs', import.meta.url),
+  'utf8',
+);
 const migration = fs.readFileSync(
   new URL('../supabase/migrations/20261129151420_notification_email_delivery_worker.sql', import.meta.url),
   'utf8',
