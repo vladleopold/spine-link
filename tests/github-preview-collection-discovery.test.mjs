@@ -8,8 +8,7 @@ const end=source.indexOf('\nasync function githubText',start);
 assert.ok(start>=0&&end>start,'libraryCollectionPaths source must remain available for regression');
 const declaration=source.slice(start,end);
 
-function buildLibraryCollectionPaths({basePath='library',items=[],ok=true}={}) {
-  const cache=new Map();
+function buildLibraryCollectionPaths({basePath='library',items=[],ok=true,cache=new Map()}={}) {
   const calls=[];
   const cleanRepoPath=value=>String(value||'').trim().replace(/^\/+|\/+$/g,'').replace(/\/+/g,'/');
   const githubApiFetch=async(url)=>{
@@ -20,7 +19,7 @@ function buildLibraryCollectionPaths({basePath='library',items=[],ok=true}={}) {
     declaration+'\nreturn libraryCollectionPaths;')(
       cleanRepoPath,'library',cache,githubApiFetch
     );
-  return {run:()=>fn({owner:'vladleopold',repo:'spine',branch:'main',basePath}),calls};
+  return {run:()=>fn({owner:'vladleopold',repo:'spine',branch:'main',basePath}),calls,cache};
 }
 
 test('preview discovery includes the next collection when root listing is truncated',async()=>{
@@ -36,4 +35,16 @@ test('preview discovery advances its fallback collection when the configured bas
   const {run}=buildLibraryCollectionPaths({basePath:'library_03',ok:false});
   const paths=await run();
   assert.ok(paths.includes('library_04'),'fallback must advance beyond the configured collection');
+});
+
+test('warm preview collection cache probes the next shard before returning',async()=>{
+  const cache=new Map();
+  cache.set(['vladleopold','spine','main','library'].join('\n'),{
+    paths:['library','library_02','library_01'],
+    expiresAt:Date.now()+60_000
+  });
+  const {run,calls}=buildLibraryCollectionPaths({basePath:'library',cache});
+  const paths=await run();
+  assert.ok(paths.includes('library_03'),'warm cache must not hide a newly created collection');
+  assert.equal(calls.length,0,'a warm cache should be extended without an extra root API request');
 });
