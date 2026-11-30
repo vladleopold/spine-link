@@ -733,7 +733,7 @@ async function libraryCollectionPaths(settings) {
       .map((name) => Number(String(name).match(/^library_(\d+)$/)?.[1] || 0))
       .filter((number) => Number.isSafeInteger(number) && number > 0);
     const nextCollection = Math.max(0, ...knownNumbers) + 1;
-    if (nextCollection > 1) paths.add('library_' + nextCollection);
+    if (nextCollection > 1) paths.add('library_' + String(nextCollection).padStart(2, '0'));
     return paths;
   };
   const rank = (name) => /^library_(\d+)$/.test(name)
