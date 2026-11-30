@@ -43,7 +43,7 @@ try {
         },{b64:bytes.toString('base64'),type});
         images.push({name,width:decoded.width,height:decoded.height,rgba:new Uint8ClampedArray(decoded.rgba)});
       }
-      const inferred=reconstructAtlas(json,images);
+      const inferred=reconstructAtlas(json,images,{strict:true});
       const matchRatio=assertAtlasInferenceUsable(inferred);
       const target=path.join(dir,path.parse(skeleton).name+'.atlas');
       await fs.writeFile(target,inferred.text,'utf8');
