@@ -117,6 +117,7 @@ test('Resend retries reuse one receipt-scoped key and stay inside the provider 2
 });
 
 
+// Fault-injection regression: provider acceptance succeeds even when the client loses the response.
 test('lost Resend response followed by retry reuses identical key and payload without a second acceptance', async () => {
   const input = {
     apiKey: 're_test_only',
