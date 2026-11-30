@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import webPush from "npm:web-push@3.6.7";
+import { buildResendRequest } from "./resend-request.mjs";
 
 type ServerCredentials = {
   url: string;
@@ -255,22 +256,15 @@ async function processEmailDeliveries(
         continue;
       }
 
-      const response = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: "Bearer " + resendKey,
-          "Content-Type": "application/json",
-          "Idempotency-Key": "spine-link-outbox-" + delivery.delivery_id,
-        },
-        body: JSON.stringify({
-          from: fromAddress,
-          to: [recipient],
-          subject: message.title,
-          text: message.body,
-          html: "<p>" + message.body + "</p>",
-        }),
-        signal: AbortSignal.timeout(15000),
+      const resendRequest = buildResendRequest({
+        apiKey: resendKey,
+        deliveryId: delivery.delivery_id,
+        from: fromAddress,
+        recipient,
+        subject: message.title,
+        text: message.body,
       });
+      const response = await fetch(resendRequest.url, resendRequest.init);
 
       if (!response.ok) {
         const transient = response.status === 401 || response.status === 403 ||
