@@ -752,6 +752,14 @@ async function libraryCollectionPaths(settings) {
   } catch {
     // Fall back to established collection shards if the root listing is unavailable.
   }
+  // A root Contents listing can be truncated, rate-limited, or briefly stale
+  // while a rotation creates the next library_NN folder. Probe one collection
+  // beyond the highest known shard so a newly uploaded page remains resolvable.
+  const knownNumbers = [...paths]
+    .map((name) => Number(String(name).match(/^library_(\\d+)$/)?.[1] || 0))
+    .filter((number) => Number.isSafeInteger(number) && number > 0);
+  const nextCollection = Math.max(0, ...knownNumbers) + 1;
+  if (nextCollection > 1) paths.add('library_' + nextCollection);
   // New uploads are in the newest collection. Searching library_01 first can
   // download a 20+ MB legacy index and time out the Vercel invocation.
   const rank = (name) => /^library_(\d+)$/.test(name)
