@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import webPush from "npm:web-push@3.6.7";
+import { buildResendRequest } from "./resend-request.mjs";
 
 type ServerCredentials = {
   url: string;
@@ -225,22 +226,45 @@ async function processEmailDeliveries(
     try {
       if (!delivery.email_ciphertext) throw new Error("missing_email_ciphertext");
       const recipient = await decryptEmail(delivery.email_ciphertext, encryptionKey);
-      const response = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: "Bearer " + resendKey,
-          "Content-Type": "application/json",
-          "Idempotency-Key": "spine-link-outbox-" + delivery.delivery_id,
+
+      // Consent can be revoked while the encrypted address is being decrypted.
+      // Revalidate after decryption and immediately before the external provider call.
+      const stillEligible = await rpc<boolean>(
+        credentials,
+        "notification_email_contact_is_eligible",
+        {
+          p_outbox_id: item.id,
+          p_lease_token: item.lease_token,
+          p_contact_id: delivery.contact_id,
         },
-        body: JSON.stringify({
-          from: fromAddress,
-          to: [recipient],
-          subject: message.title,
-          text: message.body,
-          html: "<p>" + message.body + "</p>",
-        }),
-        signal: AbortSignal.timeout(15000),
+      );
+      if (stillEligible !== true) {
+        const state = await rpc<string>(
+          credentials,
+          "record_notification_email_result",
+          {
+            p_outbox_id: item.id,
+            p_lease_token: item.lease_token,
+            p_contact_id: delivery.contact_id,
+            p_success: false,
+            p_permanent: true,
+            p_provider_message_id: null,
+            p_error: "consent_revoked_or_no_longer_eligible",
+          },
+        );
+        if (state === "dead") dead++; else pending++;
+        continue;
+      }
+
+      const resendRequest = buildResendRequest({
+        apiKey: resendKey,
+        deliveryId: delivery.delivery_id,
+        from: fromAddress,
+        recipient,
+        subject: message.title,
+        text: message.body,
       });
+      const response = await fetch(resendRequest.url, resendRequest.init);
 
       if (!response.ok) {
         const transient = response.status === 401 || response.status === 403 ||

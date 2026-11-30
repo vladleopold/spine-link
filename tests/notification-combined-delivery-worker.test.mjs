@@ -1,9 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { buildResendRequest } from '../supabase/functions/notification-push-worker/resend-request.mjs';
 import fs from 'node:fs';
 
 const worker = fs.readFileSync(
   new URL('../supabase/functions/notification-push-worker/index.ts', import.meta.url),
+  'utf8',
+);
+const resendRequestSource = fs.readFileSync(
+  new URL('../supabase/functions/notification-push-worker/resend-request.mjs', import.meta.url),
   'utf8',
 );
 const migration = fs.readFileSync(
@@ -55,8 +60,8 @@ test('outbox cannot be marked sent while any push or email receipt remains pendi
 test('worker sends email with stable provider idempotency key and decrypts only in memory', () => {
   assert.match(worker, /notification_consent_crypto_material/);
   assert.match(worker, /AES-GCM/);
-  assert.match(worker, /api\.resend\.com\/emails/);
-  assert.match(worker, /Idempotency-Key/);
+  assert.match(resendRequestSource, /api\.resend\.com\/emails/);
+  assert.match(resendRequestSource, /Idempotency-Key/);
   assert.match(worker, /record_notification_email_result/);
   assert.doesNotMatch(worker, /console\.(log|error)/);
 });
@@ -81,4 +86,82 @@ test('consent collection is enabled only after the combined delivery worker is i
   assert.match(consent, /NOTIFICATION_DELIVERY_WORKER_IMPLEMENTED = true/);
   assert.match(consent, /notification_worker_runtime_status/);
   assert.match(consent, /workerScheduled/);
+});
+
+test('email consent is revalidated after decrypt and immediately before Resend dispatch', () => {
+  const firstGuard = worker.indexOf('"notification_email_contact_is_eligible"');
+  const decrypt = worker.indexOf('await decryptEmail(delivery.email_ciphertext, encryptionKey)');
+  const secondGuard = worker.indexOf('"notification_email_contact_is_eligible"', firstGuard + 1);
+  const send = worker.indexOf('buildResendRequest({', decrypt);
+  assert.ok(firstGuard >= 0, 'initial email consent check must exist');
+  assert.ok(decrypt > firstGuard, 'email address is decrypted only after initial consent check');
+  assert.ok(secondGuard > decrypt, 'consent must be checked again after decryption');
+  assert.ok(send > secondGuard, 'Resend must not be called before the final consent check');
+  assert.match(worker.slice(secondGuard, send), /p_contact_id: delivery\.contact_id/);
+  assert.match(worker.slice(secondGuard, send), /if \((?:still)?Eligible !== true\)/);
+});
+
+
+test('Resend retries reuse one receipt-scoped key and stay inside the provider 24-hour deduplication window', () => {
+  const idempotencyHeader = resendRequestSource.match(/"Idempotency-Key":\s*"spine-link-outbox-"\s*\+\s*deliveryId/);
+  assert.ok(idempotencyHeader, 'provider key must be deterministic and unique to the durable email receipt');
+  assert.doesNotMatch(resendRequestSource.slice(resendRequestSource.indexOf('"Idempotency-Key"'), resendRequestSource.indexOf('"Idempotency-Key"') + 180), /randomUUID|Date\.now|crypto\.random/);
+  assert.match(resendRequestSource, /"Idempotency-Key":\s*"spine-link-outbox-"\s*\+\s*deliveryId/);
+
+  const retryPolicy = migration.match(/attempt_count\s*>=\s*(\d+)[\s\S]{0,260}make_interval\(secs\s*=>\s*least\((\d+),\s*\(30\s*\*\s*power\(2,\s*least\(attempt_count,\s*(\d+)\)\)\)::integer\)\)/);
+  assert.ok(retryPolicy, 'email retry policy must retain its bounded exponential backoff and terminal attempt limit');
+  const maxAttempts = Number(retryPolicy[1]);
+  const maxBackoff = Number(retryPolicy[2]);
+  const exponentCap = Number(retryPolicy[3]);
+  const worstCaseDelaySeconds = Array.from({ length: maxAttempts }, (_, attempt) =>
+    Math.min(maxBackoff, 30 * 2 ** Math.min(attempt, exponentCap))
+  ).reduce((total, delay) => total + delay, 0);
+  assert.ok(worstCaseDelaySeconds < 24 * 60 * 60,
+    'all scheduled retries must fit inside Resend idempotency retention');
+});
+
+
+// Fault-injection regression: provider acceptance succeeds even when the client loses the response.
+test('lost Resend response followed by retry reuses identical key and payload without a second acceptance', async () => {
+  const input = {
+    apiKey: 're_test_only',
+    deliveryId: '8d5aab6c-4a2f-4d8e-9c16-2f1dbbd3b7a1',
+    from: 'Spine-Link <notifications@example.test>',
+    recipient: 'recipient@example.test',
+    subject: 'Your upload is ready',
+    text: 'Your uploaded project is ready.',
+  };
+  const first = buildResendRequest(input);
+  const second = buildResendRequest(input);
+
+  assert.equal(first.url, 'https://api.resend.com/emails');
+  assert.equal(first.init.method, 'POST');
+  assert.equal(first.init.headers['Idempotency-Key'], second.init.headers['Idempotency-Key']);
+  assert.equal(first.init.body, second.init.body);
+  assert.equal(first.init.headers.Authorization, second.init.headers.Authorization);
+
+  const acceptedByKey = new Map();
+  let acceptedCount = 0;
+  let requestCount = 0;
+  async function mockResend(request) {
+    requestCount++;
+    const key = request.init.headers['Idempotency-Key'];
+    const body = request.init.body;
+    const existing = acceptedByKey.get(key);
+    if (existing) {
+      assert.equal(existing.body, body, 'same key must never be reused with a different payload');
+      return { id: existing.id };
+    }
+    const id = 'email_mock_001';
+    acceptedByKey.set(key, { id, body });
+    acceptedCount++;
+    throw new Error('simulated_response_lost_after_provider_acceptance');
+  }
+
+  await assert.rejects(() => mockResend(first), /simulated_response_lost/);
+  const retryResult = await mockResend(second);
+
+  assert.equal(requestCount, 2, 'worker made the initial request and one retry');
+  assert.equal(acceptedCount, 1, 'provider accepted only one email for the idempotency key');
+  assert.equal(retryResult.id, 'email_mock_001', 'retry resolves to the original provider message');
 });
