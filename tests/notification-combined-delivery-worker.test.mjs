@@ -7,7 +7,7 @@ const worker = fs.readFileSync(
   new URL('../supabase/functions/notification-push-worker/index.ts', import.meta.url),
   'utf8',
 );
-const resendRequest = fs.readFileSync(
+const resendRequestSource = fs.readFileSync(
   new URL('../supabase/functions/notification-push-worker/resend-request.mjs', import.meta.url),
   'utf8',
 );
@@ -103,9 +103,9 @@ test('email consent is revalidated after decrypt and immediately before Resend d
 
 
 test('Resend retries reuse one receipt-scoped key and stay inside the provider 24-hour deduplication window', () => {
-  const idempotencyHeader = resendRequest.match(/"Idempotency-Key":\s*"spine-link-outbox-"\s*\+\s*deliveryId/);
+  const idempotencyHeader = resendRequestSource.match(/"Idempotency-Key":\s*"spine-link-outbox-"\s*\+\s*deliveryId/);
   assert.ok(idempotencyHeader, 'provider key must be deterministic and unique to the durable email receipt');
-  assert.doesNotMatch(resendRequest.slice(resendRequest.indexOf('"Idempotency-Key"'), resendRequest.indexOf('"Idempotency-Key"') + 180), /randomUUID|Date\.now|crypto\.random/);
+  assert.doesNotMatch(resendRequestSource.slice(resendRequest.indexOf('"Idempotency-Key"'), resendRequest.indexOf('"Idempotency-Key"') + 180), /randomUUID|Date\.now|crypto\.random/);
   assert.match(resendRequest, /"Idempotency-Key":\s*"spine-link-outbox-"\s*\+\s*deliveryId/);
 
   const retryPolicy = migration.match(/attempt_count\s*>=\s*(\d+)[\s\S]{0,260}make_interval\(secs\s*=>\s*least\((\d+),\s*\(30\s*\*\s*power\(2,\s*least\(attempt_count,\s*(\d+)\)\)\)::integer\)\)/);
