@@ -60,3 +60,48 @@ test('metrics non-conflict errors are not retried',async()=>{
   assert.equal(writes,1);
   assert.deepEqual(delays,[]);
 });
+
+test('metrics write preflight disables the public CDN fallback and defers on API rate limits', async()=>{
+  const readStart=source.indexOf('async function readMetrics(');
+  const readEnd=source.indexOf('\nasync function mutateMetrics',readStart);
+  assert.ok(readStart>=0&&readEnd>readStart,'readMetrics source must remain available for regression');
+  const declaration=source.slice(readStart,readEnd);
+  let options;
+  const cache={read:async(_settings,_path,loader)=>loader()};
+  const readMetrics=new Function(
+    'githubMetricsCache','getGitHubContent','base64ToText','normalizeMetrics','parseMetricsJson','cachedGithubText',
+    declaration+'\nreturn readMetrics;'
+  )(
+    cache,
+    async(_settings,_path,receivedOptions)=>{options=receivedOptions;throw Object.assign(new Error('Storage read failed: 429'),{status:429,githubMessage:'API rate limit exceeded'});},
+    value=>Buffer.from(value,'base64').toString('utf8'),
+    value=>({entries:{},...value}),
+    value=>{try{return JSON.parse(value);}catch{return {} }},
+    async(_settings,_path,receivedOptions)=>{
+      assert.equal(receivedOptions.ttlMs,15_000);
+      assert.equal(receivedOptions.preferRaw,true);
+      return JSON.stringify({entries:{entry:{views:7}}});
+    }
+  );
+  const result=await readMetrics({owner:'vladleopold',repo:'spine-link',branch:'main'},'library_02/metrics.json');
+  assert.deepEqual(options,{allowPublicFallback:false});
+  assert.equal(result.stale,true);
+  assert.equal(result.current,null);
+  assert.equal(result.metrics.entries.entry.views,7);
+});
+
+test('stale metrics snapshots are served without attempting a GitHub write',async()=>{
+  let writes=0;
+  const delays=[];
+  const mutateMetrics=buildMutateMetrics({
+    readMetrics:async()=>({current:null,metrics:{entries:{entry:{views:4}}},stale:true}),
+    putGitHubContent:async()=>{writes++;throw new Error('stale snapshot must never be written');},
+    delays
+  });
+  const result=await mutateMetrics({},'metrics.json','track view',metrics=>{metrics.entries.entry.views++;return true;});
+  assert.equal(result.changed,false);
+  assert.equal(result.deferred,true);
+  assert.equal(result.metrics.entries.entry.views,4);
+  assert.equal(writes,0);
+  assert.deepEqual(delays,[]);
+});
