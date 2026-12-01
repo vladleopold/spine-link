@@ -126,7 +126,7 @@ try {
 }
 const atlasFile = chooseAtlasForSkeleton(skeletonFile, setFiles);
 const atlasLocalPath = path.join(firstSet.path, atlasFile);
-const atlasContent = fs.readFileSync(atlasLocalPath, 'utf8');
+let atlasContent = fs.readFileSync(atlasLocalPath, 'utf8');
 function atlasUsesPremultipliedAlpha(text) {
   const match = String(text).match(/^\s*pma\s*:\s*(true|false)\s*$/im);
   return match ? match[1].toLowerCase() === 'true' : false;
