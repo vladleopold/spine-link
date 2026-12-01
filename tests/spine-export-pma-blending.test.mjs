@@ -9,6 +9,9 @@ test('WebM renderer derives PMA from the same atlas metadata as the interactive 
   assert.match(renderer, /const premultipliedAlpha = atlasUsesPremultipliedAlpha\(atlasContent\)/);
   assert.match(renderer, /premultipliedAlpha:\$\{premultipliedAlpha\}/);
   assert.doesNotMatch(renderer, /premultipliedAlpha:\s*false/);
+  assert.match(renderer, /async function preparePmaTextures\(\)/);
+  assert.match(renderer, /transparentizeAtlasEffectRegions|pageRegions\(pageName\)/);
+  assert.match(renderer, /config\.textures = preparedTextures/);
 });
 
 test('WebM warmup and final capture both use the atlas PMA mode', () => {
