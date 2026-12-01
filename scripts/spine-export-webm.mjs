@@ -125,6 +125,16 @@ try {
   process.exit(1);
 }
 const atlasFile = chooseAtlasForSkeleton(skeletonFile, setFiles);
+const atlasLocalPath = path.join(firstSet.path, atlasFile);
+const atlasContent = fs.readFileSync(atlasLocalPath, 'utf8');
+function atlasUsesPremultipliedAlpha(text) {
+  const match = String(text).match(/^\s*pma\s*:\s*(true|false)\s*$/im);
+  return match ? match[1].toLowerCase() === 'true' : false;
+}
+// Match the interactive Spine player: PMA is a property of the atlas page,
+// not a renderer-wide guess. The Spine runtime uses this flag for blend math
+// and WebGL's canvas alpha contract.
+const premultipliedAlpha = atlasUsesPremultipliedAlpha(atlasContent);
 const textureFiles = setFiles.filter(f => /\.(png|jpg|jpeg|webp)$/i.test(f));
 
 if (!skeletonFile || !atlasFile || textureFiles.length === 0) {
@@ -573,7 +583,7 @@ async function warmUpAnimations() {
 
   const page = await browser.newPage();
   try {
-    const warmupHtml = `<!DOCTYPE html><html><head><meta charset="UTF-8"><link rel="stylesheet" href="${playerCssUrl}"><style>*{margin:0;padding:0;box-sizing:border-box}html,body{width:100%;height:100%;background:transparent;overflow:hidden}#player{width:100%;height:100%}</style></head><body><div id="player"></div><script src="${playerJsUrl}"></script><script>(function(){window.__warmup=null;var cfg={${legacy ? (skelKey==='skelUrl'?'skelUrl':'jsonUrl')+':\''+skelUrl+'\'' : skelKey+':\''+skelUrl+'\''},${legacy?'atlasUrl':'atlas'}:'${atlasUrl}',textures:${texUrls},showLoading:false,premultipliedAlpha:false,preserveDrawingBuffer:true,alpha:true,backgroundColor:'#00000000',success:function(p){window.__warmup=p;},error:function(p,e){window.__warmupError=e;}};try{if(typeof spine.SpinePlayer==='function'){new spine.SpinePlayer('player',cfg);}else{window.__warmupError='spine.SpinePlayer is not a function';}}catch(e){window.__warmupError=e.message||e;}})();</script></body></html>`;
+    const warmupHtml = `<!DOCTYPE html><html><head><meta charset="UTF-8"><link rel="stylesheet" href="${playerCssUrl}"><style>*{margin:0;padding:0;box-sizing:border-box}html,body{width:100%;height:100%;background:transparent;overflow:hidden}#player{width:100%;height:100%}</style></head><body><div id="player"></div><script src="${playerJsUrl}"></script><script>(function(){window.__warmup=null;var cfg={${legacy ? (skelKey==='skelUrl'?'skelUrl':'jsonUrl')+':\''+skelUrl+'\'' : skelKey+':\''+skelUrl+'\''},${legacy?'atlasUrl':'atlas'}:'${atlasUrl}',textures:${texUrls},showLoading:false,premultipliedAlpha:${premultipliedAlpha},preserveDrawingBuffer:true,alpha:true,backgroundColor:'#00000000',success:function(p){window.__warmup=p;},error:function(p,e){window.__warmupError=e;}};try{if(typeof spine.SpinePlayer==='function'){new spine.SpinePlayer('player',cfg);}else{window.__warmupError='spine.SpinePlayer is not a function';}}catch(e){window.__warmupError=e.message||e;}})();</script></body></html>`;
     await page.setContent(warmupHtml, { waitUntil: 'networkidle', timeout: 60000 });
     let names = [];
     for (let i = 0; i < 40; i++) {
@@ -626,8 +636,6 @@ if (availableAnimations.length > 0 && !availableAnimations.includes(targetAnimat
   process.exit(1);
 }
 
-const atlasLocalPath = path.join(firstSet.path, atlasFile);
-let atlasContent = fs.readFileSync(atlasLocalPath, 'utf8');
 atlasContent = atlasContent.replace(/^\.\.[\/\\]textures[\/\\]/gm, '');
 
 const isDefault = args.animation && args.defaultAnimation && args.animation === args.defaultAnimation;
@@ -698,7 +706,7 @@ html, body { width: 100%; height: 100%; background: #050607; overflow: hidden; }
     textures: ${JSON.stringify(textureRawUrls)},
     animation: '${captureAnimation}',
     showLoading: false,
-    premultipliedAlpha: false,
+    premultipliedAlpha: ${premultipliedAlpha},
     preserveDrawingBuffer: true,
     alpha: true,
     backgroundColor: '#050607',
