@@ -700,10 +700,63 @@ html, body { width: 100%; height: 100%; background: #050607; overflow: hidden; }
       return mx;
     } catch (e) { return -1; }
   };
+  var textureInputs = ${JSON.stringify(textureRawUrls)};
+  var textureNames = ${JSON.stringify(textureFiles)};
+  var atlasTextForTextures = ${JSON.stringify(atlasContent)};
+  var pmaEnabled = ${premultipliedAlpha};
+  function pageRegions(pageName) {
+    var regions = [], activePage = '', activeRegion = '';
+    atlasTextForTextures.split(/\\r?\\n/).forEach(function(rawLine) {
+      var line = rawLine.trim();
+      if (!line) { activeRegion = ''; return; }
+      if (/^[^\\s].*\\.(png|jpe?g|webp)$/i.test(rawLine)) {
+        activePage = line.split(/[\\\\/]/).pop(); activeRegion = ''; return;
+      }
+      if (!rawLine.startsWith(' ') && !rawLine.startsWith('\\t') && activePage === pageName.split(/[\\\\/]/).pop()) {
+        activeRegion = line; return;
+      }
+      if (activeRegion && activePage === pageName.split(/[\\\\/]/).pop()) {
+        var m = line.match(/^bounds:\\s*(-?\\d+)\\s*,\\s*(-?\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)/i);
+        if (m) regions.push({name:activeRegion,x:+m[1],y:+m[2],width:+m[3],height:+m[4]});
+      }
+    });
+    return regions.filter(function(r){ return /(^|_)(sw|glow)|(_g$)/i.test(r.name); });
+  }
+  async function preparePmaTextures() {
+    if (!pmaEnabled) return textureInputs;
+    return Promise.all(textureInputs.map(async function(url, index) {
+      var regions = pageRegions(textureNames[index] || '');
+      if (!regions.length) return url;
+      var image = new Image();
+      image.crossOrigin = 'anonymous';
+      image.src = url;
+      await new Promise(function(resolve,reject){ image.onload=resolve; image.onerror=reject; });
+      var canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth || image.width;
+      canvas.height = image.naturalHeight || image.height;
+      var context = canvas.getContext('2d',{willReadFrequently:true});
+      if (!context || !canvas.width || !canvas.height) return url;
+      context.drawImage(image,0,0);
+      var pixels = context.getImageData(0,0,canvas.width,canvas.height);
+      var data = pixels.data, changed = false;
+      regions.forEach(function(region) {
+        var x0=Math.max(0,region.x), y0=Math.max(0,region.y);
+        var x1=Math.min(canvas.width,region.x+region.width), y1=Math.min(canvas.height,region.y+region.height);
+        for(var y=y0;y<y1;y++) for(var x=x0;x<x1;x++) {
+          var i=(y*canvas.width+x)*4;
+          if(Math.max(data[i],data[i+1],data[i+2])>48) continue;
+          data[i]=data[i+1]=data[i+2]=data[i+3]=0; changed=true;
+        }
+      });
+      if (!changed) return url;
+      context.putImageData(pixels,0,0);
+      return canvas.toDataURL('image/png');
+    }));
+  }
   var config = {
     ${isLegacy ? (skeletonKey === 'skelUrl' ? `skelUrl: '${skeletonRawUrl}'` : `jsonUrl: '${skeletonRawUrl}'`) : (skeletonKey === 'skelUrl' ? `skelUrl: '${skeletonRawUrl}'` : `skeleton: '${skeletonRawUrl}'`)},
     ${isLegacy ? `atlasUrl: '${atlasRawUrl}'` : `atlas: '${atlasRawUrl}'`},
-    textures: ${JSON.stringify(textureRawUrls)},
+    textures: [],
     animation: '${captureAnimation}',
     showLoading: false,
     premultipliedAlpha: ${premultipliedAlpha},
@@ -764,15 +817,16 @@ html, body { width: 100%; height: 100%; background: #050607; overflow: hidden; }
 
 
 
-  try {
+  preparePmaTextures().then(function(preparedTextures) {
+    config.textures = preparedTextures;
     if (typeof spine.SpinePlayer === 'function') {
       new spine.SpinePlayer('player', config);
     } else {
       window.__captureError = 'spine.SpinePlayer is not a function';
     }
-  } catch (e) {
-    window.__captureError = 'Player creation failed: ' + (e.message || e);
-  }
+  }).catch(function(e) {
+    window.__captureError = 'PMA texture preparation failed: ' + (e.message || e);
+  });
 })();
 </script>
 </body>
