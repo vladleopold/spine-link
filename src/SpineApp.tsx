@@ -5252,7 +5252,32 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
               storedDisplayName ||
               googleDisplayName;
             const nextGoogleUser = { email, name: nextDisplayName || payload.name, picture: payload.picture };
+
+            // Establish the durable HttpOnly session before rendering the signed-in
+            // avatar. Otherwise a fast Portfolio click can race the background
+            // account merge and mount the app without a server-recognized session.
+            const sessionResponse = await fetch("/api/github-upload", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${response.access_token}`,
+              },
+              body: JSON.stringify({
+                action: "get-session",
+                googleIdToken: response.access_token,
+              }),
+            });
+            const sessionResult = await sessionResponse.json().catch(() => ({}));
+            if (!sessionResponse.ok || sessionResult?.authenticated !== true) {
+              throw new Error(
+                typeof sessionResult?.error === "string"
+                  ? sessionResult.error
+                  : "Could not establish a persistent Google session.",
+              );
+            }
+
             silentGoogleRefreshRef.current = false;
+            setHasPersistentGoogleSession(true);
             setGoogleUser(nextGoogleUser);
             setProfileNameInput(nextDisplayName);
             setGoogleIdToken(response.access_token);
