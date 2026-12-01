@@ -772,6 +772,32 @@ jobs:
             response.status + ' ' + JSON.stringify(payload).slice(0,300));
           console.log('PASS production Google auth guard rejects invalid credentials with HTTP 401');
           NODE
+      - name: Verify production get-session stays anonymous without credentials
+        if: always()
+        shell: bash
+        env:
+          SITE: https://spine-link.vercel.app
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          const response = await fetch(process.env.SITE + '/api/github-upload', {
+            method: 'POST',
+            headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({action:'get-session'}),
+            signal: AbortSignal.timeout(30000)
+          });
+          const payload = await response.json().catch(() => ({}));
+          assert.equal(response.status, 200,
+            'Anonymous get-session must return HTTP 200; got ' + response.status + ' ' + JSON.stringify(payload).slice(0,300));
+          assert.equal(payload.authenticated, false,
+            'Production must not report an anonymous request as authenticated: ' + JSON.stringify(payload));
+          assert.equal(payload.user, null,
+            'Anonymous get-session must not expose a user profile: ' + JSON.stringify(payload));
+          assert.equal(response.headers.get('set-cookie'), null,
+            'Anonymous get-session must not issue an authentication cookie');
+          console.log('PASS production get-session returns anonymous state and does not issue a cookie');
+          NODE
       - name: Upload browser screenshots for diagnosis
         if: always()
         uses: actions/upload-artifact@v4
