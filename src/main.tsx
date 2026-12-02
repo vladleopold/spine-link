@@ -233,6 +233,11 @@ function renderHomeShell(isDragging = false) {
                <span>Android: add JSON/SKEL, atlas and every texture page separately, or choose one ZIP archive.</span>
                <small class="spine-import-status" id="spine-project-status" role="status" aria-live="polite"></small>
              </label>
+             <div class="spine-source-actions" role="group" aria-label="Additional upload sources">
+               <button type="button" id="spine-choose-folder" class="spine-source-button">Choose folder</button>
+               <input type="file" id="spine-folder-input" data-folder-input webkitdirectory directory multiple hidden aria-label="Choose a Spine project or export folder">
+               <span class="spine-source-hint">Folder selection works where supported. On iPhone/iPad, use ZIP or select files individually if folder access is unavailable.</span>
+             </div>
              <button type="button" id="spine-clear-selection" class="spine-clear-selection" hidden>Clear selected files</button>
              <p class="home-drop-caption" style="font-size: 8px; line-height: 1.2">
                <strong>Upload agreement:</strong> by adding files here, you agree to the{" "}
@@ -362,14 +367,17 @@ let pendingRuntimeFiles: File[] = [];
 // working without a separate button.
 function syncHomeProjectPicker() {
   const input = root?.querySelector<HTMLInputElement>("[data-file-input]");
-  if (!input) return;
-  const selectingFolder = Boolean(pendingProjectFile && !pendingProjectImages.length);
-  input.toggleAttribute("webkitdirectory", selectingFolder);
-  input.toggleAttribute("directory", selectingFolder);
-  input.accept = selectingFolder ? "" : ".spine,.json,.skel,.atlas,.txt,.docx,.png,.jpg,.jpeg,.webp,.dds,.zip";
-  input.setAttribute("aria-label", selectingFolder
-    ? "Select the images folder for the Spine project"
-    : "Select Spine project, export files or textures");
+  if (input) {
+    input.removeAttribute("webkitdirectory");
+    input.removeAttribute("directory");
+    input.accept = ".spine,.json,.skel,.atlas,.txt,.docx,.png,.jpg,.jpeg,.webp,.dds,.zip";
+    input.setAttribute("aria-label", "Select Spine files or ZIP archive");
+  }
+  const folderInput = root?.querySelector<HTMLInputElement>("[data-folder-input]");
+  if (folderInput) folderInput.setAttribute("aria-label",
+    pendingProjectFile && !pendingProjectImages.length
+      ? "Select the images folder for the selected Spine project"
+      : "Select a folder containing Spine project files");
 }
 
 function projectSelectionStatus(message: string) {
@@ -410,56 +418,55 @@ function addProjectSelection(files: File[]) {
 
 
 
+async function processHomeSelectedFiles(selectedInput: File[]) {
+  if (!selectedInput.length) return;
+  try {
+    const selected = await expandSpineZipFiles(selectedInput);
+    if (!selected.length) return;
+    if (selected.some(isSpineProjectFile) || pendingProjectFile || pendingProjectImages.length) {
+      addProjectSelection(selected);
+      return;
+    }
+    const isRuntimePart = selected.some(file => /\.(json|skel|atlas(?:\.txt|\.docx)?|png|jpe?g|webp|dds)$/i.test(file.name));
+    if (!isRuntimePart) {
+      startBackgroundUpload(selected);
+      return;
+    }
+    pendingRuntimeFiles = mergeSpineUploadFiles(pendingRuntimeFiles, selected);
+    const check = await inspectSpineRuntimeBundle(pendingRuntimeFiles);
+    if (check.status === "ready") {
+      const complete = pendingRuntimeFiles;
+      pendingRuntimeFiles = [];
+      projectSelectionStatus("Complete Spine bundle validated. Uploading all " + complete.length + " files...");
+      syncHomeProjectPicker();
+      startBackgroundUpload(complete);
+      return;
+    }
+    if (check.status === "invalid") {
+      projectSelectionStatus(check.error + " Clear the selection and add the correct files.");
+    } else {
+      const requiredPages = check.required.length ? "Texture pages: " + check.required.join(", ") + ". " : "";
+      const missing = check.missing.length ? "Still needed: " + check.missing.join(", ") + ". " : "";
+      projectSelectionStatus("Collected " + pendingRuntimeFiles.length + " file(s). " + requiredPages + missing +
+        "Choose another file or the complete folder. Nothing is uploaded until the bundle is complete.");
+    }
+    syncHomeProjectPicker();
+  } catch (error) {
+    projectSelectionStatus(error instanceof Error ? error.message : "Could not read selected Spine files.");
+  }
+}
+
 function acceptHomeDroppedFiles(files: File[], items?: DataTransferItemList | null) {
   const entries = Array.from(items || [])
     .filter(item => item.kind === "file")
     .map(item => (item as DataTransferItem & { webkitGetAsEntry?: () => unknown }).webkitGetAsEntry?.())
     .filter(Boolean) as Array<{ isDirectory?: boolean }>;
-  const route = async (selectedInput: File[]) => {
-    if (!selectedInput.length) return;
-    try {
-      const selected = await expandSpineZipFiles(selectedInput);
-      if (!selected.length) return;
-      if (selected.some(isSpineProjectFile) || pendingProjectFile || pendingProjectImages.length) {
-        addProjectSelection(selected);
-        return;
-      }
-      const isRuntimePart = selected.some(file => /\.(json|skel|atlas(?:\.txt|\.docx)?|png|jpe?g|webp|dds)$/i.test(file.name));
-      if (!isRuntimePart) {
-        startBackgroundUpload(selected);
-        return;
-      }
-      pendingRuntimeFiles = mergeSpineUploadFiles(pendingRuntimeFiles, selected);
-      const check = await inspectSpineRuntimeBundle(pendingRuntimeFiles);
-      if (check.status === "ready") {
-        const complete = pendingRuntimeFiles;
-        pendingRuntimeFiles = [];
-        projectSelectionStatus("Complete Spine bundle validated. Uploading all " + complete.length + " files...");
-        syncHomeProjectPicker();
-        startBackgroundUpload(complete);
-        return;
-      }
-      if (check.status === "invalid") {
-        projectSelectionStatus(check.error + " Clear the selection and add the correct files.");
-      } else {
-        const requiredPages = check.required.length
-          ? "Texture pages: " + check.required.join(", ") + ". "
-          : "";
-        const missing = check.missing.length ? "Still needed: " + check.missing.join(", ") + ". " : "";
-        projectSelectionStatus("Collected " + pendingRuntimeFiles.length + " file(s). " + requiredPages + missing +
-          "Choose the next file; nothing is uploaded until the bundle is complete.");
-      }
-      syncHomeProjectPicker();
-    } catch (error) {
-      projectSelectionStatus(error instanceof Error ? error.message : "Could not read selected Spine files.");
-    }
-  };
   if (entries.some(entry => entry.isDirectory)) {
-    void readDroppedProjectEntries(entries).then(route)
+    void readDroppedProjectEntries(entries).then(processHomeSelectedFiles)
       .catch(error => projectSelectionStatus(String(error)));
     return;
   }
-  void route(files);
+  void processHomeSelectedFiles(files);
 }
 
 // Shared with the React homepage after its lazy mount, so source imports and
@@ -526,6 +533,13 @@ function wireHomeShell() {
     bootFileInput.value = "";
   });
   bootFileInput?.addEventListener("change", handleBootFileInput);
+  const folderInput = root.querySelector<HTMLInputElement>("[data-folder-input]");
+  root.querySelector<HTMLButtonElement>("#spine-choose-folder")?.addEventListener("click", () => folderInput?.click());
+  folderInput?.addEventListener("change", () => {
+    const files = Array.from(folderInput.files ?? []);
+    folderInput.value = "";
+    if (files.length) void processHomeSelectedFiles(files);
+  });
   root.querySelector<HTMLButtonElement>("#spine-clear-selection")?.addEventListener("click", () => {
     pendingRuntimeFiles = [];
     pendingProjectFile = null;
