@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAccountIdentityAssertionFromCookie } from '../lib/account-identity-bridge.js';
+import {
+  accountIdentityBridgeHandler,
+  createAccountIdentityAssertionFromCookie,
+} from '../lib/account-identity-bridge.js';
 import { createGoogleSessionCookie } from '../lib/google-session-cookie.js';
 
 const sessionSecret = 'test-session-secret-with-enough-entropy';
@@ -22,6 +25,60 @@ function issue(overrides = {}) {
 
 function decodeClaims(token) {
   return JSON.parse(Buffer.from(token.split('.')[0], 'base64url').toString('utf8'));
+}
+
+function responseRecorder() {
+  return {
+    headers: {},
+    statusCode: 0,
+    payload: null,
+    setHeader(name, value) {
+      this.headers[name.toLowerCase()] = value;
+    },
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(payload) {
+      this.payload = payload;
+      return this;
+    },
+  };
+}
+
+async function invokeHandler({
+  method = 'POST',
+  origin = 'https://spine-link.vercel.app',
+  cookieHeader,
+  bridgeSecretValue = bridgeSecret,
+} = {}) {
+  const previous = {
+    sessionSecret: process.env.SPINE_LINK_SESSION_SECRET,
+    bridgeSecret: process.env.ACCOUNT_IDENTITY_BRIDGE_SECRET,
+  };
+  process.env.SPINE_LINK_SESSION_SECRET = sessionSecret;
+  if (bridgeSecretValue === undefined || bridgeSecretValue === null) {
+    delete process.env.ACCOUNT_IDENTITY_BRIDGE_SECRET;
+  } else {
+    process.env.ACCOUNT_IDENTITY_BRIDGE_SECRET = bridgeSecretValue;
+  }
+
+  const response = responseRecorder();
+  try {
+    await accountIdentityBridgeHandler({
+      method,
+      headers: {
+        origin,
+        cookie: cookieHeader || '',
+      },
+    }, response);
+    return response;
+  } finally {
+    if (previous.sessionSecret === undefined) delete process.env.SPINE_LINK_SESSION_SECRET;
+    else process.env.SPINE_LINK_SESSION_SECRET = previous.sessionSecret;
+    if (previous.bridgeSecret === undefined) delete process.env.ACCOUNT_IDENTITY_BRIDGE_SECRET;
+    else process.env.ACCOUNT_IDENTITY_BRIDGE_SECRET = previous.bridgeSecret;
+  }
 }
 
 test('issues a short-lived assertion from the verified HttpOnly Google session', () => {
@@ -77,4 +134,34 @@ test('issues distinct assertion identifiers for separate requests', () => {
   const first = decodeClaims(issue().token);
   const second = decodeClaims(issue().token);
   assert.notEqual(first.jti, second.jti);
+});
+
+test('HTTP endpoint only accepts POST', async () => {
+  const response = await invokeHandler({ method: 'GET' });
+  assert.equal(response.statusCode, 405);
+  assert.equal(response.headers.allow, 'POST');
+  assert.deepEqual(response.payload, { error: 'Method not allowed' });
+});
+
+test('HTTP endpoint returns a no-store assertion for a verified same-origin session', async () => {
+  const cookie = createGoogleSessionCookie(profile, sessionSecret, { maxAgeSeconds: 3600 });
+  const response = await invokeHandler({ cookieHeader: 'spine_link_session=' + cookie.value });
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.headers['cache-control'], 'no-store, max-age=0');
+  assert.equal(response.headers.pragma, 'no-cache');
+  assert.equal(response.payload.tokenType, 'Bearer');
+  assert.equal(response.payload.expiresIn, 300);
+  const claims = decodeClaims(response.payload.token);
+  assert.equal(claims.sub, profile.sub);
+  assert.equal(claims.email, profile.email.toLowerCase());
+});
+
+test('HTTP endpoint fails closed with 503 when its bridge secret is not configured', async () => {
+  const cookie = createGoogleSessionCookie(profile, sessionSecret, { maxAgeSeconds: 3600 });
+  const response = await invokeHandler({
+    cookieHeader: 'spine_link_session=' + cookie.value,
+    bridgeSecretValue: '',
+  });
+  assert.equal(response.statusCode, 503);
+  assert.deepEqual(response.payload, { error: 'Identity bridge is not configured' });
 });
