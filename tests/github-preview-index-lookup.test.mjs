@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { findRuntimeAssetDirectory, indexedFilePath, previewIndexPath } from '../lib/github-preview-index.js';
+import { findRuntimeAssetDirectory, indexedFilePath, previewIndexPath, shouldRefreshPreviewIndexOnMiss } from '../lib/github-preview-index.js';
 
 test('normalizes both legacy string file manifests and structured file records', () => {
   assert.equal(indexedFilePath('library_01/work/rig.skel'), 'library_01/work/rig.skel');
@@ -73,4 +73,17 @@ test('newest collection cache-miss retry uses the authoritative GitHub Contents 
     /ttlMs:\s*0,\s*preferRaw:\s*false,\s*cacheBust:\s*true/,
     'a just-committed index must be re-read through Contents API, not stale Raw CDN',
   );
+});
+
+test('authoritative refresh applies to live collections after the speculative next shard', () => {
+  assert.equal(shouldRefreshPreviewIndexOnMiss('library_04'), true);
+  assert.equal(shouldRefreshPreviewIndexOnMiss('library_03'), true);
+  assert.equal(shouldRefreshPreviewIndexOnMiss('library_02'), true);
+  assert.equal(shouldRefreshPreviewIndexOnMiss('library_01'), false);
+});
+
+test('preview index lookup does not limit refresh to loop index zero', () => {
+  const source = readFileSync(new URL('../api/github-preview.js', import.meta.url), 'utf8');
+  assert.match(source, /shouldRefreshPreviewIndexOnMiss\(basePath\)/);
+  assert.doesNotMatch(source, /!match\s*&&\s*index\s*===\s*0/);
 });
