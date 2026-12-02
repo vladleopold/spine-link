@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { indexedFilePath, previewIndexPath } from '../lib/github-preview-index.js';
+import { findRuntimeAssetDirectory, indexedFilePath, previewIndexPath } from '../lib/github-preview-index.js';
 
 test('normalizes both legacy string file manifests and structured file records', () => {
   assert.equal(indexedFilePath('library_01/work/rig.skel'), 'library_01/work/rig.skel');
@@ -21,4 +21,47 @@ test('preview renderer uses compact index shards and avoids serializing the full
   assert.match(source, /indexedFilePath\(file\)/);
   assert.match(source, /Promise\.all\(\[/);
   assert.doesNotMatch(source, /JSON\.stringify\(entryRecord\.entries\)/);
+});
+
+test('direct preview discovery finds a complete runtime set inside the licensed export directory', async () => {
+  const directories = new Map([
+    ['library_03/licensed-e2e-probe', [
+      { type: 'file', name: 'source.spine' },
+      { type: 'dir', name: 'images' },
+      { type: 'dir', name: 'export' },
+    ]],
+    ['library_03/licensed-e2e-probe/images', [
+      { type: 'file', name: 'source.png' },
+    ]],
+    ['library_03/licensed-e2e-probe/export', [
+      { type: 'file', name: 'source.json' },
+      { type: 'file', name: 'source.atlas' },
+      { type: 'file', name: 'source.png' },
+    ]],
+  ]);
+  const found = await findRuntimeAssetDirectory(
+    'library_03/licensed-e2e-probe',
+    async path => directories.get(path) || [],
+    3,
+  );
+  assert.equal(found, 'library_03/licensed-e2e-probe/export');
+});
+
+test('direct preview discovery does not combine runtime files from separate directories', async () => {
+  const directories = new Map([
+    ['library_03/split-probe', [
+      { type: 'dir', name: 'skeleton' },
+      { type: 'dir', name: 'atlas' },
+      { type: 'dir', name: 'textures' },
+    ]],
+    ['library_03/split-probe/skeleton', [{ type: 'file', name: 'source.json' }]],
+    ['library_03/split-probe/atlas', [{ type: 'file', name: 'source.atlas' }]],
+    ['library_03/split-probe/textures', [{ type: 'file', name: 'source.png' }]],
+  ]);
+  const found = await findRuntimeAssetDirectory(
+    'library_03/split-probe',
+    async path => directories.get(path) || [],
+    3,
+  );
+  assert.equal(found, '');
 });
