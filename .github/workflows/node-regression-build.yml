@@ -33,6 +33,63 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Capture npm dependency advisories
+        shell: bash
+        run: |
+          set +e
+          mkdir -p artifacts
+          npm audit --json > artifacts/npm-audit.json
+          audit_exit=$?
+          set -e
+          AUDIT_FILE=artifacts/npm-audit.json node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const path = process.env.AUDIT_FILE;
+          let audit;
+          try { audit = JSON.parse(fs.readFileSync(path, 'utf8')); }
+          catch (error) {
+            const message = 'npm audit did not return valid JSON: ' + String(error);
+            console.error(message);
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '\n### npm dependency audit\n\n' + message + '\n');
+            process.exit(0);
+          }
+          const counts = audit.metadata?.vulnerabilities || {};
+          const packages = Object.entries(audit.vulnerabilities || {});
+          const lines = [
+            '### npm dependency audit',
+            '',
+            '| Severity | Count |',
+            '|---|---:|',
+            ...['critical', 'high', 'moderate', 'low', 'info'].map(level => '| ' + level + ' | ' + Number(counts[level] || 0) + ' |'),
+            '',
+            '| Package | Severity | Direct | Fix available | Advisory |',
+            '|---|---|---:|---|---|',
+          ];
+          for (const [name, item] of packages.sort((a, b) => {
+            const rank = { critical: 0, high: 1, moderate: 2, low: 3, info: 4 };
+            return (rank[a[1].severity] ?? 5) - (rank[b[1].severity] ?? 5) || a[0].localeCompare(b[0]);
+          })) {
+            const via = (item.via || []).filter(value => value && typeof value === 'object');
+            const advisory = via.map(value => value.url || value.title || value.name).filter(Boolean).join('; ') || (item.via || []).join('; ');
+            const fix = item.fixAvailable === true ? 'yes' :
+              item.fixAvailable === false ? 'no' :
+              item.fixAvailable ? JSON.stringify(item.fixAvailable) : 'unknown';
+            lines.push('| ' + name + ' | ' + item.severity + ' | ' + (item.isDirect ? 'yes' : 'no') +
+              ' | ' + fix.replaceAll('|', '\\|') + ' | ' + advisory.replaceAll('|', '\\|') + ' |');
+          }
+          if (!packages.length) lines.push('| — | none | — | — | — |');
+          lines.push('', 'Raw npm audit JSON is attached as the `npm-dependency-audit` artifact.');
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '\n' + lines.join('\n') + '\n');
+          console.log('npm audit severity totals:', JSON.stringify(counts));
+          console.log('Affected package count:', packages.length);
+          NODE
+          echo "npm audit exit code: $audit_exit (report-only step)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: npm-dependency-audit
+          path: artifacts/npm-audit.json
+          if-no-files-found: warn
+          retention-days: 14
       - run: npx playwright install chromium
       - name: Run browser and unit tests
         run: |
