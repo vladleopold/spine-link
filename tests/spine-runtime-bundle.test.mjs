@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { inspectSpineRuntimeBundle, mergeSpineUploadFiles } from '../lib/spine-runtime-bundle.js';
+import { inspectSpineRuntimeBundle, mergeSpineUploadFiles, expandSpineZipFiles } from '../lib/spine-runtime-bundle.js';
 
 const file = (name, text='') => new File([text], name);
 const atlas = 'page.png\nsize: 256,256\nformat: RGBA8888\nfilter: Linear,Linear\nrepeat: none\n\nregion\n  rotate: false\n  xy: 0,0\n  size: 32,32\n  orig: 32,32\n  offset: 0,0\n  index: -1\n';
@@ -36,4 +36,18 @@ test('does not mistake a region filename ending in PNG for an atlas page', async
   const result=await inspectSpineRuntimeBundle([json,file('hero.atlas',withPngRegion),file('page.png')]);
   assert.equal(result.status,'ready');
   assert.deepEqual(result.required,['page.png']);
+});
+
+test("expands a ZIP archive into the same validated runtime bundle while retaining paths", async () => {
+  const { default: JSZip } = await import("jszip");
+  const zip = new JSZip();
+  zip.file("export/hero.json", '{"skeleton":{"spine":"4.3.26"},"bones":[{"name":"root"}]}');
+  zip.file("export/hero.atlas", atlas);
+  zip.file("export/page.png", "fake-png");
+  const bytes = await zip.generateAsync({ type: "uint8array" });
+  const archive = new File([bytes], "hero-export.zip");
+  const expanded = await expandSpineZipFiles([archive]);
+  assert.deepEqual(expanded.map(file => file.name).sort(), ["hero.atlas","hero.json","page.png"]);
+  assert.equal(expanded.find(file => file.name === "page.png").webkitRelativePath, "export/page.png");
+  assert.equal((await inspectSpineRuntimeBundle(expanded)).status, "ready");
 });
