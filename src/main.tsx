@@ -374,10 +374,23 @@ function syncHomeProjectPicker() {
     input.setAttribute("aria-label", "Select Spine files or ZIP archive");
   }
   const folderInput = root?.querySelector<HTMLInputElement>("[data-folder-input]");
-  if (folderInput) folderInput.setAttribute("aria-label",
-    pendingProjectFile && !pendingProjectImages.length
-      ? "Select the images folder for the selected Spine project"
-      : "Select a folder containing Spine project files");
+  const folderButton = root?.querySelector<HTMLButtonElement>("#spine-choose-folder");
+  const folderHint = root?.querySelector<HTMLElement>(".spine-source-hint");
+  if (folderInput) {
+    const supportsDirectoryPicker = "webkitdirectory" in folderInput;
+    folderInput.setAttribute("aria-label",
+      pendingProjectFile && !pendingProjectImages.length
+        ? "Select the images folder for the selected Spine project"
+        : "Select a folder containing Spine project files");
+    if (!supportsDirectoryPicker) {
+      folderInput.removeAttribute("webkitdirectory");
+      folderInput.removeAttribute("directory");
+    }
+    if (folderButton) folderButton.textContent = supportsDirectoryPicker ? "Choose folder" : "Choose multiple files";
+    if (folderHint) folderHint.textContent = supportsDirectoryPicker
+      ? "Select the complete project/export folder. ZIP and individual files are also supported."
+      : "This browser does not expose folder selection. Select the complete set of files together or choose a ZIP archive.";
+  }
 }
 
 function projectSelectionStatus(message: string) {
