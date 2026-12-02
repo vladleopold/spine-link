@@ -19,20 +19,20 @@ The existing REST API already supports `ping`, `create`, `stage`, `stage-batch`,
 2. Explicitly enabled publishing tools: `spine_link_create_publish_job`, `spine_link_stage_asset`, `spine_link_publish_job`.
 3. No destructive tools in v0.1.
 
-The MCP server must use Streamable HTTP transport when remotely hosted. It must implement MCP protocol initialization, capability negotiation, `tools/list`, `tools/call`, structured errors, and protocol-level authorization. Transport selection does not change the REST contract.
+The first implementation uses stateless Streamable HTTP: JSON-RPC initialization, capability negotiation, `tools/list`, `tools/call`, structured tool errors, and JSON responses. It exposes only the two read-only tools listed below. The endpoint accepts POST only; GET/SSE sessions are not implemented. The personal-key header is the authentication boundary.
 
 ## 2. Authentication and tenant isolation
 
-- Use MCP's OAuth 2.1 authorization model for a remote protected resource. Bind the authenticated principal to exactly one Spine-Link personal API key held in server-side secret storage.
-- The user creates and revokes personal keys through the existing Spine-Link account flow. The MCP client must never submit a key as a tool argument.
-- Never use the site's master `SPINE_LINK_AGENT_API_KEY` as a shared credential for unrelated users. Never expose it to MCP clients, logs, traces, tool results, or model context.
-- Send the mapped personal key only as `Authorization: Bearer …` to the configured HTTPS REST endpoint.
-- Do not accept arbitrary endpoint URLs from callers. Production endpoint is fixed to `https://spine-link.vercel.app/api/agent-animation`; non-production endpoints require server-side deployment configuration and an explicit environment boundary.
-- A user's personal key can access only that user's published jobs. Preserve REST-side ownership enforcement; never trust a caller-supplied owner, email, Google subject, or account ID.
-- Revocation must take effect on the next REST request. Do not cache successful authorization beyond a single request.
+- Authenticate MCP tool calls with a Spine-Link **personal** API key supplied by the MCP client's protected API-key connection. The configured header is `Authorization: Bearer <personal key>`; the key is never a tool argument.
+- The user creates and revokes personal keys through the existing Spine-Link account flow. The MCP endpoint calls the existing Agent REST `ping` action on every tool invocation and accepts only `keyType: "personal"`.
+- The endpoint explicitly rejects the site's master/admin `SPINE_LINK_AGENT_API_KEY`, even though the underlying REST API accepts it. Never expose or forward a master key.
+- The MCP endpoint is fixed to `https://spine-link.vercel.app/api/mcp`; its upstream REST endpoint is fixed to `https://spine-link.vercel.app/api/agent-animation`. Callers cannot supply arbitrary URLs.
+- A personal key can access only that user's published jobs. Preserve REST-side ownership enforcement; never trust a caller-supplied owner, email, Google subject, or account ID.
+- Revocation must take effect on the next tool call because the adapter revalidates the key each time. Do not cache successful authorization.
 - Never log authorization headers, job tokens, staged Base64 content, signed receipts, or source asset bytes. Redact them from errors and telemetry.
+- Do not implement OAuth token exchange or store per-user credentials server-side in this first version. A future public-directory release must separately satisfy the current MCP OAuth/reviewer-access requirements; this API-key endpoint is not by itself proof of public submission eligibility.
 
-If a per-user credential cannot be securely provisioned and bound to the authenticated principal, the MCP server must fail closed. It must not fall back to an owner/master key.
+If a valid personal credential cannot be supplied, the MCP server must fail closed. It must not fall back to an owner/master key.
 
 ## 3. Shared types
 

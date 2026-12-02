@@ -31,4 +31,4 @@ Skill source files live under `.agents/skills/<skill-name>/SKILL.md`, following 
 
 ## Scope and non-goals
 
-This is a skill pack and integration blueprint, not a hosted MCP server, installable ChatGPT Plugin, or production agent deployment. The proposed MCP interface is documented in [MCP_TOOL_CONTRACT.md](./MCP_TOOL_CONTRACT.md). It maps the existing Animation Agent REST API and defines read-only diagnostics first, with publishing tools gated behind explicit user intent. No MCP server is created by these documentation files.
+This is a skill pack and integration blueprint, not a hosted MCP server, installable ChatGPT Plugin, or production agent deployment. The proposed MCP interface is documented in [MCP_TOOL_CONTRACT.md](./MCP_TOOL_CONTRACT.md). A first stateless Streamable HTTP read-only adapter is now implemented at `POST /api/mcp`: `spine_link_ping` and `spine_link_get_job_status`. It accepts only a user's personal Spine-Link API key as a Bearer credential and rejects the site master/admin key. Publishing tools remain disabled. The endpoint must pass CI and a real deployment smoke test before it is described as production-ready.
