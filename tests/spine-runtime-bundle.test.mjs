@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { inspectSpineRuntimeBundle, mergeSpineUploadFiles } from '../lib/spine-runtime-bundle.js';
+
+const file = (name, text='') => new File([text], name);
+const atlas = 'page.png\nsize: 256,256\nformat: RGBA8888\nfilter: Linear,Linear\nrepeat: none\n\nregion\n  rotate: false\n  xy: 0,0\n  size: 32,32\n  orig: 32,32\n  offset: 0,0\n  index: -1\n';
+
+test('waits for a complete JSON + atlas + atlas-declared texture bundle', async () => {
+  const json=file('hero.json','{"skeleton":{"spine":"4.3.26"},"bones":[{"name":"root"}]}');
+  const a=file('hero.atlas',atlas);
+  const png=file('page.png','fake-png');
+  assert.equal((await inspectSpineRuntimeBundle([json,a])).status,'waiting');
+  assert.deepEqual((await inspectSpineRuntimeBundle([json,a,png])).missing,[]);
+  assert.equal((await inspectSpineRuntimeBundle([json,a,png])).status,'ready');
+});
+
+test('requires every atlas page and rejects unrelated extra textures', async () => {
+  const multi=atlas.replace('page.png','page-a.png')+'\npage-b.png\nsize: 128,128\nformat: RGBA8888\nfilter: Linear,Linear\nrepeat: none\n';
+  const json=file('hero.json','{"skeleton":{"spine":"4.3.26"},"bones":[{"name":"root"}]}');
+  const a=file('hero.atlas',multi);
+  assert.deepEqual((await inspectSpineRuntimeBundle([json,a,file('page-a.png')])).missing,['page-b.png']);
+  const result=await inspectSpineRuntimeBundle([json,a,file('page-a.png'),file('page-b.png'),file('unused.png')]);
+  assert.equal(result.status,'invalid');
+  assert.deepEqual(result.unexpected,['unused.png']);
+});
+
+test('merges Android one-file selections without losing prior files or duplicating them', () => {
+  const first=file('hero.json'), second=file('hero.atlas');
+  const merged=mergeSpineUploadFiles([first],[second,first]);
+  assert.deepEqual(merged.map(x=>x.name),['hero.json','hero.atlas']);
+});
