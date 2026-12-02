@@ -8,7 +8,8 @@ import { cachedGithubText, invalidateCachedGithubText } from '../lib/github-cont
 import { githubLibraryFoldersCache } from '../lib/github-library-folders-cache.js';
 import { libraryCollectionFromPreviewPath, isLibraryCollectionName, metricCollectionFoldersForIds, readMetricsFromPublicCollections } from '../lib/github-metrics-collections.js';
 import { verifyGoogleAccessToken } from '../lib/google-access-token.js';
-import { createGoogleSessionCookie, serializeGoogleSessionCookie, clearGoogleSessionCookie, readGoogleSessionCookie } from '../lib/google-session-cookie.js';\nimport { createArchiveIdentityAssertion } from '../lib/archive-identity-assertion.js';
+import { createGoogleSessionCookie, serializeGoogleSessionCookie, clearGoogleSessionCookie, readGoogleSessionCookie } from '../lib/google-session-cookie.js';
+import { createArchiveIdentityAssertion } from '../lib/archive-identity-assertion.js';
 import { githubErrorForResponse, isGitHubRateLimitResponse, shouldRetryGitHubResponse } from '../lib/github-rate-limit.js';
 const defaultOwner = 'vladleopold';
 const defaultRepo = 'spine';
