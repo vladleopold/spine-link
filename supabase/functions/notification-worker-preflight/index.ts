@@ -167,6 +167,8 @@ Deno.serve(async (request: Request) => {
         ready: pushReady,
       },
       email: {
+        apiKeyConfigured: Boolean(resendKey),
+        fromAddressConfigured: Boolean(fromAddress),
         providerConfigured: emailProviderConfigured,
         workerImplemented: true,
         scheduled: workerScheduled,

@@ -43,7 +43,7 @@ test('runtime status exposes only whether the scheduled worker is active', () =>
   assert.match(runtimeMigration, /active = true/);
   assert.match(runtimeMigration, /REVOKE ALL ON FUNCTION public\.notification_worker_runtime_status\(\)\s+FROM PUBLIC, anon, authenticated/i);
   assert.match(runtimeMigration, /GRANT EXECUTE ON FUNCTION public\.notification_worker_runtime_status\(\)\s+TO service_role/i);
-  assert.doesNotMatch(runtimeMigration, /SELECT\\s+command|decrypted_secret/i);
+  assert.doesNotMatch(runtimeMigration, /SELECT\s+command|decrypted_secret/i);
 });
 
 test('preflight reports push and email readiness independently', () => {
@@ -63,4 +63,11 @@ test('preflight reports push and email readiness independently', () => {
 test('email and web push require Vault encryption and provider configuration', () => {
   assert.match(worker, /resendKey && fromAddress && emailEncryptionConfigured/);
   assert.match(worker, /vapidPublicConfigured && vapidPrivateConfigured && vapidSubject && encryptionConfigured/);
+});
+
+
+test('preflight exposes only boolean diagnostics for missing email provider settings', () => {
+  assert.match(worker, /apiKeyConfigured:\s*Boolean\(resendKey\)/);
+  assert.match(worker, /fromAddressConfigured:\s*Boolean\(fromAddress\)/);
+  assert.match(worker, /providerConfigured:\s*emailProviderConfigured/);
 });
