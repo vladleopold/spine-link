@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { inspectSpineRuntimeBundle, mergeSpineUploadFiles, expandSpineZipFiles } from '../lib/spine-runtime-bundle.js';
+import { validateProjectSelection, projectFilePath } from '../src/spine-project-import.js';
 
 const file = (name, text='') => new File([text], name);
 const atlas = 'page.png\nsize: 256,256\nformat: RGBA8888\nfilter: Linear,Linear\nrepeat: none\n\nregion\n  rotate: false\n  xy: 0,0\n  size: 32,32\n  orig: 32,32\n  offset: 0,0\n  index: -1\n';
@@ -50,4 +51,14 @@ test("expands a ZIP archive into the same validated runtime bundle while retaini
   assert.deepEqual(expanded.map(file => file.name).sort(), ["hero.atlas","hero.json","page.png"]);
   assert.equal(expanded.find(file => file.name === "page.png").webkitRelativePath, "export/page.png");
   assert.equal((await inspectSpineRuntimeBundle(expanded)).status, "ready");
+});
+
+test('accepts a selected project folder and preserves nested images paths', () => {
+  const project = file('hero.spine');
+  Object.defineProperty(project, 'webkitRelativePath', { value: 'HeroProject/hero.spine' });
+  const texture = file('page.png');
+  Object.defineProperty(texture, 'webkitRelativePath', { value: 'HeroProject/images/characters/page.png' });
+  const selected = validateProjectSelection([project, texture]);
+  assert.equal(selected.length, 2);
+  assert.equal(projectFilePath(selected[1]), 'HeroProject/images/characters/page.png');
 });
