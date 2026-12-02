@@ -5,7 +5,7 @@ import { selectSpineRuntimeSkeleton } from "../lib/spine-runtime-file-selection.
 import { spineAnimationMetadataFromJson } from "../lib/spine-upload-animation-metadata.js";
 import { isValidSpineAtlasHeader } from "../lib/spine-atlas-integrity.js";
 import { isSpineProjectFile, isSpineImageFile, normalizeProjectPath, validateProjectSelection, readDroppedProjectEntries, rememberProjectFilePath, projectFilePath } from "./spine-project-import.js";
-import { inspectSpineRuntimeBundle, mergeSpineUploadFiles } from "../lib/spine-runtime-bundle.js";
+import { inspectSpineRuntimeBundle, mergeSpineUploadFiles, expandSpineZipFiles } from "../lib/spine-runtime-bundle.js";
 import "./styles.css";
 import "./spine-project-import.css";
 import { getPublishProgress, hidePublishProgress, resumePendingJobs, subscribePublishProgress } from "./publish-job";
@@ -408,32 +408,7 @@ function addProjectSelection(files: File[]) {
   }
 }
 
-async function expandSpineZipFiles(files: File[]): Promise<File[]> {
-  const archives = files.filter(file => /\.zip$/i.test(file.name));
-  if (!archives.length) return files;
-  const ordinary = files.filter(file => !/\.zip$/i.test(file.name));
-  const { default: JSZip } = await import("jszip");
-  const expanded: File[] = [...ordinary];
-  for (const archive of archives) {
-    const zip = await JSZip.loadAsync(await archive.arrayBuffer());
-    const entries = Object.values(zip.files).filter(entry => !entry.dir &&
-      /\.(spine|json|skel|atlas(?:\.txt)?|png|jpe?g|webp|dds)$/i.test(entry.name));
-    if (!entries.length) throw new Error("ZIP does not contain Spine skeleton, atlas or texture files.");
-    for (const entry of entries) {
-      const path = entry.name.replace(/\\/g, "/");
-      if (path.split("/").some(part => !part || part === "." || part === "..")) {
-        throw new Error("ZIP contains an unsafe file path.");
-      }
-      const blob = await entry.async("blob");
-      const name = path.split("/").pop() || "";
-      const file = new File([blob], name, { type: blob.type || "application/octet-stream", lastModified: archive.lastModified });
-      Object.defineProperty(file, "webkitRelativePath", { configurable: true, value: path });
-      rememberProjectFilePath(file, path);
-      expanded.push(file);
-    }
-  }
-  return expanded;
-}
+
 
 function acceptHomeDroppedFiles(files: File[], items?: DataTransferItemList | null) {
   const entries = Array.from(items || [])
