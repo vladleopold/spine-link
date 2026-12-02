@@ -8,7 +8,7 @@ import { libraryCollectionFromPreviewPath } from '../lib/github-metrics-collecti
 import { cacheProfiles, setCacheHeaders, setNoStoreHeaders } from '../lib/cache-headers.js';
 import { appendAssetVersion, assetVersionForEntry } from '../lib/asset-version.js';
 import { cachedGithubText } from '../lib/github-content-cache.js';
-import { indexedFilePath, previewIndexPath } from '../lib/github-preview-index.js';
+import { findRuntimeAssetDirectory, indexedFilePath, previewIndexPath } from '../lib/github-preview-index.js';
 import { choosePreviewAnimation } from '../scripts/preview-animation-choice.mjs';
 import { addSpineAtlasPathAliases } from '../lib/spine-atlas-path-aliases.js';
 import { spineUnityTextAssetVersionFromBase64 } from '../lib/spine-unity-textasset.js';
@@ -3491,13 +3491,12 @@ async function findDirectPreviewPath(settings, entryId) {
   if (!/^[a-z0-9._-]{3,180}$/i.test(id) || id === '.' || id === '..') return '';
   for (const basePath of await libraryCollectionPaths(settings)) {
     const candidate = joinRepoPath(basePath, id);
+    // Licensed .spine projects keep the original source at the upload root
+    // and place playable JSON/atlas/texture pages in a nested export/ folder.
+    // A direct top-level listing therefore cannot prove the runtime exists.
     try {
-      const items = await githubList(settings, candidate);
-      if (items.some((file) => file?.type === 'file' && isSkeleton(file.name)) &&
-          items.some((file) => file?.type === 'file' && isAtlas(file.name)) &&
-          items.some((file) => file?.type === 'file' && isImage(file.name))) {
-        return candidate;
-      }
+      const runtimeDirectory = await findRuntimeAssetDirectory(candidate, githubList, 3);
+      if (runtimeDirectory) return candidate;
     } catch {
       // Keep looking; the work may have moved to a different collection.
     }
