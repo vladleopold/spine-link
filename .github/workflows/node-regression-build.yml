@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: node-ci-${{ github.event.pull_request.number || github.ref }}
@@ -41,6 +41,13 @@ jobs:
           npm ci --no-audit --no-fund
           mkdir -p artifacts
           cp package-lock.json artifacts/package-lock.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m "security(deps): update patched npm lockfile packages"
+            git push origin "HEAD:${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}"
+          fi
           npm audit --json > artifacts/npm-audit-after.json || true
       - uses: actions/upload-artifact@v4
         if: always()
