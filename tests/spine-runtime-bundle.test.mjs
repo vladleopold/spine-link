@@ -29,3 +29,11 @@ test('merges Android one-file selections without losing prior files or duplicati
   const merged=mergeSpineUploadFiles([first],[second,first]);
   assert.deepEqual(merged.map(x=>x.name),['hero.json','hero.atlas']);
 });
+
+test('does not mistake a region filename ending in PNG for an atlas page', async () => {
+  const withPngRegion = atlas.replace('region\\n', 'region.png\\n').replace('  size: 32,32', '  size: 32,32');
+  const json=file('hero.json','{"skeleton":{"spine":"4.3.26"},"bones":[{"name":"root"}]}');
+  const result=await inspectSpineRuntimeBundle([json,file('hero.atlas',withPngRegion),file('page.png')]);
+  assert.equal(result.status,'ready');
+  assert.deepEqual(result.required,['page.png']);
+});
