@@ -377,7 +377,7 @@ function syncHomeProjectPicker() {
   const folderButton = root?.querySelector<HTMLButtonElement>("#spine-choose-folder");
   const folderHint = root?.querySelector<HTMLElement>(".spine-source-hint");
   if (folderInput) {
-    const supportsDirectoryPicker = "webkitdirectory" in folderInput;
+    const supportsDirectoryPicker = "webkitdirectory" in (folderInput as unknown as Record<string, unknown>);
     folderInput.setAttribute("aria-label",
       pendingProjectFile && !pendingProjectImages.length
         ? "Select the images folder for the selected Spine project"
