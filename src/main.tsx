@@ -409,18 +409,18 @@ function addProjectSelection(files: File[]) {
 }
 
 async function expandSpineZipFiles(files: File[]): Promise<File[]> {
-  const archives = files.filter(file => /\\.zip$/i.test(file.name));
+  const archives = files.filter(file => /\.zip$/i.test(file.name));
   if (!archives.length) return files;
-  const ordinary = files.filter(file => !/\\.zip$/i.test(file.name));
+  const ordinary = files.filter(file => !/\.zip$/i.test(file.name));
   const { default: JSZip } = await import("jszip");
   const expanded: File[] = [...ordinary];
   for (const archive of archives) {
     const zip = await JSZip.loadAsync(await archive.arrayBuffer());
     const entries = Object.values(zip.files).filter(entry => !entry.dir &&
-      /\\.(spine|json|skel|atlas(?:\\.txt)?|png|jpe?g|webp|dds)$/i.test(entry.name));
+      /\.(spine|json|skel|atlas(?:\.txt)?|png|jpe?g|webp|dds)$/i.test(entry.name));
     if (!entries.length) throw new Error("ZIP does not contain Spine skeleton, atlas or texture files.");
     for (const entry of entries) {
-      const path = entry.name.replace(/\\\\/g, "/");
+      const path = entry.name.replace(/\\/g, "/");
       if (path.split("/").some(part => !part || part === "." || part === "..")) {
         throw new Error("ZIP contains an unsafe file path.");
       }
@@ -449,7 +449,7 @@ function acceptHomeDroppedFiles(files: File[], items?: DataTransferItemList | nu
         addProjectSelection(selected);
         return;
       }
-      const isRuntimePart = selected.some(file => /\\.(json|skel|atlas(?:\\.txt|\\.docx)?|png|jpe?g|webp|dds)$/i.test(file.name));
+      const isRuntimePart = selected.some(file => /\.(json|skel|atlas(?:\.txt|\.docx)?|png|jpe?g|webp|dds)$/i.test(file.name));
       if (!isRuntimePart) {
         startBackgroundUpload(selected);
         return;
