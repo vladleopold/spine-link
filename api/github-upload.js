@@ -1360,7 +1360,7 @@ export default async function handler(request, response) {
     response.setHeader('Pragma', 'no-cache');
     response.setHeader('X-Content-Type-Options', 'nosniff');
     const contentType = String(request.headers['content-type'] || request.headers['Content-Type'] || '');
-    if (!/^application\\/json(?:;|$)/i.test(contentType)) {
+    if (!/^application\/json(?:;|$)/i.test(contentType)) {
       return response.status(415).json({ error: 'JSON is required', code: 'CONTENT_TYPE' });
     }
     try {
