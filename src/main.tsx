@@ -490,7 +490,7 @@ function acceptHomeDroppedFiles(files: File[], items?: DataTransferItemList | nu
 // Shared with the React homepage after its lazy mount, so source imports and
 // folder drops use the same upload pipeline without a separate visible control.
 window.__spineLinkReceiveDrop = acceptHomeDroppedFiles;
-window.__spineLinkHasPendingProject = () => Boolean(pendingProjectFile || pendingProjectImages.length);
+window.__spineLinkHasPendingProject = () => Boolean(pendingProjectFile || pendingProjectImages.length || pendingRuntimeFiles.length);
 
 function wireHomeShell() {
   if (!root) return;
