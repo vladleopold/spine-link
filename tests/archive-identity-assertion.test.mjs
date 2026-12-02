@@ -166,7 +166,7 @@ test('existing upload API action issues an assertion from the HttpOnly cookie wi
       method: 'POST',
       headers: {
         origin,
-        cookie: cookieHeader(),
+        cookie: cookieHeader(undefined, { now: Date.now() }),
         'content-type': 'application/json',
       },
       body: { action: 'get-archive-identity', sub: 'attacker-subject', googleIdToken: 'untrusted-token' },
@@ -227,7 +227,7 @@ test('existing upload API action fails closed when bridge signing is unconfigure
     const response = mockResponse();
     await archiveUploadHandler({
       method: 'POST',
-      headers: { origin, cookie: cookieHeader(), 'content-type': 'application/json' },
+      headers: { origin, cookie: cookieHeader(undefined, { now: Date.now() }), 'content-type': 'application/json' },
       body: { action: 'get-archive-identity' },
     }, response);
 
