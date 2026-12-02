@@ -26,7 +26,7 @@ The first implementation uses stateless Streamable HTTP: JSON-RPC initialization
 - Authenticate MCP tool calls with a Spine-Link **personal** API key supplied by the MCP client's protected API-key connection. The configured header is `Authorization: Bearer <personal key>`; the key is never a tool argument.
 - The user creates and revokes personal keys through the existing Spine-Link account flow. The MCP endpoint calls the existing Agent REST `ping` action on every tool invocation and accepts only `keyType: "personal"`.
 - The endpoint explicitly rejects the site's master/admin `SPINE_LINK_AGENT_API_KEY`, even though the underlying REST API accepts it. Never expose or forward a master key.
-- The MCP endpoint is fixed to `https://spine-link.vercel.app/mcp`; its upstream REST endpoint is fixed to `https://spine-link.vercel.app/api/agent-animation`. Callers cannot supply arbitrary URLs.
+- The MCP endpoint is fixed to `https://spine-link.vercel.app/api/mcp`; its upstream REST endpoint is fixed to `https://spine-link.vercel.app/api/agent-animation`. Callers cannot supply arbitrary URLs.
 - A personal key can access only that user's published jobs. Preserve REST-side ownership enforcement; never trust a caller-supplied owner, email, Google subject, or account ID.
 - Revocation must take effect on the next tool call because the adapter revalidates the key each time. Do not cache successful authorization.
 - Never log authorization headers, job tokens, staged Base64 content, signed receipts, or source asset bytes. Redact them from errors and telemetry.
