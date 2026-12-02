@@ -22,6 +22,16 @@ function cookieHeader(profile = {
   return 'other=value; spine_link_session=' + cookie.value;
 }
 
+function rawCookie(profile) {
+  const payload = Buffer.from(JSON.stringify({
+    ...profile,
+    iat: now,
+    exp: now + 3600_000,
+  })).toString('base64url');
+  const signature = createHmac('sha256', sessionSecret).update(payload).digest('base64url');
+  return 'spine_link_session=' + payload + '.' + signature;
+}
+
 function issue(options = {}) {
   return createArchiveIdentityAssertionFromCookie({
     cookieHeader: cookieHeader(),
@@ -110,19 +120,13 @@ test('fails closed when the dedicated bridge secret is missing or too short', ()
 
 test('does not mint an assertion from malformed or unverified session claims', () => {
   for (const profile of [
-    { sub: '', email: 'owner@example.test', email_verified: true },
     { sub: 'subject\\nforged', email: 'owner@example.test', email_verified: true },
-    { sub: 'google-subject-123', email: '', email_verified: true },
+    { sub: 's'.repeat(256), email: 'owner@example.test', email_verified: true },
+    { sub: 'google-subject-123', email: 'e'.repeat(321), email_verified: true },
     { sub: 'google-subject-123', email: 'owner@example.test', email_verified: false },
   ]) {
-    const invalidCookie = createGoogleSessionCookie({
-      ...profile,
-      email_verified: true,
-    }, sessionSecret, { now, maxAgeSeconds: 3600 });
-    // The invalid/unverified shape must be rejected even if an upstream caller
-    // somehow manages to mint a cookie with malformed profile data.
     assert.throws(
-      () => issue({ cookieHeader: 'spine_link_session=' + invalidCookie.value }),
+      () => issue({ cookieHeader: rawCookie(profile) }),
       error => error.statusCode === 401,
     );
   }
