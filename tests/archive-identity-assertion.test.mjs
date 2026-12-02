@@ -60,10 +60,10 @@ test('rejects an unverified or incomplete Google identity', () => {
     profile: { ...profile, email: '' }, secret, now: () => now,
   }), /email/);
   assert.throws(() => createArchiveIdentityAssertion({
-    profile: { ...profile, sub: 'bad\\nsubject' }, secret, now: () => now,
+    profile: { ...profile, sub: 'bad' + String.fromCharCode(10) + 'subject' }, secret, now: () => now,
   }), /subject/);
   assert.throws(() => createArchiveIdentityAssertion({
-    profile: { ...profile, email: 'bad\\nemail@example.com' }, secret, now: () => now,
+    profile: { ...profile, email: 'bad' + String.fromCharCode(10) + 'email@example.com' }, secret, now: () => now,
   }), /email/);
 });
 
