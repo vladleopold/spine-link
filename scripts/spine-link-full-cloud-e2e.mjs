@@ -105,7 +105,7 @@ async function licensedExecutorFailure(dispatchedAt) {
   const payload = await runsResponse.json();
   const matches = (payload.workflow_runs || [])
     .filter(run => run.event === 'repository_dispatch' &&
-      run.name === 'Spine-Link project export • public Ubuntu executor' &&
+      run.name === 'Spine-Link project export code validation' &&
       Date.parse(run.created_at) >= dispatchedAt - 15000)
     .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
   const run = matches[0];
