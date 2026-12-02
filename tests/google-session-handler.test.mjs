@@ -119,6 +119,24 @@ test('API handler restores a signed HttpOnly session across requests without con
   }
 });
 
+test('sign-out clears the HttpOnly session cookie even when GitHub storage is unavailable', async () => {
+  const savedToken = process.env.GITHUB_TOKEN;
+  delete process.env.GITHUB_TOKEN;
+  try {
+    const response = makeResponse();
+    await handler(makeRequest({ action: 'sign-out' }), response);
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(response.payload, { ok: true, signedOut: true });
+    assert.match(response.headers['set-cookie'], /^spine_link_session=;/);
+    assert.match(response.headers['set-cookie'], /Max-Age=0/);
+    assert.match(response.headers['set-cookie'], /HttpOnly/);
+    assert.match(response.headers['set-cookie'], /SameSite=Lax/);
+  } finally {
+    if (savedToken === undefined) delete process.env.GITHUB_TOKEN;
+    else process.env.GITHUB_TOKEN = savedToken;
+  }
+});
+
 test.after(() => {
   for (const [key, value] of Object.entries(previousEnv)) {
     if (value === undefined) delete process.env[key];
