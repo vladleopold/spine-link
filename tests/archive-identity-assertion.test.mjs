@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { createGoogleSessionCookie } from '../lib/google-session-cookie.js';
 import { createArchiveIdentityAssertionFromCookie } from '../lib/archive-identity-assertion.js';
+import archiveUploadHandler from '../api/github-upload.js';
 
 const sessionSecret = 'spine-link-session-test-secret-with-entropy';
 const bridgeSecret = 'archive-bridge-test-secret-with-entropy';
@@ -137,4 +138,106 @@ test('assertion lifetime is bounded by the archive verifier contract', () => {
     () => issue({ lifetimeSeconds: 301 }),
     error => error.statusCode === 503,
   );
+});
+
+
+function mockResponse() {
+  return {
+    headers: {},
+    statusCode: 0,
+    body: null,
+    setHeader(name, value) { this.headers[name.toLowerCase()] = value; },
+    status(value) { this.statusCode = value; return this; },
+    json(value) { this.body = value; return this; },
+  };
+}
+
+test('existing upload API action issues an assertion from the HttpOnly cookie without requiring the GitHub token', async () => {
+  const keys = ['GITHUB_TOKEN', 'SPINE_LINK_SESSION_SECRET', 'ACCOUNT_IDENTITY_BRIDGE_SECRET', 'SPINE_LINK_PUBLIC_ORIGIN'];
+  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  try {
+    delete process.env.GITHUB_TOKEN;
+    process.env.SPINE_LINK_SESSION_SECRET = sessionSecret;
+    process.env.ACCOUNT_IDENTITY_BRIDGE_SECRET = bridgeSecret;
+    process.env.SPINE_LINK_PUBLIC_ORIGIN = origin;
+
+    const response = mockResponse();
+    await archiveUploadHandler({
+      method: 'POST',
+      headers: {
+        origin,
+        cookie: cookieHeader(),
+        'content-type': 'application/json',
+      },
+      body: { action: 'get-archive-identity', sub: 'attacker-subject', googleIdToken: 'untrusted-token' },
+    }, response);
+
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.body.ok, true);
+    assert.equal(response.headers['cache-control'], 'no-store, max-age=0');
+    assert.equal(response.headers.pragma, 'no-cache');
+    assert.equal(response.headers['x-content-type-options'], 'nosniff');
+    const { claims } = decode(response.body.assertion);
+    assert.equal(claims.sub, 'google-subject-123');
+    assert.equal(claims.email, 'owner@example.test');
+    assert.equal(claims.aud, 'spine-archive');
+  } finally {
+    for (const key of keys) {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key];
+    }
+  }
+});
+
+test('existing upload API action rejects body-only identity and does not accept a caller Google token', async () => {
+  const keys = ['GITHUB_TOKEN', 'SPINE_LINK_SESSION_SECRET', 'ACCOUNT_IDENTITY_BRIDGE_SECRET', 'SPINE_LINK_PUBLIC_ORIGIN'];
+  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  try {
+    delete process.env.GITHUB_TOKEN;
+    process.env.SPINE_LINK_SESSION_SECRET = sessionSecret;
+    process.env.ACCOUNT_IDENTITY_BRIDGE_SECRET = bridgeSecret;
+    process.env.SPINE_LINK_PUBLIC_ORIGIN = origin;
+
+    const response = mockResponse();
+    await archiveUploadHandler({
+      method: 'POST',
+      headers: { origin, 'content-type': 'application/json' },
+      body: { action: 'get-archive-identity', sub: 'attacker-subject', googleIdToken: 'untrusted-token' },
+    }, response);
+
+    assert.equal(response.statusCode, 401);
+    assert.equal(response.body.code, 'ACCOUNT_SESSION_REQUIRED');
+    assert.equal(response.body.ok, undefined);
+  } finally {
+    for (const key of keys) {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key];
+    }
+  }
+});
+
+test('existing upload API action fails closed when bridge signing is unconfigured', async () => {
+  const keys = ['GITHUB_TOKEN', 'SPINE_LINK_SESSION_SECRET', 'ACCOUNT_IDENTITY_BRIDGE_SECRET', 'SPINE_LINK_PUBLIC_ORIGIN'];
+  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  try {
+    process.env.SPINE_LINK_SESSION_SECRET = sessionSecret;
+    delete process.env.ACCOUNT_IDENTITY_BRIDGE_SECRET;
+    process.env.SPINE_LINK_PUBLIC_ORIGIN = origin;
+
+    const response = mockResponse();
+    await archiveUploadHandler({
+      method: 'POST',
+      headers: { origin, cookie: cookieHeader(), 'content-type': 'application/json' },
+      body: { action: 'get-archive-identity' },
+    }, response);
+
+    assert.equal(response.statusCode, 503);
+    assert.equal(response.body.code, 'IDENTITY_BRIDGE_UNAVAILABLE');
+    assert.equal(response.body.assertion, undefined);
+  } finally {
+    for (const key of keys) {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key];
+    }
+  }
 });
