@@ -121,7 +121,7 @@ test('fails closed when the dedicated bridge secret is missing or too short', ()
 
 test('does not mint an assertion from malformed or unverified session claims', () => {
   for (const profile of [
-    { sub: 'subject\\nforged', email: 'owner@example.test', email_verified: true },
+    { sub: 'subject\u000aforged', email: 'owner@example.test', email_verified: true },
     { sub: 's'.repeat(256), email: 'owner@example.test', email_verified: true },
     { sub: 'google-subject-123', email: 'e'.repeat(321), email_verified: true },
     { sub: 'google-subject-123', email: 'owner@example.test', email_verified: false },
