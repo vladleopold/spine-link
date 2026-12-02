@@ -3410,8 +3410,8 @@ async function resolveEntryRecord(settings, entryId) {
       if (!Array.isArray(entries)) entries = [];
       let match = entries.find((entry) => String(entry?.id || '') === id);
 
-      // A just-published work may not be present in the cached newest index.
-      if (!match && index === 0) {
+      // A just-published work may be absent from any cached collection index. Refresh every candidate shard before declaring the work missing.
+      if (!match) {
         indexText = await githubText(settings, lookupPath, {
           ttlMs: 0,
           preferRaw: true,
