@@ -59,6 +59,12 @@ test('rejects an unverified or incomplete Google identity', () => {
   assert.throws(() => createArchiveIdentityAssertion({
     profile: { ...profile, email: '' }, secret, now: () => now,
   }), /email/);
+  assert.throws(() => createArchiveIdentityAssertion({
+    profile: { ...profile, sub: 'bad\\nsubject' }, secret, now: () => now,
+  }), /subject/);
+  assert.throws(() => createArchiveIdentityAssertion({
+    profile: { ...profile, email: 'bad\\nemail@example.com' }, secret, now: () => now,
+  }), /email/);
 });
 
 test('rejects weak secrets and unsafe assertion lifetimes', () => {

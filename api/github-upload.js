@@ -8,7 +8,7 @@ import { cachedGithubText, invalidateCachedGithubText } from '../lib/github-cont
 import { githubLibraryFoldersCache } from '../lib/github-library-folders-cache.js';
 import { libraryCollectionFromPreviewPath, isLibraryCollectionName, metricCollectionFoldersForIds, readMetricsFromPublicCollections } from '../lib/github-metrics-collections.js';
 import { verifyGoogleAccessToken } from '../lib/google-access-token.js';
-import { createGoogleSessionCookie, serializeGoogleSessionCookie, clearGoogleSessionCookie, readGoogleSessionCookie } from '../lib/google-session-cookie.js';
+import { createGoogleSessionCookie, serializeGoogleSessionCookie, clearGoogleSessionCookie, readGoogleSessionCookie } from '../lib/google-session-cookie.js';\nimport { createArchiveIdentityAssertion } from '../lib/archive-identity-assertion.js';
 import { githubErrorForResponse, isGitHubRateLimitResponse, shouldRetryGitHubResponse } from '../lib/github-rate-limit.js';
 const defaultOwner = 'vladleopold';
 const defaultRepo = 'spine';
@@ -1362,6 +1362,29 @@ export default async function handler(request, response) {
     const body = typeof request.body === 'string' ? JSON.parse(request.body) : request.body;
     const sessionSecret = process.env.SPINE_LINK_SESSION_SECRET || token;
     const action = String(body?.action || '');
+    const isArchiveIdentityAssertionAction = action === 'get-archive-identity-assertion';
+    if (isArchiveIdentityAssertionAction) {
+      response.setHeader('Cache-Control', 'private, no-store, max-age=0');
+      response.setHeader('Pragma', 'no-cache');
+
+      const contentType = String(request.headers['content-type'] || '')
+        .split(';')[0].trim().toLowerCase();
+      if (contentType !== 'application/json') {
+        return response.status(415).json({ ok: false, error: 'json_required' });
+      }
+
+      let requestOrigin = '';
+      try {
+        requestOrigin = new URL(String(request.headers.origin || '')).origin;
+      } catch {}
+      let expectedOrigin = '';
+      try {
+        expectedOrigin = new URL(origin).origin;
+      } catch {}
+      if (!requestOrigin || !expectedOrigin || requestOrigin !== expectedOrigin) {
+        return response.status(403).json({ ok: false, error: 'same_origin_required' });
+      }
+    }
     if (action === 'sign-out') {
       const secure = request.headers['x-forwarded-proto'] === 'https' || process.env.NODE_ENV === 'production';
       response.setHeader('Set-Cookie', clearGoogleSessionCookie({ secure }));
@@ -1375,6 +1398,24 @@ export default async function handler(request, response) {
     }
     if (action === 'get-session') {
       return response.status(200).json({ ok: true, authenticated: Boolean(googlePayload), user: googlePayload ? { sub: googlePayload.sub, email: googlePayload.email } : null });
+    }
+    if (isArchiveIdentityAssertionAction) {
+      if (!googlePayload?.sub || !googlePayload?.email || googlePayload.email_verified !== true) {
+        return response.status(401).json({ ok: false, error: 'google_session_required' });
+      }
+      const bridgeSecret = String(process.env.SPINE_ARCHIVE_IDENTITY_BRIDGE_SECRET || '');
+      if (Buffer.byteLength(bridgeSecret) < 32) {
+        return response.status(503).json({ ok: false, error: 'archive_identity_bridge_unavailable' });
+      }
+      try {
+        const { assertion, expiresAt } = createArchiveIdentityAssertion({
+          profile: googlePayload,
+          secret: bridgeSecret,
+        });
+        return response.status(200).json({ ok: true, assertion, expiresAt });
+      } catch {
+        return response.status(503).json({ ok: false, error: 'archive_identity_bridge_unavailable' });
+      }
     }
     const anonymousAccount = normalizeAnonymousAccount(body);
 
