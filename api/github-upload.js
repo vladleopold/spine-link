@@ -1348,7 +1348,6 @@ export default async function handler(request, response) {
   }
 
   const token = process.env.GITHUB_TOKEN;
-  if (!token) return response.status(500).json({ error: 'GITHUB_TOKEN is not configured' });
 
   // Declared out here on purpose: the catch block needs it for logging, and
   // anything declared inside the try is out of scope there, so reading it
@@ -1367,6 +1366,7 @@ export default async function handler(request, response) {
       response.setHeader('Set-Cookie', clearGoogleSessionCookie({ secure }));
       return response.status(200).json({ ok: true, signedOut: true });
     }
+    if (!token) return response.status(500).json({ error: 'GITHUB_TOKEN is not configured' });
     const googlePayload = await optionalGooglePayload(request, body, sessionSecret);
     if (googlePayload && String(sessionSecret || '').length >= 32) {
       const secure = request.headers['x-forwarded-proto'] === 'https' || process.env.NODE_ENV === 'production';
