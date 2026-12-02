@@ -10,11 +10,14 @@ const SITE = 'http://127.0.0.1:4174';
 
 async function startDevServer() {
   const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '4174', '--strictPort'], {
-    stdio: 'ignore',
+    stdio: ['ignore', 'pipe', 'pipe'],
     env: process.env,
   });
+  let output = '';
+  server.stdout.on('data', chunk => { output += String(chunk); });
+  server.stderr.on('data', chunk => { output += String(chunk); });
   for (let attempt = 0; attempt < 80; attempt += 1) {
-    if (server.exitCode !== null) throw new Error('Vite dev server exited before becoming ready');
+    if (server.exitCode !== null) throw new Error('Vite dev server exited before becoming ready: ' + output.slice(-4000));
     try {
       const response = await fetch(SITE);
       if (response.ok) return server;
