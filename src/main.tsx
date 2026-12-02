@@ -5,6 +5,7 @@ import { selectSpineRuntimeSkeleton } from "../lib/spine-runtime-file-selection.
 import { spineAnimationMetadataFromJson } from "../lib/spine-upload-animation-metadata.js";
 import { isValidSpineAtlasHeader } from "../lib/spine-atlas-integrity.js";
 import { isSpineProjectFile, isSpineImageFile, normalizeProjectPath, validateProjectSelection, readDroppedProjectEntries, rememberProjectFilePath, projectFilePath } from "./spine-project-import.js";
+import { inspectSpineRuntimeBundle, mergeSpineUploadFiles, expandSpineZipFiles } from "../lib/spine-runtime-bundle.js";
 import "./styles.css";
 import "./spine-project-import.css";
 import { getPublishProgress, hidePublishProgress, resumePendingJobs, subscribePublishProgress } from "./publish-job";
@@ -226,12 +227,18 @@ function renderHomeShell(isDragging = false) {
          <div class="stage">
            <div class="home-drop-panel">
              <label class="drop-zone main-drop-zone ${isDragging ? "is-dragging" : ""}" id="home-drop-zone">
-               <input name="spine-files" type="file" multiple accept=".spine,.json,.skel,.atlas,.txt,.docx,.png,.jpg,.jpeg,.webp,.dds" aria-label="Select Spine project, export files or textures" data-file-input>
+               <input name="spine-files" type="file" multiple accept=".spine,.json,.skel,.atlas,.txt,.docx,.png,.jpg,.jpeg,.webp,.dds,.zip" aria-label="Select Spine project, export files or textures" data-file-input>
                <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13m0-13 5 5m-5-5-5 5M5 15v4h14v-4"/></svg>
-               <strong>Drop Spine files to preview</strong>
-               <span>JSON/SKEL + atlas + textures or .spine + images/</span>
+               <strong>Drop Spine files or choose them one by one</strong>
+               <span>Android: add JSON/SKEL, atlas and every texture page separately, or choose one ZIP archive.</span>
                <small class="spine-import-status" id="spine-project-status" role="status" aria-live="polite"></small>
              </label>
+             <div class="spine-source-actions" role="group" aria-label="Additional upload sources">
+               <button type="button" id="spine-choose-folder" class="spine-source-button">Choose folder</button>
+               <input type="file" id="spine-folder-input" data-folder-input webkitdirectory directory multiple hidden aria-label="Choose a Spine project or export folder">
+               <span class="spine-source-hint">Folder selection works where supported. On iPhone/iPad, use ZIP or select files individually if folder access is unavailable.</span>
+             </div>
+             <button type="button" id="spine-clear-selection" class="spine-clear-selection" hidden>Clear selected files</button>
              <p class="home-drop-caption" style="font-size: 8px; line-height: 1.2">
                <strong>Upload agreement:</strong> by adding files here, you agree to the{" "}
                <a href="/spine-link-manifesto.html">Spine-Link Manifesto</a>. Public works and uploaded animation
@@ -352,6 +359,7 @@ function wirePublishProgressMirror() {
 
 let pendingProjectFile: File | null = null;
 let pendingProjectImages: File[] = [];
+let pendingRuntimeFiles: File[] = [];
 
 // Keep the homepage as a single drop zone. After selecting a .spine source
 // with the file chooser, the SAME chooser becomes an images/ folder picker.
@@ -359,19 +367,37 @@ let pendingProjectImages: File[] = [];
 // working without a separate button.
 function syncHomeProjectPicker() {
   const input = root?.querySelector<HTMLInputElement>("[data-file-input]");
-  if (!input) return;
-  const selectingFolder = Boolean(pendingProjectFile && !pendingProjectImages.length);
-  input.toggleAttribute("webkitdirectory", selectingFolder);
-  input.toggleAttribute("directory", selectingFolder);
-  input.accept = selectingFolder ? "" : ".spine,.json,.skel,.atlas,.txt,.docx,.png,.jpg,.jpeg,.webp";
-  input.setAttribute("aria-label", selectingFolder
-    ? "Select the images folder for the Spine project"
-    : "Select Spine project, export files or textures");
+  if (input) {
+    input.removeAttribute("webkitdirectory");
+    input.removeAttribute("directory");
+    input.accept = ".spine,.json,.skel,.atlas,.txt,.docx,.png,.jpg,.jpeg,.webp,.dds,.zip";
+    input.setAttribute("aria-label", "Select Spine files or ZIP archive");
+  }
+  const folderInput = root?.querySelector<HTMLInputElement>("[data-folder-input]");
+  const folderButton = root?.querySelector<HTMLButtonElement>("#spine-choose-folder");
+  const folderHint = root?.querySelector<HTMLElement>(".spine-source-hint");
+  if (folderInput) {
+    const supportsDirectoryPicker = "webkitdirectory" in (folderInput as unknown as Record<string, unknown>);
+    folderInput.setAttribute("aria-label",
+      pendingProjectFile && !pendingProjectImages.length
+        ? "Select the images folder for the selected Spine project"
+        : "Select a folder containing Spine project files");
+    if (!supportsDirectoryPicker) {
+      folderInput.removeAttribute("webkitdirectory");
+      folderInput.removeAttribute("directory");
+    }
+    if (folderButton) folderButton.textContent = supportsDirectoryPicker ? "Choose folder" : "Choose multiple files";
+    if (folderHint) folderHint.textContent = supportsDirectoryPicker
+      ? "Select the complete project/export folder. ZIP and individual files are also supported."
+      : "This browser does not expose folder selection. Select the complete set of files together or choose a ZIP archive.";
+  }
 }
 
 function projectSelectionStatus(message: string) {
   const status = root?.querySelector<HTMLElement>("#spine-project-status");
   if (status) status.textContent = message;
+  const clear = root?.querySelector<HTMLButtonElement>("#spine-clear-selection");
+  if (clear) clear.hidden = !(pendingRuntimeFiles.length || pendingProjectFile || pendingProjectImages.length);
 }
 
 function addProjectSelection(files: File[]) {
@@ -403,38 +429,63 @@ function addProjectSelection(files: File[]) {
   }
 }
 
+
+
+async function processHomeSelectedFiles(selectedInput: File[]) {
+  if (!selectedInput.length) return;
+  try {
+    const selected = await expandSpineZipFiles(selectedInput);
+    if (!selected.length) return;
+    if (selected.some(isSpineProjectFile) || pendingProjectFile || pendingProjectImages.length) {
+      addProjectSelection(selected);
+      return;
+    }
+    const isRuntimePart = selected.some(file => /\.(json|skel|atlas(?:\.txt|\.docx)?|png|jpe?g|webp|dds)$/i.test(file.name));
+    if (!isRuntimePart) {
+      startBackgroundUpload(selected);
+      return;
+    }
+    pendingRuntimeFiles = mergeSpineUploadFiles(pendingRuntimeFiles, selected);
+    const check = await inspectSpineRuntimeBundle(pendingRuntimeFiles);
+    if (check.status === "ready") {
+      const complete = pendingRuntimeFiles;
+      pendingRuntimeFiles = [];
+      projectSelectionStatus("Complete Spine bundle validated. Uploading all " + complete.length + " files...");
+      syncHomeProjectPicker();
+      startBackgroundUpload(complete);
+      return;
+    }
+    if (check.status === "invalid") {
+      projectSelectionStatus(check.error + " Clear the selection and add the correct files.");
+    } else {
+      const requiredPages = check.required.length ? "Texture pages: " + check.required.join(", ") + ". " : "";
+      const missing = check.missing.length ? "Still needed: " + check.missing.join(", ") + ". " : "";
+      projectSelectionStatus("Collected " + pendingRuntimeFiles.length + " file(s). " + requiredPages + missing +
+        "Choose another file or the complete folder. Nothing is uploaded until the bundle is complete.");
+    }
+    syncHomeProjectPicker();
+  } catch (error) {
+    projectSelectionStatus(error instanceof Error ? error.message : "Could not read selected Spine files.");
+  }
+}
+
 function acceptHomeDroppedFiles(files: File[], items?: DataTransferItemList | null) {
-  // Capture directory entries synchronously while DataTransferItemList is valid.
-  // A drop can contain both a .spine file and an images/ directory.
   const entries = Array.from(items || [])
     .filter(item => item.kind === "file")
     .map(item => (item as DataTransferItem & { webkitGetAsEntry?: () => unknown }).webkitGetAsEntry?.())
     .filter(Boolean) as Array<{ isDirectory?: boolean }>;
-  const route = (selected: File[]) => {
-    if (!selected.length) return;
-    const hasRuntimeFiles = selected.some(file => /\.(json|skel|atlas)$/i.test(file.name));
-    const hasImagesFolder = selected.some(file => isSpineImageFile(file) &&
-      /(^|\/)images\//i.test(projectFilePath(file).replace(/\\/g, "/")));
-    if (selected.some(isSpineProjectFile) || pendingProjectFile || pendingProjectImages.length ||
-        (hasImagesFolder && !hasRuntimeFiles)) {
-      addProjectSelection(selected);
-    } else {
-      // Existing runtime exports keep their normal upload path.
-      startBackgroundUpload(selected);
-    }
-  };
   if (entries.some(entry => entry.isDirectory)) {
-    void readDroppedProjectEntries(entries).then(route)
+    void readDroppedProjectEntries(entries).then(processHomeSelectedFiles)
       .catch(error => projectSelectionStatus(String(error)));
     return;
   }
-  route(files);
+  void processHomeSelectedFiles(files);
 }
 
 // Shared with the React homepage after its lazy mount, so source imports and
 // folder drops use the same upload pipeline without a separate visible control.
 window.__spineLinkReceiveDrop = acceptHomeDroppedFiles;
-window.__spineLinkHasPendingProject = () => Boolean(pendingProjectFile || pendingProjectImages.length);
+window.__spineLinkHasPendingProject = () => Boolean(pendingProjectFile || pendingProjectImages.length || pendingRuntimeFiles.length);
 
 function wireHomeShell() {
   if (!root) return;
@@ -495,6 +546,20 @@ function wireHomeShell() {
     bootFileInput.value = "";
   });
   bootFileInput?.addEventListener("change", handleBootFileInput);
+  const folderInput = root.querySelector<HTMLInputElement>("[data-folder-input]");
+  root.querySelector<HTMLButtonElement>("#spine-choose-folder")?.addEventListener("click", () => folderInput?.click());
+  folderInput?.addEventListener("change", () => {
+    const files = Array.from(folderInput.files ?? []);
+    folderInput.value = "";
+    if (files.length) void processHomeSelectedFiles(files);
+  });
+  root.querySelector<HTMLButtonElement>("#spine-clear-selection")?.addEventListener("click", () => {
+    pendingRuntimeFiles = [];
+    pendingProjectFile = null;
+    pendingProjectImages = [];
+    projectSelectionStatus("Selection cleared. Add the Spine files again.");
+    syncHomeProjectPicker();
+  });
   void loadHomeFeed();
 
   // Banner behind the drop zone: a random library work, refreshed every 5 minutes.
