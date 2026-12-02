@@ -54,3 +54,17 @@
     margin: 0 !important;
   }
 }
+
+/* Keep the staged-upload reset action visible and thumb-friendly on mobile. */
+.spine-clear-selection {
+  display: block;
+  margin: 10px auto 0;
+  min-height: 38px;
+  padding: 8px 16px;
+  border: 1px solid rgba(114, 242, 218, .45);
+  border-radius: 999px;
+  background: rgba(8, 29, 44, .92);
+  color: #d9fff7;
+  font: 600 12px/1.2 system-ui, sans-serif;
+}
+.spine-clear-selection[hidden] { display: none !important; }
