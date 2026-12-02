@@ -68,7 +68,8 @@ test('licensed E2E honors primary GitHub rate-limit resets within its workflow b
 test('licensed E2E reports executor failure without waiting for conversion timeout', () => {
   assert.match(script, /const base = 'https:\/\/api\.github\.com\/repos\/vladleopold\/spine'/);
   assert.match(script, /'\/actions\/runs\?branch=main&event=repository_dispatch/);
-  assert.match(script, /Spine-Link project export/);
+  assert.match(script, /run\.name === 'Spine-Link project export code validation'/);
+  assert.match(script, /Run licensed Spine Editor on public Ubuntu 24\.04/);
   assert.match(script, /executor.*failed|failed.*executor/i);
 });
 
