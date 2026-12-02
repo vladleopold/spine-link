@@ -62,3 +62,17 @@ test('accepts a selected project folder and preserves nested images paths', () =
   assert.equal(selected.length, 2);
   assert.equal(projectFilePath(selected[1]), 'HeroProject/images/characters/page.png');
 });
+
+test("expands ZIP archives containing Spine .atlas.docx files", async () => {
+  const { default: JSZip } = await import("jszip");
+  const zip = new JSZip();
+  zip.file("export/hero.json", '{"skeleton":{"spine":"4.3.26"},"bones":[{"name":"root"}]}');
+  zip.file("export/hero.atlas.docx", atlas);
+  zip.file("export/page.png", "fake-png");
+  const bytes = await zip.generateAsync({ type: "uint8array" });
+  const archive = new File([bytes], "hero-export.zip");
+  const expanded = await expandSpineZipFiles([archive]);
+  assert.ok(expanded.some(file => file.name === "hero.atlas.docx"));
+  assert.equal((await inspectSpineRuntimeBundle(expanded)).status, "ready");
+});
+
