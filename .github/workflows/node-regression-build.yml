@@ -33,6 +33,24 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Generate compatible npm audit remediation candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm audit fix --package-lock-only --ignore-scripts
+          npm ci --no-audit --no-fund
+          mkdir -p artifacts
+          cp package-lock.json artifacts/package-lock.json
+          npm audit --json > artifacts/npm-audit-after.json || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: npm-audit-remediation-candidate
+          path: |
+            artifacts/package-lock.json
+            artifacts/npm-audit-after.json
+          if-no-files-found: warn
+          retention-days: 7
       - name: Capture npm dependency advisories
         shell: bash
         run: |
