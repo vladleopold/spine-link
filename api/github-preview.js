@@ -8,7 +8,7 @@ import { libraryCollectionFromPreviewPath } from '../lib/github-metrics-collecti
 import { cacheProfiles, setCacheHeaders, setNoStoreHeaders } from '../lib/cache-headers.js';
 import { appendAssetVersion, assetVersionForEntry } from '../lib/asset-version.js';
 import { cachedGithubText } from '../lib/github-content-cache.js';
-import { findRuntimeAssetDirectory, indexedFilePath, previewIndexPath } from '../lib/github-preview-index.js';
+import { findRuntimeAssetDirectory, indexedFilePath, previewIndexPath, shouldRefreshPreviewIndexOnMiss } from '../lib/github-preview-index.js';
 import { choosePreviewAnimation } from '../scripts/preview-animation-choice.mjs';
 import { addSpineAtlasPathAliases } from '../lib/spine-atlas-path-aliases.js';
 import { spineUnityTextAssetVersionFromBase64 } from '../lib/spine-unity-textasset.js';
@@ -3411,7 +3411,7 @@ async function resolveEntryRecord(settings, entryId) {
       let match = entries.find((entry) => String(entry?.id || '') === id);
 
       // A just-published work may not be present in the cached newest index.
-      if (!match && index === 0) {
+      if (!match && shouldRefreshPreviewIndexOnMiss(basePath)) {
         // Raw GitHub CDN can briefly serve the pre-commit index after a new
         // upload. The authoritative Contents API read prevents a just-written
         // entry from appearing missing on its first public page request.
