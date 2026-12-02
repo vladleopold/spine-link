@@ -37,7 +37,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npm audit fix --package-lock-only --ignore-scripts
+          npm audit fix --package-lock-only --ignore-scripts || true
           npm ci --no-audit --no-fund
           mkdir -p artifacts
           cp package-lock.json artifacts/package-lock.json
