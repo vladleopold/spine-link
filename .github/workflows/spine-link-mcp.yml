@@ -1,0 +1,43 @@
+name: Spine-Link MCP contract
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'api/mcp.js'
+      - 'lib/spine-link-mcp.js'
+      - 'tests/spine-link-mcp.test.mjs'
+      - 'plugin/MCP_TOOL_CONTRACT.md'
+      - '.github/workflows/spine-link-mcp.yml'
+      - 'package.json'
+      - 'package-lock.json'
+  push:
+    branches: [main]
+    paths:
+      - 'api/mcp.js'
+      - 'lib/spine-link-mcp.js'
+      - 'tests/spine-link-mcp.test.mjs'
+      - '.github/workflows/spine-link-mcp.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spine-link-mcp-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mcp-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Run MCP protocol and security tests
+        run: node --test tests/spine-link-mcp.test.mjs
+      - name: Build application
+        run: npm run build
