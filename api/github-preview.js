@@ -3412,9 +3412,12 @@ async function resolveEntryRecord(settings, entryId) {
 
       // A just-published work may not be present in the cached newest index.
       if (!match && index === 0) {
+        // Raw GitHub CDN can briefly serve the pre-commit index after a new
+        // upload. The authoritative Contents API read prevents a just-written
+        // entry from appearing missing on its first public page request.
         indexText = await githubText(settings, lookupPath, {
           ttlMs: 0,
-          preferRaw: true,
+          preferRaw: false,
           cacheBust: true,
         });
         entries = indexText ? JSON.parse(indexText) : [];

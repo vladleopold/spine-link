@@ -65,3 +65,12 @@ test('direct preview discovery does not combine runtime files from separate dire
   );
   assert.equal(found, '');
 });
+
+test('newest collection cache-miss retry uses the authoritative GitHub Contents API', () => {
+  const source = readFileSync(new URL('../api/github-preview.js', import.meta.url), 'utf8');
+  assert.match(
+    source,
+    /ttlMs:\s*0,\s*preferRaw:\s*false,\s*cacheBust:\s*true/,
+    'a just-committed index must be re-read through Contents API, not stale Raw CDN',
+  );
+});
