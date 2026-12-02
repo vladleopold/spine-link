@@ -52,6 +52,7 @@ test('MCP initialize negotiates a supported protocol version without exposing cr
   assert.equal(res.body.result.protocolVersion, '2025-11-25');
   assert.deepEqual(res.body.result.capabilities.tools, { listChanged: false });
   assert.equal(res.body.result.serverInfo.name, 'spine-link');
+  assert.equal(res.headers['mcp-protocol-version'], '2025-11-25');
 });
 
 test('tools/list exposes only read-only ping and job-status tools', async () => {
@@ -171,4 +172,25 @@ test('MCP endpoint rejects GET and unsupported content negotiation', async () =>
   assert.equal(get.code, 405);
   const accept = await invoke({ jsonrpc: '2.0', id: 8, method: 'ping' }, { accept: 'application/json' });
   assert.equal(accept.code, 406);
+});
+
+
+test('older supported MCP protocol version is negotiated consistently', async () => {
+  const res = await invoke({
+    jsonrpc: '2.0', id: 9, method: 'initialize',
+    params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'legacy-test', version: '1' } },
+  });
+  assert.equal(res.body.result.protocolVersion, '2025-06-18');
+  assert.equal(res.headers['mcp-protocol-version'], '2025-06-18');
+});
+
+test('initialized notification returns HTTP 202 without a JSON-RPC body', async () => {
+  const res = await invoke({ jsonrpc: '2.0', method: 'notifications/initialized' });
+  assert.equal(res.code, 202);
+});
+
+test('requests without a JSON-RPC id are rejected unless they are notifications', async () => {
+  const res = await invoke({ jsonrpc: '2.0', method: 'tools/list' });
+  assert.equal(res.code, 400);
+  assert.equal(res.body.error.code, -32600);
 });
