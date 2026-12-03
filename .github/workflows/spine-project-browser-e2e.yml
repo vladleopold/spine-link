@@ -96,20 +96,42 @@ jobs:
               assert.equal(await page.locator('.site-menu-panel a[href="/api-keys.html"]').count(),1);
               assert.equal(await page.locator('.site-menu-panel a[href="/api-docs.html"]').count(),1);
               assert.equal(await page.locator('.site-menu-panel a[href="/world-spine-archive"]').count(),1);
-              assert.match(await page.locator('#home-drop-zone').innerText(),/\.spine \+ images\//);
-              assert.ok((await page.locator('[data-file-input]').getAttribute('accept')).includes('.spine'));
-              // A selected .spine SOURCE must turn the same native file picker
-              // into an images/ DIRECTORY picker: no extra page-level buttons.
-              await page.locator('[data-file-input]').setInputFiles({
-                name:'hero.spine', mimeType:'application/octet-stream',
-                buffer:Buffer.from('SPINE'),
-              });
-              await page.waitForFunction(() =>
-                document.querySelector('[data-file-input]')?.hasAttribute('webkitdirectory')
-              );
-              assert.equal(await page.locator('[data-file-input]').getAttribute('accept'),'');
-              assert.match(await page.locator('[data-file-input]').getAttribute('aria-label'),/images folder/);
-              // Reset to a fresh homepage and verify ordinary runtime picker is restored.
+              const dropText = await page.locator('#home-drop-zone').innerText();
+              assert.match(dropText,/Android: add JSON\\/SKEL, atlas and every texture page separately, or choose one ZIP archive\\./);
+              const filePicker = page.locator('[data-file-input]');
+              const acceptedTypes = await filePicker.getAttribute('accept');
+              for (const extension of ['.spine','.json','.skel','.atlas','.png','.zip']) {
+                assert.ok(acceptedTypes?.includes(extension),'Android file picker must accept '+extension);
+              }
+              assert.ok(await filePicker.getAttribute('multiple') !== null,
+                'Android file picker must allow selecting a complete bundle together');
+              assert.equal(await filePicker.getAttribute('webkitdirectory'),null,
+                'The main multi-file picker must not be converted into a directory picker');
+              assert.equal(await page.locator('[data-folder-input]').getAttribute('webkitdirectory'),'',
+                'Directory selection must use its dedicated folder input');
+              assert.equal(await page.locator('#spine-choose-folder').count(),1,
+                'A separate folder-selection control must remain available');
+
+              // Exercise the Android-compatible JSON + atlas + texture flow.
+              const androidAtlas = 'page.png\\nsize: 256,256\\nformat: RGBA8888\\nfilter: Linear,Linear\\nrepeat: none\\n\\nregion\\n  rotate: false\\n  xy: 0,0\\n  size: 32,32\\n  orig: 32,32\\n  offset: 0,0\\n  index: -1\\n';
+              await filePicker.setInputFiles([
+                {name:'hero.json',mimeType:'application/json',
+                  buffer:Buffer.from('{"skeleton":{"spine":"4.3.26"},"bones":[{"name":"root"}]}')},
+                {name:'hero.atlas',mimeType:'text/plain',buffer:Buffer.from(androidAtlas)},
+                {name:'page.png',mimeType:'image/png',buffer:Buffer.from('fake-png')},
+              ]);
+              for(let retry=0;retry<40 && stagePaths.length<3;retry++) {
+                await page.waitForTimeout(250);
+              }
+              for (const filename of ['hero.json','hero.atlas','page.png']) {
+                assert.ok(stagePaths.some(path=>path.endsWith('/'+filename)),
+                  'Android bundle must stage '+filename+': '+JSON.stringify(stagePaths));
+              }
+              assert.deepEqual(errors,[],'Android bundle selection must not raise browser errors');
+              assert.equal(await filePicker.getAttribute('webkitdirectory'),null,
+                'Selecting Android runtime files must not change picker mode');
+
+              // Reset before testing legacy .spine + images/ directory drops.
               await page.reload({waitUntil:'domcontentloaded'});
               await page.locator('#home-drop-zone').waitFor();
               assert.equal(await page.locator('[data-file-input]').getAttribute('webkitdirectory'),null);
