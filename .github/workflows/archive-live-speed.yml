@@ -65,7 +65,7 @@ jobs:
     if: ${{ always() && (github.event_name != 'workflow_run' || needs.release_gate.outputs.deployed == 'true') }}
     runs-on: ubuntu-24.04
     container:
-      image: mcr.microsoft.com/playwright:v1.59.1-noble
+      image: mcr.microsoft.com/playwright:v1.65.2-noble
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v7
