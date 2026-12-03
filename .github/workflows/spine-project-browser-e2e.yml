@@ -130,6 +130,8 @@ jobs:
               assert.ok(menu && menu.x>=0 && menu.x+menu.width<=viewport.width+1,
                 'Site menu fits viewport at '+viewport.width);
               await page.locator('.site-menu-toggle').click();
+              // Isolate directory-drop assertions in the Node-side collector.
+              stagePaths.length=0;
               await page.evaluate(()=>{
                 const source = new File([new Uint8Array([83,80,73,78,69])],'hero.spine');
                 const image = new File([new Uint8Array([137,80,78,71])],'texture.png');
@@ -139,9 +141,7 @@ jobs:
                   let page=0;
                   return {readEntries(done){done(page++===0?[imageEntry]:[])}};
                 }};
-                // Isolate the directory-drop assertions from the Android picker upload above.
-              stagePaths.length=0;
-              const evt = new Event('drop',{bubbles:true,cancelable:true});
+                const evt = new Event('drop',{bubbles:true,cancelable:true});
                 Object.defineProperty(evt,'dataTransfer',{value:{
                   types:['Files'],files:[source,image],items:[
                     {kind:'file',webkitGetAsEntry:()=>sourceEntry},
