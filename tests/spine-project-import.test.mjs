@@ -105,3 +105,33 @@ test('Android ZIP rejects traversal paths and empty archives with actionable err
   const emptyArchive = Object.assign(new Blob([emptyBytes]), { name: 'empty.zip' });
   await assert.rejects(() => expandSpineZipArchives([emptyArchive]), /no supported|empty|Spine/i);
 });
+
+
+test('JSON + atlas runtime ZIP preserves nested texture paths and strips wrapper folder', async () => {
+  const JSZip = (await import('jszip')).default;
+  const zip = new JSZip();
+  zip.file('Export/skeleton.json', JSON.stringify({ skeleton: {}, bones: [], animations: { idle: {} } }));
+  zip.file('Export/skeleton.atlas', 'page.png\nsize: 64, 64\nformat: RGBA8888\nfilter: Linear,Linear\nrepeat: none\n');
+  zip.file('Export/images/page.png', new Uint8Array([1, 2, 3]));
+  zip.file('Export/images/parts/eye.webp', new Uint8Array([4, 5, 6]));
+  const bytes = await zip.generateAsync({ type: 'uint8array' });
+  const archive = Object.assign(new Blob([bytes], { type: 'application/zip' }), { name: 'Android-export.zip', lastModified: 1 });
+  const { expandSpineZipArchives, normalizeRuntimeBundlePath } = await import('../src/spine-project-import.js');
+  const files = await expandSpineZipArchives([archive]);
+  assert.deepEqual(files.map(file => normalizeRuntimeBundlePath(file, files)).sort(), [
+    'images/page.png', 'images/parts/eye.webp', 'skeleton.atlas', 'skeleton.json',
+  ]);
+  assert.equal(files.some(file => file.name === 'skeleton.json'), true);
+  assert.equal(files.some(file => file.name === 'skeleton.atlas'), true);
+  assert.equal(files.filter(file => /\.(png|webp)$/i.test(file.name)).length, 2);
+});
+
+test('runtime ZIP path keeps images hierarchy when archive has no wrapper folder', async () => {
+  const { normalizeRuntimeBundlePath, rememberProjectFilePath } = await import('../src/spine-project-import.js');
+  const files = [
+    rememberProjectFilePath(fake('skeleton.json'), 'skeleton.json'),
+    rememberProjectFilePath(fake('skeleton.atlas'), 'skeleton.atlas'),
+    rememberProjectFilePath(fake('body.png'), 'images/character/body.png'),
+  ];
+  assert.equal(normalizeRuntimeBundlePath(files[2], files), 'images/character/body.png');
+});
