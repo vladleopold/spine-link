@@ -6,3 +6,4 @@ export function normalizeProjectPath(file: File, relativePath?: string): string;
 export function validateProjectSelection(files: File[]): File[];
 export function readDroppedProjectEntries(entries: unknown[]): Promise<File[]>;
 export function expandSpineZipArchives(selectedFiles: File[]): Promise<File[]>;
+export function normalizeRuntimeBundlePath(file: File, files: File[]): string;

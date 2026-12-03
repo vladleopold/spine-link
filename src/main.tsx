@@ -4,7 +4,7 @@ import { retryPreCommitRateLimitedFinalization } from "./upload-finalize-retry";
 import { selectSpineRuntimeSkeleton } from "../lib/spine-runtime-file-selection.js";
 import { spineAnimationMetadataFromJson } from "../lib/spine-upload-animation-metadata.js";
 import { isValidSpineAtlasHeader } from "../lib/spine-atlas-integrity.js";
-import { isSpineProjectFile, isSpineImageFile, normalizeProjectPath, validateProjectSelection, readDroppedProjectEntries, rememberProjectFilePath, projectFilePath, expandSpineZipArchives } from "./spine-project-import.js";
+import { isSpineProjectFile, isSpineImageFile, normalizeProjectPath, validateProjectSelection, readDroppedProjectEntries, rememberProjectFilePath, projectFilePath, expandSpineZipArchives, normalizeRuntimeBundlePath } from "./spine-project-import.js";
 import "./styles.css";
 import "./spine-project-import.css";
 import { getPublishProgress, hidePublishProgress, resumePendingJobs, subscribePublishProgress } from "./publish-job";
@@ -1320,7 +1320,16 @@ async function uploadBackgroundFilesFast(
   const CHUNK = 3_200_000; // Base64 chars, divisible by 4; < 4.5 MB request limit
   const settings = { owner: "vladleopold", repo: "spine", branch: "main", basePath: "", title };
   const isProject = files.some(isSpineProjectFile);
-  const runtimeSkeletonFile = selectSpineRuntimeSkeleton(files, files.find(file => /\.atlas(?:\.txt|\.docx)?$/i.test(file.name))?.name);
+  const atlasFiles = files.filter(file => /\.atlas(?:\.txt|\.docx)?$/i.test(file.name));
+  const imageFiles = files.filter(isSpineImageFile);
+  const runtimeSkeletonFile = selectSpineRuntimeSkeleton(files, atlasFiles[0]?.name);
+  const isRuntimeBundle = !isProject && Boolean(runtimeSkeletonFile && /\.json$/i.test(runtimeSkeletonFile.name) && atlasFiles.length && imageFiles.length);
+  if (!isProject && files.some(file => /\.zip$/i.test(file.name))) {
+    throw new Error("ZIP was not expanded. Please select the archive again.");
+  }
+  if (!isProject && (atlasFiles.length || imageFiles.length) && !isRuntimeBundle) {
+    throw new Error("Incomplete Spine ZIP: include one skeleton JSON, its .atlas file, and all texture images.");
+  }
   const animationMetadata = !isProject && runtimeSkeletonFile && /\.json$/i.test(runtimeSkeletonFile.name)
     ? spineAnimationMetadataFromJson(await runtimeSkeletonFile.text())
     : !isProject && runtimeSkeletonFile && /\.skel$/i.test(runtimeSkeletonFile.name)
@@ -1340,7 +1349,9 @@ async function uploadBackgroundFilesFast(
   const totals = new Array(files.length).fill(0);
   for (let i = 0; i < files.length; i++) {
     const encoded = contents[i];
-    const path = uploadPath + "/" + (isProject ? normalizeProjectPath(files[i]) : files[i].name);
+    const relativePath = isProject ? normalizeProjectPath(files[i])
+      : isRuntimeBundle ? normalizeRuntimeBundlePath(files[i], files) : files[i].name;
+    const path = uploadPath + "/" + relativePath;
     for (let offset = 0; offset < encoded.length; offset += CHUNK) {
       tasks.push({ fileIndex: i, path, contentBase64: encoded.slice(offset, offset + CHUNK) });
       totals[i]++;
@@ -1404,12 +1415,12 @@ async function uploadBackgroundFilesFast(
     action: "background-finalize-fast", uploadId, uploadPath: realPath,
     uploadedAt, anonymousAccount, settings, entry: {
       id: uploadId, uploadedAt, previewPath: realPath, title,
-      files: files.map(file => isProject ? normalizeProjectPath(file) : file.name),
+      files: files.map(file => isProject ? normalizeProjectPath(file) : isRuntimeBundle ? normalizeRuntimeBundlePath(file, files) : file.name),
       skeleton: selectSpineRuntimeSkeleton(files, files.find(file => /\.atlas(?:\.txt|\.docx)?$/i.test(file.name))?.name)?.name || "",
       animations: animationMetadata.animations,
       defaultAnimation: animationMetadata.defaultAnimation,
       atlas: files.find(file => /\.atlas$/i.test(file.name))?.name || "",
-      textures: files.filter(file => /\.(png|jpe?g|webp|dds)$/i.test(file.name)).map(file => isProject ? normalizeProjectPath(file) : file.name),
+      textures: files.filter(file => isSpineImageFile(file)).map(file => isProject ? normalizeProjectPath(file) : isRuntimeBundle ? normalizeRuntimeBundlePath(file, files) : file.name),
       ...(isProject ? { sourceKind: "spine-project", projectFile: files.find(isSpineProjectFile)?.name || "",
         imagesRoot: "images", conversionStatus: "pending" } : {}),
     },

@@ -158,3 +158,20 @@ export async function expandSpineZipArchives(selectedFiles) {
   if (!output.length) throw new Error('No Spine files found in the selected ZIP');
   return output;
 }
+
+
+/**
+ * Preserve paths from a JSON + atlas runtime ZIP. Remove only a single
+ * common wrapper directory (for example Export/), never flatten images/.
+ */
+export function normalizeRuntimeBundlePath(file, files) {
+  const paths = Array.from(files || []).map(item => safeParts(projectFilePath(item).replace(/\\\\/g, '/')));
+  const first = paths[0]?.[0];
+  const hasWrapper = Boolean(first && paths.every(parts => parts.length > 1 && parts[0] === first));
+  let parts = safeParts(projectFilePath(file).replace(/\\\\/g, '/'));
+  if (hasWrapper) parts = parts.slice(1);
+  if (!parts.length) throw new Error('Invalid path in Spine runtime ZIP');
+  const normalized = parts.join('/');
+  if (normalized.length > 500) throw new Error('Runtime asset path is too long');
+  return normalized;
+}
