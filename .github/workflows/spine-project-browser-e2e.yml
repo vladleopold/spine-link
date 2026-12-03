@@ -98,17 +98,28 @@ jobs:
               assert.equal(await page.locator('.site-menu-panel a[href="/world-spine-archive"]').count(),1);
               assert.match(await page.locator('#home-drop-zone').innerText(),/\.spine \+ images\//);
               assert.ok((await page.locator('[data-file-input]').getAttribute('accept')).includes('.spine'));
-              // A selected .spine SOURCE must turn the same native file picker
-              // into an images/ DIRECTORY picker: no extra page-level buttons.
-              await page.locator('[data-file-input]').setInputFiles({
+              // Android regression: selecting the .spine source must NOT switch
+              // to webkitdirectory. The same native multi-file picker remains
+              // available so texture images can be selected in a second pass.
+              const picker=page.locator('[data-file-input]');
+              await picker.setInputFiles({
                 name:'hero.spine', mimeType:'application/octet-stream',
                 buffer:Buffer.from('SPINE'),
               });
-              await page.waitForFunction(() =>
-                document.querySelector('[data-file-input]')?.hasAttribute('webkitdirectory')
-              );
-              assert.equal(await page.locator('[data-file-input]').getAttribute('accept'),'');
-              assert.match(await page.locator('[data-file-input]').getAttribute('aria-label'),/images folder/);
+              assert.equal(await picker.getAttribute('webkitdirectory'),null);
+              assert.equal(await picker.getAttribute('directory'),null);
+              assert.ok((await picker.getAttribute('accept')).includes('.png'));
+              assert.equal(await picker.getAttribute('multiple'),'');
+              assert.match(await picker.getAttribute('aria-label'),/multiple texture images/);
+              await picker.setInputFiles([
+                {name:'body.png',mimeType:'image/png',buffer:Buffer.from([137,80,78,71])},
+                {name:'eyes.webp',mimeType:'image/webp',buffer:Buffer.from('WEBP')},
+              ]);
+              for(let retry=0;retry<40 && stagePaths.length<3;retry++)
+                await page.waitForTimeout(250);
+              assert.ok(stagePaths.some(p=>String(p).replaceAll('\\\\','/').split('/').at(-1)==='hero.spine'),JSON.stringify(stagePaths));
+              assert.ok(stagePaths.some(p=>String(p).replaceAll('\\\\','/').endsWith('/images/body.png')),JSON.stringify(stagePaths));
+              assert.ok(stagePaths.some(p=>String(p).replaceAll('\\\\','/').endsWith('/images/eyes.webp')),JSON.stringify(stagePaths));
               // Reset to a fresh homepage and verify ordinary runtime picker is restored.
               await page.reload({waitUntil:'domcontentloaded'});
               await page.locator('#home-drop-zone').waitFor();
@@ -119,6 +130,8 @@ jobs:
               assert.ok(menu && menu.x>=0 && menu.x+menu.width<=viewport.width+1,
                 'Site menu fits viewport at '+viewport.width);
               await page.locator('.site-menu-toggle').click();
+              // Isolate directory-drop assertions in the Node-side collector.
+              stagePaths.length=0;
               await page.evaluate(()=>{
                 const source = new File([new Uint8Array([83,80,73,78,69])],'hero.spine');
                 const image = new File([new Uint8Array([137,80,78,71])],'texture.png');

@@ -229,7 +229,7 @@ function renderHomeShell(isDragging = false) {
                <input name="spine-files" type="file" multiple accept=".spine,.json,.skel,.atlas,.txt,.docx,.png,.jpg,.jpeg,.webp,.dds" aria-label="Select Spine project, export files or textures" data-file-input>
                <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13m0-13 5 5m-5-5-5 5M5 15v4h14v-4"/></svg>
                <strong>Drop Spine files to preview</strong>
-               <span>JSON/SKEL + atlas + textures or .spine + images/</span>
+               <span>JSON/SKEL + atlas + textures or .spine + images/ · Android: select multiple files</span>
                <small class="spine-import-status" id="spine-project-status" role="status" aria-live="polite"></small>
              </label>
              <p class="home-drop-caption" style="font-size: 8px; line-height: 1.2">
@@ -353,19 +353,19 @@ function wirePublishProgressMirror() {
 let pendingProjectFile: File | null = null;
 let pendingProjectImages: File[] = [];
 
-// Keep the homepage as a single drop zone. After selecting a .spine source
-// with the file chooser, the SAME chooser becomes an images/ folder picker.
-// Switching back after a complete selection also keeps runtime export uploads
-// working without a separate button.
+// Keep one native multi-file picker on every device. Android's system file
+// picker does not consistently support webkitdirectory, so project source and
+// textures are collected across consecutive selections instead of requiring a
+// folder picker. Desktop folder Drag & Drop still preserves nested paths.
 function syncHomeProjectPicker() {
   const input = root?.querySelector<HTMLInputElement>("[data-file-input]");
   if (!input) return;
-  const selectingFolder = Boolean(pendingProjectFile && !pendingProjectImages.length);
-  input.toggleAttribute("webkitdirectory", selectingFolder);
-  input.toggleAttribute("directory", selectingFolder);
-  input.accept = selectingFolder ? "" : ".spine,.json,.skel,.atlas,.txt,.docx,.png,.jpg,.jpeg,.webp";
-  input.setAttribute("aria-label", selectingFolder
-    ? "Select the images folder for the Spine project"
+  input.removeAttribute("webkitdirectory");
+  input.removeAttribute("directory");
+  input.multiple = true;
+  input.accept = ".spine,.json,.skel,.atlas,.txt,.docx,.png,.jpg,.jpeg,.webp,.dds";
+  input.setAttribute("aria-label", pendingProjectFile && !pendingProjectImages.length
+    ? "Select multiple texture images for the Spine project"
     : "Select Spine project, export files or textures");
 }
 
@@ -385,7 +385,7 @@ function addProjectSelection(files: File[]) {
   if (images.length) pendingProjectImages = images;
   if (!pendingProjectFile || !pendingProjectImages.length) {
     projectSelectionStatus(pendingProjectFile
-      ? "Select or drop the images/ folder to continue"
+      ? "Select or drop the project texture images (multiple files supported) to continue"
       : "Select or drop a .spine project to continue");
     syncHomeProjectPicker();
     return;
