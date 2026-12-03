@@ -1,4 +1,5 @@
 import agentAnimationHandler from '../lib/agent-animation.js';
+import { accountIdentityBridgeHandler } from '../lib/account-identity-bridge.js';
 import { createPublicUploaderEvidence } from '../lib/source-proof-privacy.js';
 import { mergeCollectionEntries } from '../lib/library-accounts.js';
 import { createRecoverySecret, normalizeRecoverySecret, hashRecoverySecret, addRecoveryHashToOwnedEntries, recoverEntriesByRecoveryHash, revokeRecoveryHashFromOwnedEntries, stripPrivateOwnerMetadata } from '../lib/anonymous-recovery.js';
@@ -1336,6 +1337,9 @@ async function prepareStagedAssets(settings, uploadId, workPath, singles = [], a
 }
 
 export default async function handler(request, response) {
+  if (String(request.query?.__account_identity_bridge_v1 || '') === '1') {
+    return accountIdentityBridgeHandler(request, response);
+  }
   // Keep the public agent endpoint inside this existing Vercel function;
   // the Hobby deployment limit is 12 serverless functions.
   if (String(request.query?.__spine_link_agent_v1 || '') === '1' ||
