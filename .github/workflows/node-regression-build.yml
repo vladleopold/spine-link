@@ -28,6 +28,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -92,6 +94,8 @@ jobs:
           retention-days: 14
       - run: npx playwright install chromium
       - name: Run browser and unit tests
+        env:
+          SPINE_TEST_URL: http://127.0.0.1:4173
         run: |
           npm run dev -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/spine-link-vite.log 2>&1 &
           server_pid=$!
