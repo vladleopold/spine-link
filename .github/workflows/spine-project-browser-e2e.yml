@@ -97,7 +97,8 @@ jobs:
               assert.equal(await page.locator('.site-menu-panel a[href="/api-docs.html"]').count(),1);
               assert.equal(await page.locator('.site-menu-panel a[href="/world-spine-archive"]').count(),1);
               const dropText = await page.locator('#home-drop-zone').innerText();
-              assert.match(dropText,/Android: add JSON\\/SKEL, atlas and every texture page separately, or choose one ZIP archive\\./);
+              assert.ok(dropText.includes('Android: add JSON/SKEL, atlas and every texture page separately, or choose one ZIP archive.'),
+                'Drop zone must explain the Android multi-file and ZIP workflow');
               const filePicker = page.locator('[data-file-input]');
               const acceptedTypes = await filePicker.getAttribute('accept');
               for (const extension of ['.spine','.json','.skel','.atlas','.png','.zip']) {
@@ -113,7 +114,11 @@ jobs:
                 'A separate folder-selection control must remain available');
 
               // Exercise the Android-compatible JSON + atlas + texture flow.
-              const androidAtlas = 'page.png\\nsize: 256,256\\nformat: RGBA8888\\nfilter: Linear,Linear\\nrepeat: none\\n\\nregion\\n  rotate: false\\n  xy: 0,0\\n  size: 32,32\\n  orig: 32,32\\n  offset: 0,0\\n  index: -1\\n';
+              const androidAtlas = [
+                'page.png','size: 256,256','format: RGBA8888','filter: Linear,Linear',
+                'repeat: none','','region','  rotate: false','  xy: 0,0','  size: 32,32',
+                '  orig: 32,32','  offset: 0,0','  index: -1',''
+              ].join('\\n');
               await filePicker.setInputFiles([
                 {name:'hero.json',mimeType:'application/json',
                   buffer:Buffer.from('{"skeleton":{"spine":"4.3.26"},"bones":[{"name":"root"}]}')},
