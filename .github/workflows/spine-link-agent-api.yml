@@ -83,7 +83,7 @@ jobs:
   browser-keys:
     runs-on: ubuntu-24.04
     container:
-      image: mcr.microsoft.com/playwright:v1.59.1-noble
+      image: mcr.microsoft.com/playwright:v1.65.2-noble
     timeout-minutes: 14
     steps:
       - name: Checkout source
