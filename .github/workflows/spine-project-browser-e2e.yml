@@ -117,9 +117,9 @@ jobs:
               ]);
               for(let retry=0;retry<40 && stagePaths.length<3;retry++)
                 await page.waitForTimeout(250);
-              assert.ok(stagePaths.some(p=>p.endsWith('/hero.spine')),JSON.stringify(stagePaths));
-              assert.ok(stagePaths.some(p=>p.endsWith('/images/body.png')),JSON.stringify(stagePaths));
-              assert.ok(stagePaths.some(p=>p.endsWith('/images/eyes.webp')),JSON.stringify(stagePaths));
+              assert.ok(stagePaths.some(p=>String(p).replaceAll('\\\\','/').split('/').at(-1)==='hero.spine'),JSON.stringify(stagePaths));
+              assert.ok(stagePaths.some(p=>String(p).replaceAll('\\\\','/').endsWith('/images/body.png')),JSON.stringify(stagePaths));
+              assert.ok(stagePaths.some(p=>String(p).replaceAll('\\\\','/').endsWith('/images/eyes.webp')),JSON.stringify(stagePaths));
               // Reset to a fresh homepage and verify ordinary runtime picker is restored.
               await page.reload({waitUntil:'domcontentloaded'});
               await page.locator('#home-drop-zone').waitFor();
