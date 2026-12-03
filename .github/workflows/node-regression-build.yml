@@ -40,6 +40,7 @@ jobs:
         run: |
           set -euo pipefail
           npm audit fix --package-lock-only --ignore-scripts || true
+          npm update --package-lock-only --ignore-scripts
           npm ci --no-audit --no-fund
           mkdir -p artifacts
           cp package-lock.json artifacts/package-lock.json
@@ -119,6 +120,8 @@ jobs:
           retention-days: 14
       - run: npx playwright install chromium
       - name: Run browser and unit tests
+        env:
+          SPINE_TEST_URL: http://127.0.0.1:4173
         run: |
           npm run dev -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/spine-link-vite.log 2>&1 &
           server_pid=$!
