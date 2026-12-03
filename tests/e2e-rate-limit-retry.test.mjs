@@ -106,3 +106,30 @@ test('does not retry when GitHub reset exceeds the workflow wait budget', async 
   );
   assert.equal(calls, 1);
 });
+
+
+test('retries a pre-commit finalizer when the initial library main-ref read is rate limited', async () => {
+  let calls = 0;
+  const sleeps = [];
+  const result = await retryRateLimitedE2EAction('background-finalize-fast', async () => {
+    calls++;
+    return calls === 1
+      ? {
+          status: 429,
+          ok: false,
+          data: {
+            error: 'Storage read failed for /repos/vladleopold/spine/git/refs/heads/main: 403 (API rate limit exceeded)',
+            retryAfter: 687,
+          },
+        }
+      : { status: 200, ok: true, data: { ok: true, indexed: true } };
+  }, {
+    maxAttempts: 2,
+    maxWaitSeconds: 3600,
+    sleep: async ms => sleeps.push(ms),
+  });
+
+  assert.equal(result.indexed, true);
+  assert.equal(calls, 2);
+  assert.deepEqual(sleeps, [687_000]);
+});
