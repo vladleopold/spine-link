@@ -4,9 +4,10 @@ function wait(ms) {
 
 function isSafeRetry(action, data) {
   if (action !== 'background-finalize-fast') return true;
-  // This action is multi-step. Replay it only when GitHub rejected the
-  // initial index read, before any index commit or dispatch could occur.
-  return /Storage read failed for [^\s]+\/index\.json:/i.test(String(data?.error || ''));
+  // This action is multi-step. Replay only when GitHub rejected an initial
+  // branch-ref or index read, before any index commit or dispatch can occur.
+  const error = String(data?.error || '');
+  return error.includes('/index.json:') || error.includes('/git/refs/heads/main:');
 }
 
 /**
