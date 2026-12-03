@@ -139,7 +139,9 @@ jobs:
                   let page=0;
                   return {readEntries(done){done(page++===0?[imageEntry]:[])}};
                 }};
-                const evt = new Event('drop',{bubbles:true,cancelable:true});
+                // Isolate the directory-drop assertions from the Android picker upload above.
+              stagePaths.length=0;
+              const evt = new Event('drop',{bubbles:true,cancelable:true});
                 Object.defineProperty(evt,'dataTransfer',{value:{
                   types:['Files'],files:[source,image],items:[
                     {kind:'file',webkitGetAsEntry:()=>sourceEntry},
