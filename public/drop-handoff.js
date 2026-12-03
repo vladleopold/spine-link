@@ -149,18 +149,43 @@
       hide();
       var transfer = event.dataTransfer;
       // IMPORTANT: entry handles must be acquired synchronously during drop.
-      var entries = Array.prototype.slice.call(transfer.items || [])
+      var itemRecords = Array.prototype.slice.call(transfer.items || [])
         .filter(function (item) { return item.kind === "file"; })
-        .map(function (item) { return item.webkitGetAsEntry && item.webkitGetAsEntry(); })
+        .map(function (item) {
+          return {
+            item: item,
+            entry: item.webkitGetAsEntry && item.webkitGetAsEntry()
+          };
+        });
+      var entries = itemRecords.map(function (record) { return record.entry; }).filter(Boolean);
+      // Some browsers/items expose a File but no legacy Entry handle. Keep
+      // those standalone files when a drop also contains a directory.
+      var looseFiles = itemRecords
+        .filter(function (record) { return !record.entry; })
+        .map(function (record) { return record.item.getAsFile && record.item.getAsFile(); })
         .filter(Boolean);
       var flatFiles = Array.prototype.slice.call(transfer.files || []);
-      if (!entries.length && !flatFiles.length) return;
+      if (!entries.length && !flatFiles.length && !looseFiles.length) return;
       show();
       overlay.textContent = "Preparing Spine files...";
       var selection = entries.length
         ? Promise.all(entries.map(function (entry) { return readEntry(entry, []); }))
-            .then(function (groups) { return groups.flat(); })
-        : Promise.resolve(flatFiles.map(function (file) {
+            .then(function (groups) {
+              var collected = groups.flat();
+              var known = new Set(collected.map(function (record) {
+                return [record.path, record.file.size || 0, record.file.lastModified || 0].join("|");
+              }));
+              looseFiles.forEach(function (file) {
+                var path = file.webkitRelativePath || file.name;
+                var key = [path, file.size || 0, file.lastModified || 0].join("|");
+                if (!known.has(key)) {
+                  known.add(key);
+                  collected.push({ file: file, path: path });
+                }
+              });
+              return collected;
+            })
+        : Promise.resolve((looseFiles.length ? looseFiles : flatFiles).map(function (file) {
             return { file: file, path: file.webkitRelativePath || file.name };
           }));
       selection.then(store).then(
