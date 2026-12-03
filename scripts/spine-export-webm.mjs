@@ -125,6 +125,16 @@ try {
   process.exit(1);
 }
 const atlasFile = chooseAtlasForSkeleton(skeletonFile, setFiles);
+const atlasLocalPath = path.join(firstSet.path, atlasFile);
+let atlasContent = fs.readFileSync(atlasLocalPath, 'utf8');
+function atlasUsesPremultipliedAlpha(text) {
+  const match = String(text).match(/^\s*pma\s*:\s*(true|false)\s*$/im);
+  return match ? match[1].toLowerCase() === 'true' : false;
+}
+// Match the interactive Spine player: PMA is a property of the atlas page,
+// not a renderer-wide guess. The Spine runtime uses this flag for blend math
+// and WebGL's canvas alpha contract.
+const premultipliedAlpha = atlasUsesPremultipliedAlpha(atlasContent);
 const textureFiles = setFiles.filter(f => /\.(png|jpg|jpeg|webp)$/i.test(f));
 
 if (!skeletonFile || !atlasFile || textureFiles.length === 0) {
@@ -573,7 +583,7 @@ async function warmUpAnimations() {
 
   const page = await browser.newPage();
   try {
-    const warmupHtml = `<!DOCTYPE html><html><head><meta charset="UTF-8"><link rel="stylesheet" href="${playerCssUrl}"><style>*{margin:0;padding:0;box-sizing:border-box}html,body{width:100%;height:100%;background:transparent;overflow:hidden}#player{width:100%;height:100%}</style></head><body><div id="player"></div><script src="${playerJsUrl}"></script><script>(function(){window.__warmup=null;var cfg={${legacy ? (skelKey==='skelUrl'?'skelUrl':'jsonUrl')+':\''+skelUrl+'\'' : skelKey+':\''+skelUrl+'\''},${legacy?'atlasUrl':'atlas'}:'${atlasUrl}',textures:${texUrls},showLoading:false,premultipliedAlpha:false,preserveDrawingBuffer:true,alpha:true,backgroundColor:'#00000000',success:function(p){window.__warmup=p;},error:function(p,e){window.__warmupError=e;}};try{if(typeof spine.SpinePlayer==='function'){new spine.SpinePlayer('player',cfg);}else{window.__warmupError='spine.SpinePlayer is not a function';}}catch(e){window.__warmupError=e.message||e;}})();</script></body></html>`;
+    const warmupHtml = `<!DOCTYPE html><html><head><meta charset="UTF-8"><link rel="stylesheet" href="${playerCssUrl}"><style>*{margin:0;padding:0;box-sizing:border-box}html,body{width:100%;height:100%;background:transparent;overflow:hidden}#player{width:100%;height:100%}</style></head><body><div id="player"></div><script src="${playerJsUrl}"></script><script>(function(){window.__warmup=null;var cfg={${legacy ? (skelKey==='skelUrl'?'skelUrl':'jsonUrl')+':\''+skelUrl+'\'' : skelKey+':\''+skelUrl+'\''},${legacy?'atlasUrl':'atlas'}:'${atlasUrl}',textures:${texUrls},showLoading:false,premultipliedAlpha:${premultipliedAlpha},preserveDrawingBuffer:true,alpha:true,backgroundColor:'#00000000',success:function(p){window.__warmup=p;},error:function(p,e){window.__warmupError=e;}};try{if(typeof spine.SpinePlayer==='function'){new spine.SpinePlayer('player',cfg);}else{window.__warmupError='spine.SpinePlayer is not a function';}}catch(e){window.__warmupError=e.message||e;}})();</script></body></html>`;
     await page.setContent(warmupHtml, { waitUntil: 'networkidle', timeout: 60000 });
     let names = [];
     for (let i = 0; i < 40; i++) {
@@ -626,8 +636,6 @@ if (availableAnimations.length > 0 && !availableAnimations.includes(targetAnimat
   process.exit(1);
 }
 
-const atlasLocalPath = path.join(firstSet.path, atlasFile);
-let atlasContent = fs.readFileSync(atlasLocalPath, 'utf8');
 atlasContent = atlasContent.replace(/^\.\.[\/\\]textures[\/\\]/gm, '');
 
 const isDefault = args.animation && args.defaultAnimation && args.animation === args.defaultAnimation;
@@ -692,13 +700,66 @@ html, body { width: 100%; height: 100%; background: #050607; overflow: hidden; }
       return mx;
     } catch (e) { return -1; }
   };
+  var textureInputs = ${JSON.stringify(textureRawUrls)};
+  var textureNames = ${JSON.stringify(textureFiles)};
+  var atlasTextForTextures = ${JSON.stringify(atlasContent)};
+  var pmaEnabled = ${premultipliedAlpha};
+  function pageRegions(pageName) {
+    var regions = [], activePage = '', activeRegion = '';
+    atlasTextForTextures.split(/\\r?\\n/).forEach(function(rawLine) {
+      var line = rawLine.trim();
+      if (!line) { activeRegion = ''; return; }
+      if (/^[^\\s].*\\.(png|jpe?g|webp)$/i.test(rawLine)) {
+        activePage = line.split(/[\\\\/]/).pop(); activeRegion = ''; return;
+      }
+      if (!rawLine.startsWith(' ') && !rawLine.startsWith('\\t') && activePage === pageName.split(/[\\\\/]/).pop()) {
+        activeRegion = line; return;
+      }
+      if (activeRegion && activePage === pageName.split(/[\\\\/]/).pop()) {
+        var m = line.match(/^bounds:\\s*(-?\\d+)\\s*,\\s*(-?\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)/i);
+        if (m) regions.push({name:activeRegion,x:+m[1],y:+m[2],width:+m[3],height:+m[4]});
+      }
+    });
+    return regions.filter(function(r){ return /(^|_)(sw|glow)|(_g$)/i.test(r.name); });
+  }
+  async function preparePmaTextures() {
+    if (!pmaEnabled) return textureInputs;
+    return Promise.all(textureInputs.map(async function(url, index) {
+      var regions = pageRegions(textureNames[index] || '');
+      if (!regions.length) return url;
+      var image = new Image();
+      image.crossOrigin = 'anonymous';
+      image.src = url;
+      await new Promise(function(resolve,reject){ image.onload=resolve; image.onerror=reject; });
+      var canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth || image.width;
+      canvas.height = image.naturalHeight || image.height;
+      var context = canvas.getContext('2d',{willReadFrequently:true});
+      if (!context || !canvas.width || !canvas.height) return url;
+      context.drawImage(image,0,0);
+      var pixels = context.getImageData(0,0,canvas.width,canvas.height);
+      var data = pixels.data, changed = false;
+      regions.forEach(function(region) {
+        var x0=Math.max(0,region.x), y0=Math.max(0,region.y);
+        var x1=Math.min(canvas.width,region.x+region.width), y1=Math.min(canvas.height,region.y+region.height);
+        for(var y=y0;y<y1;y++) for(var x=x0;x<x1;x++) {
+          var i=(y*canvas.width+x)*4;
+          if(Math.max(data[i],data[i+1],data[i+2])>48) continue;
+          data[i]=data[i+1]=data[i+2]=data[i+3]=0; changed=true;
+        }
+      });
+      if (!changed) return url;
+      context.putImageData(pixels,0,0);
+      return canvas.toDataURL('image/png');
+    }));
+  }
   var config = {
     ${isLegacy ? (skeletonKey === 'skelUrl' ? `skelUrl: '${skeletonRawUrl}'` : `jsonUrl: '${skeletonRawUrl}'`) : (skeletonKey === 'skelUrl' ? `skelUrl: '${skeletonRawUrl}'` : `skeleton: '${skeletonRawUrl}'`)},
     ${isLegacy ? `atlasUrl: '${atlasRawUrl}'` : `atlas: '${atlasRawUrl}'`},
-    textures: ${JSON.stringify(textureRawUrls)},
+    textures: [],
     animation: '${captureAnimation}',
     showLoading: false,
-    premultipliedAlpha: false,
+    premultipliedAlpha: ${premultipliedAlpha},
     preserveDrawingBuffer: true,
     alpha: true,
     backgroundColor: '#050607',
@@ -756,15 +817,16 @@ html, body { width: 100%; height: 100%; background: #050607; overflow: hidden; }
 
 
 
-  try {
+  preparePmaTextures().then(function(preparedTextures) {
+    config.textures = preparedTextures;
     if (typeof spine.SpinePlayer === 'function') {
       new spine.SpinePlayer('player', config);
     } else {
       window.__captureError = 'spine.SpinePlayer is not a function';
     }
-  } catch (e) {
-    window.__captureError = 'Player creation failed: ' + (e.message || e);
-  }
+  }).catch(function(e) {
+    window.__captureError = 'PMA texture preparation failed: ' + (e.message || e);
+  });
 })();
 </script>
 </body>
