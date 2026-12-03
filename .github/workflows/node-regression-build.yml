@@ -34,6 +34,8 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Align lockfile with safe dependency overrides
+        run: npm update --package-lock-only --ignore-scripts
       - run: npm ci
       - name: Generate compatible npm audit remediation candidate
         shell: bash
