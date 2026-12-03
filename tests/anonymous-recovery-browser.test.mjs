@@ -6,7 +6,7 @@ import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 
-const SITE = 'http://127.0.0.1:4174';
+const SITE = process.env.SPINE_TEST_URL || 'http://127.0.0.1:4174';
 
 async function startDevServer() {
   const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '4174', '--strictPort'], {
@@ -29,7 +29,7 @@ async function startDevServer() {
 }
 
 test('anonymous visitors can create, use and revoke a recovery key without browser persistence', { timeout: 90000 }, async () => {
-  const server = await startDevServer();
+  const server = process.env.SPINE_TEST_URL ? null : await startDevServer();
   let browser;
   try {
     browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
@@ -118,7 +118,7 @@ test('anonymous visitors can create, use and revoke a recovery key without brows
     assert.ok(actions.includes('revoke-anonymous-recovery-key'));
   } finally {
     if (browser) await browser.close();
-    if (server.exitCode === null) {
+    if (server && server.exitCode === null) {
       server.kill('SIGTERM');
       await once(server, 'exit').catch(() => {});
     }
