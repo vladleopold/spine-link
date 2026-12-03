@@ -113,10 +113,10 @@ test('legacy indexed skeleton/atlas/texture fields bypass a throttled directory 
     'cleanRepoPath', 'isSkeleton', 'isAtlas', 'isImage', 'joinRepoPath', 'githubList', 'indexedFilePath',
     helper + '; return findSpineSetDirectories;',
   )(
-    value => String(value || '').replace(/^\/+|\/+$/g, ''),
-    name => /\.(?:json|skel|bytes)$/i.test(String(name || '')),
-    name => /\.atlas$/i.test(String(name || '')),
-    name => /\.(?:png|webp|jpe?g|dds)$/i.test(String(name || '')),
+    value => String(value || '').split('/').filter(Boolean).join('/'),
+    name => ['.json', '.skel', '.bytes'].some(ext => String(name || '').toLowerCase().endsWith(ext)),
+    name => String(name || '').toLowerCase().endsWith('.atlas'),
+    name => ['.png', '.webp', '.jpg', '.jpeg', '.dds'].some(ext => String(name || '').toLowerCase().endsWith(ext)),
     (...parts) => parts.filter(Boolean).join('/'),
     async () => { directoryReads += 1; throw new Error('GitHub Contents API temporarily unavailable'); },
     indexedFilePath,
@@ -132,4 +132,40 @@ test('legacy indexed skeleton/atlas/texture fields bypass a throttled directory 
   assert.ok(result[0].items.some(item => item.name === '276-Spine(2014).json'));
   assert.ok(result[0].items.some(item => item.name === '276-Spine(2014).atlas'));
   assert.ok(result[0].items.some(item => item.name === '276-Spine(2014).png'));
+});
+
+
+test('converted runtime metadata augments a non-empty original source manifest', async () => {
+  const start = source.indexOf('async function findSpineSetDirectories(');
+  const end = source.indexOf('// Download buttons for the work page sidebar', start);
+  const helper = source.slice(start, end).trim();
+  let directoryReads = 0;
+  const findDirectories = new Function(
+    'cleanRepoPath', 'isSkeleton', 'isAtlas', 'isImage', 'joinRepoPath', 'githubList', 'indexedFilePath',
+    helper + '; return findSpineSetDirectories;',
+  )(
+    value => String(value || '').split('/').filter(Boolean).join('/'),
+    name => ['.json', '.skel', '.bytes'].some(ext => String(name || '').toLowerCase().endsWith(ext)),
+    name => String(name || '').toLowerCase().endsWith('.atlas'),
+    name => ['.png', '.webp', '.jpg', '.jpeg', '.dds'].some(ext => String(name || '').toLowerCase().endsWith(ext)),
+    (...parts) => parts.filter(Boolean).join('/'),
+    async () => { directoryReads += 1; throw new Error('Converted runtime should be resolved from indexed metadata'); },
+    indexedFilePath,
+  );
+  const result = await findDirectories({}, 'library_03/converted-work', 3, {
+    uploadedAt: '2026-12-03T05:00:00.000Z',
+    files: [
+      'converted-work.spine',
+      'images/source.png',
+    ],
+    skeleton: 'export/converted-work.json',
+    atlas: 'export/converted-work.atlas',
+    textures: ['export/converted-work.png'],
+  });
+  assert.equal(directoryReads, 0);
+  assert.equal(result.length, 1);
+  assert.equal(result[0].path, 'library_03/converted-work/export');
+  assert.ok(result[0].items.some(item => item.name === 'converted-work.json'));
+  assert.ok(result[0].items.some(item => item.name === 'converted-work.atlas'));
+  assert.ok(result[0].items.some(item => item.name === 'converted-work.png'));
 });

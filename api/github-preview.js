@@ -821,9 +821,21 @@ async function findSpineSetDirectories(settings, uploadPath, maxDepth = 3, index
     : [];
   if (indexedFiles.length) {
     const uploadPrefix = `${cleanRepoPath(uploadPath)}/`;
-    const normalizedFiles = indexedFiles.map((filePath) =>
+    const sourceManifestFiles = indexedFiles.map((filePath) =>
       filePath.startsWith(uploadPrefix) ? filePath.slice(uploadPrefix.length) : filePath
     ).filter(Boolean);
+    // Licensed .spine conversion publishes its runtime separately from the
+    // immutable source manifest. The index's skeleton/atlas/textures fields are
+    // authoritative for those generated files and must be merged even when
+    // files[] already contains the original .spine and images/ inputs.
+    const runtimeMetadataFiles = [
+      indexedEntry?.skeleton,
+      indexedEntry?.atlas,
+      ...(Array.isArray(indexedEntry?.textures) ? indexedEntry.textures : []),
+    ].map(cleanRepoPath).filter(Boolean).map((filePath) =>
+      filePath.startsWith(uploadPrefix) ? filePath.slice(uploadPrefix.length) : filePath
+    ).filter(Boolean);
+    const normalizedFiles = [...new Set([...sourceManifestFiles, ...runtimeMetadataFiles])];
     const groups = new Map();
     const fileVersion = String(indexedEntry?.uploadedAt || indexedEntry?.updatedAt || '');
     for (const filePath of normalizedFiles) {
