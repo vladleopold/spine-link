@@ -4,7 +4,7 @@ import { retryPreCommitRateLimitedFinalization } from "./upload-finalize-retry";
 import { selectSpineRuntimeSkeleton } from "../lib/spine-runtime-file-selection.js";
 import { spineAnimationMetadataFromJson } from "../lib/spine-upload-animation-metadata.js";
 import { isValidSpineAtlasHeader } from "../lib/spine-atlas-integrity.js";
-import { isSpineProjectFile, isSpineImageFile, normalizeProjectPath, validateProjectSelection, readDroppedProjectEntries, rememberProjectFilePath, projectFilePath } from "./spine-project-import.js";
+import { isSpineProjectFile, isSpineImageFile, normalizeProjectPath, validateProjectSelection, readDroppedProjectEntries, rememberProjectFilePath, projectFilePath, expandSpineZipArchives } from "./spine-project-import.js";
 import "./styles.css";
 import "./spine-project-import.css";
 import { getPublishProgress, hidePublishProgress, resumePendingJobs, subscribePublishProgress } from "./publish-job";
@@ -226,10 +226,10 @@ function renderHomeShell(isDragging = false) {
          <div class="stage">
            <div class="home-drop-panel">
              <label class="drop-zone main-drop-zone ${isDragging ? "is-dragging" : ""}" id="home-drop-zone">
-               <input name="spine-files" type="file" multiple accept=".spine,.json,.skel,.atlas,.txt,.docx,.png,.jpg,.jpeg,.webp,.dds" aria-label="Select Spine project, export files or textures" data-file-input>
+               <input name="spine-files" type="file" multiple accept=".spine,.json,.skel,.atlas,.txt,.docx,.png,.jpg,.jpeg,.webp,.dds,.zip" aria-label="Select Spine project, export files or textures" data-file-input>
                <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13m0-13 5 5m-5-5-5 5M5 15v4h14v-4"/></svg>
                <strong>Drop Spine files to preview</strong>
-               <span>JSON/SKEL + atlas + textures or .spine + images/ · Android: select multiple files</span>
+               <span>JSON/SKEL + atlas + textures or .spine + images/ · Android: choose a project ZIP</span>
                <small class="spine-import-status" id="spine-project-status" role="status" aria-live="polite"></small>
              </label>
              <p class="home-drop-caption" style="font-size: 8px; line-height: 1.2">
@@ -363,7 +363,7 @@ function syncHomeProjectPicker() {
   input.removeAttribute("webkitdirectory");
   input.removeAttribute("directory");
   input.multiple = true;
-  input.accept = ".spine,.json,.skel,.atlas,.txt,.docx,.png,.jpg,.jpeg,.webp,.dds";
+  input.accept = ".spine,.json,.skel,.atlas,.txt,.docx,.png,.jpg,.jpeg,.webp,.dds,.zip";
   input.setAttribute("aria-label", pendingProjectFile && !pendingProjectImages.length
     ? "Select multiple texture images for the Spine project"
     : "Select Spine project, export files or textures");
@@ -410,8 +410,15 @@ function acceptHomeDroppedFiles(files: File[], items?: DataTransferItemList | nu
     .filter(item => item.kind === "file")
     .map(item => (item as DataTransferItem & { webkitGetAsEntry?: () => unknown }).webkitGetAsEntry?.())
     .filter(Boolean) as Array<{ isDirectory?: boolean }>;
-  const route = (selected: File[]) => {
-    if (!selected.length) return;
+  const route = async (incoming: File[]) => {
+    if (!incoming.length) return;
+    let selected: File[];
+    try {
+      selected = await expandSpineZipArchives(incoming);
+    } catch (error) {
+      projectSelectionStatus(error instanceof Error ? error.message : "Could not read ZIP archive");
+      return;
+    }
     const hasRuntimeFiles = selected.some(file => /\.(json|skel|atlas)$/i.test(file.name));
     const hasImagesFolder = selected.some(file => isSpineImageFile(file) &&
       /(^|\/)images\//i.test(projectFilePath(file).replace(/\\/g, "/")));
@@ -955,7 +962,7 @@ async function restoreDroppedFiles(): Promise<void> {
           return rememberProjectFilePath(file, names[index].path || names[index].name);
         })
         .filter((file): file is File => Boolean(file));
-      if (files.some(isSpineProjectFile) || files.some(file =>
+      if (files.some(file => /\.zip$/i.test(file.name)) || files.some(isSpineProjectFile) || files.some(file =>
           isSpineImageFile(file) && /(^|\/)images\//i.test(projectFilePath(file)))) {
         // Preserve project folder routing even if React is already mounting.
         acceptHomeDroppedFiles(files);

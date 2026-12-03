@@ -85,3 +85,76 @@ export async function readDroppedProjectEntries(entries) {
   const groups = await Promise.all(Array.from(entries || []).map(entry => readEntry(entry)));
   return groups.flat();
 }
+
+
+const ZIP_ALLOWED_FILE = /\.(spine|json|skel|atlas(?:\.txt|\.docx)?|txt|docx|png|jpe?g|webp|dds)$/i;
+const ZIP_MAX_ENTRIES = 3000;
+const ZIP_MAX_FILE_BYTES = 256 * 1024 * 1024;
+const ZIP_MAX_TOTAL_BYTES = 1024 * 1024 * 1024;
+
+function safeZipEntryPath(entry) {
+  const original = String(entry.unsafeOriginalName || entry.name || '').replace(/\\/g, '/');
+  if (!original || original.startsWith('/') || /^[a-z]:/i.test(original) ||
+      original.split('/').some(part => part === '..' || part === '.' || /[\0-\x1f]/.test(part))) {
+    throw new Error('ZIP contains an unsafe file path: ' + original.slice(0, 120));
+  }
+  const path = String(entry.name || '').replace(/\\/g, '/');
+  if (!path || path.startsWith('/') || /^[a-z]:/i.test(path) ||
+      path.split('/').some(part => part === '..' || part === '.' || /[\0-\x1f]/.test(part))) {
+    throw new Error('ZIP contains an invalid file path');
+  }
+  return path.split('/').filter(Boolean).join('/');
+}
+
+/**
+ * Expand Android-selected ZIP archives into ordinary File objects before the
+ * existing Spine upload pipeline runs. ZIPs commonly contain a single wrapper
+ * folder; image paths are retained so the existing images/ mapping can find
+ * every nested texture without requiring Android's unsupported folder picker.
+ */
+export async function expandSpineZipArchives(selectedFiles) {
+  const JSZip = (await import('jszip')).default;
+  const output = [];
+  for (const selected of Array.from(selectedFiles || [])) {
+    if (!/\.zip$/i.test(String(selected?.name || ''))) {
+      output.push(selected);
+      continue;
+    }
+    let archive;
+    try {
+      archive = await JSZip.loadAsync(selected, { checkCRC32: true });
+    } catch {
+      throw new Error('Cannot open ZIP archive. Re-create the ZIP and try again.');
+    }
+    const entries = Object.values(archive.files).filter(entry => !entry.dir);
+    if (!entries.length) throw new Error('ZIP archive is empty');
+    if (entries.length > ZIP_MAX_ENTRIES) throw new Error('ZIP contains too many files (maximum 3000)');
+    let totalBytes = 0;
+    const extracted = [];
+    for (const entry of entries) {
+      const path = safeZipEntryPath(entry);
+      const parts = path.split('/');
+      if (parts.some(part => part === '__MACOSX') || parts.at(-1) === '.DS_Store' || parts.at(-1) === 'Thumbs.db') continue;
+      if (!ZIP_ALLOWED_FILE.test(path)) continue;
+      const expectedBytes = Number(entry._data?.uncompressedSize || 0);
+      if (expectedBytes > ZIP_MAX_FILE_BYTES) throw new Error('ZIP file is too large: ' + parts.at(-1));
+      totalBytes += expectedBytes;
+      if (totalBytes > ZIP_MAX_TOTAL_BYTES) throw new Error('ZIP expands beyond the 1 GB upload limit');
+      const blob = await entry.async('blob');
+      if (blob.size > ZIP_MAX_FILE_BYTES || totalBytes > ZIP_MAX_TOTAL_BYTES) {
+        throw new Error('ZIP expands beyond the supported upload size');
+      }
+      const name = parts.at(-1);
+      const file = new File([blob], name, {
+        type: blob.type || ( /\.png$/i.test(name) ? 'image/png' : /\.jpe?g$/i.test(name) ? 'image/jpeg' : /\.webp$/i.test(name) ? 'image/webp' : 'application/octet-stream'),
+        lastModified: Number(selected.lastModified || Date.now()),
+      });
+      rememberProjectFilePath(file, path);
+      extracted.push(file);
+    }
+    if (!extracted.length) throw new Error('ZIP contains no supported Spine project, export, atlas or texture files');
+    output.push(...extracted);
+  }
+  if (!output.length) throw new Error('No Spine files found in the selected ZIP');
+  return output;
+}

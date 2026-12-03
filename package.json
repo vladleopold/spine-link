@@ -4,10 +4,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "npm run test:mcp && tsc && vite build",
+    "build": "npm run test:mcp && npm run test:zip && tsc && vite build",
     "preview": "vite preview --host 0.0.0.0",
     "test": "node --test tests/*.test.mjs",
-    "test:mcp": "node --test tests/spine-link-mcp.test.mjs"
+    "test:mcp": "node --test tests/spine-link-mcp.test.mjs",
+    "test:zip": "node --test tests/spine-project-import.test.mjs"
   },
   "keywords": [],
   "author": "",
