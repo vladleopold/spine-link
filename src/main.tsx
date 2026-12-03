@@ -962,7 +962,7 @@ async function restoreDroppedFiles(): Promise<void> {
           return rememberProjectFilePath(file, names[index].path || names[index].name);
         })
         .filter((file): file is File => Boolean(file));
-      if (files.some(isSpineProjectFile) || files.some(file =>
+      if (files.some(file => /\.zip$/i.test(file.name)) || files.some(isSpineProjectFile) || files.some(file =>
           isSpineImageFile(file) && /(^|\/)images\//i.test(projectFilePath(file)))) {
         // Preserve project folder routing even if React is already mounting.
         acceptHomeDroppedFiles(files);
