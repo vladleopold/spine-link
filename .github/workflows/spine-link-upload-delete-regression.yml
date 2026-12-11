@@ -6,9 +6,12 @@ on:
     paths:
       - 'api/github-upload.js'
       - 'api/github-preview.js'
+      - 'api/github-asset.js'
       - 'api/github-library.js'
       - 'api/github-archive.js'
       - 'lib/spine-json-sanitize.js'
+      - 'lib/spine-runtime-file-selection.js'
+      - 'lib/spine-atlas-path-aliases.js'
       - 'src/main.tsx'
       - 'src/SpineApp.tsx'
       - 'tests/**'
@@ -16,13 +19,16 @@ on:
   pull_request:
     paths:
       - 'api/github-upload.js'
-      - 'lib/github-metrics-cache.js'
-      - 'lib/github-rate-limit.js'
-      - 'tests/github-metrics-cache.test.mjs'
-      - 'tests/github-rate-limit.test.mjs'
-      - 'tests/metrics-write-conflict.test.mjs'
-      - 'tests/webm-dispatch-validation.test.mjs'
-      - 'tests/project-import-dispatch.test.mjs'
+      - 'api/github-preview.js'
+      - 'api/github-asset.js'
+      - 'api/github-library.js'
+      - 'api/github-archive.js'
+      - 'lib/spine-json-sanitize.js'
+      - 'lib/spine-runtime-file-selection.js'
+      - 'lib/spine-atlas-path-aliases.js'
+      - 'src/main.tsx'
+      - 'src/SpineApp.tsx'
+      - 'tests/**'
       - '.github/workflows/spine-link-upload-delete-regression.yml'
   workflow_dispatch:
 
