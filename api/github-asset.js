@@ -67,7 +67,7 @@ async function contentBufferFromGitHubContent(data, token) {
 
 function contentTypeFor(path) {
   const lowerPath = path.toLowerCase();
-  if (lowerPath.endsWith('.json') || lowerPath.endsWith('.json.spine38') || lowerPath.endsWith('.json.spine43')) return 'application/json; charset=utf-8';
+  if (lowerPath.endsWith('.json') || lowerPath.endsWith('.json.spine38') || lowerPath.endsWith('.json.spine37') || lowerPath.endsWith('.json.spine43')) return 'application/json; charset=utf-8';
   if (lowerPath.endsWith('.atlas') || lowerPath.endsWith('.atlas.txt') || lowerPath.endsWith('.atlas.docx') || lowerPath.endsWith('.atlas.spine43') || lowerPath.endsWith('.atlas.txt.spine43')) return 'text/plain; charset=utf-8';
   if (lowerPath.endsWith('.png')) return 'image/png';
   // Spine Web Player needs an image, not raw BC3/DXT DDS bytes.
@@ -165,7 +165,7 @@ function isAtlasPath(path) {
 }
 
 function isSkeletonJsonPath(path) {
-  return /\.json(?:\.spine38|\.spine43)?$/i.test(String(path || ''));
+  return /\.json(?:\.spine38|\.spine37|\.spine43)?$/i.test(String(path || ''));
 }
 
 function sanitizeSkeletonJsonBuffer(buffer) {
@@ -471,11 +471,14 @@ export default async function handler(request, response) {
   const assetVersion = typeof request.query?.v === 'string' ? request.query.v : '';
   const spineRuntimeRequest = String(request.query?.spineRuntime || '');
   const convertTo43 = spineRuntimeRequest === '4.3';
+  const convertTo37 = spineRuntimeRequest === '3.7';
   const extractUnitySkeleton = spineRuntimeRequest === '4.2' && /\.(?:skel|bytes|json)\.json$/i.test(assetPath);
-  const convertedSkeleton = convertTo43 && /(?:\.skel\.json|\.json\.spine43)$/i.test(assetPath);
-  const convertedAtlas = convertTo43 && /\.atlas(?:\.txt)?\.spine43$/i.test(assetPath);
-  const convertedSpine35Json = convertedSkeleton && /\.json\.spine43$/i.test(assetPath);
-  if (convertTo43) response.setHeader('X-Spine-Link-Conversion-Policy', 'spine35-json-and-spine37-binary-lossless-v1');
+  const convertedSkeleton = (convertTo43 && /(?:\.skel\.json|\.json\.spine43)$/i.test(assetPath)) ||
+    (convertTo37 && /\.json\.spine37$/i.test(assetPath));
+  const convertedAtlas = (convertTo43 && /\.atlas(?:\.txt)?\.spine43$/i.test(assetPath)) ||
+    (convertTo37 && /\.atlas(?:\.txt)?\.spine37$/i.test(assetPath));
+  const convertedSpine35Json = convertedSkeleton && /\.json\.spine(?:37|43)$/i.test(assetPath);
+  if (convertTo43 || convertTo37) response.setHeader('X-Spine-Link-Conversion-Policy', 'spine35-atlas-aware-loss-checked-v2');
   const convertedSpine21Json = spineRuntimeRequest === '2.1-to-3.8' && /\.json\.spine38$/i.test(assetPath);
   const sourcePath = convertedSpine21Json
     ? assetPath.slice(0, -8)
@@ -555,9 +558,9 @@ export default async function handler(request, response) {
           const atlasBuffer = convertedSpine35Json
             ? await fetchSpine35AtlasBuffer({ owner, repo, branch, token, skeletonPath: sourcePath })
             : undefined;
-          const converted = await convertLegacySpineAsset(buffer, 'skeleton', undefined, atlasBuffer);
+          const converted = await convertLegacySpineAsset(buffer, 'skeleton', undefined, atlasBuffer, spineRuntimeRequest === '3.7' ? '3.7' : '4.3');
           buffer = converted.buffer;
-          response.setHeader('X-Spine-Link-Converted', convertedSpine35Json ? 'spine-3.5-json-to-4.3-json' : 'spine-3.7-binary-to-4.3-json');
+          response.setHeader('X-Spine-Link-Converted', convertedSpine35Json ? (spineRuntimeRequest === '3.7' ? 'spine-3.5-json-to-3.7-json' : 'spine-3.5-json-to-4.3-json') : 'spine-3.7-binary-to-4.3-json');
           response.setHeader('X-Spine-Link-Conversion-Loss-Count', String(converted.lossCount));
           response.setHeader('X-Spine-Link-Conversion-Max-Impact', converted.maxImpact);
           response.setHeader('X-Spine-Link-Conversion-Reported-Loss-Count', String(converted.reportedLossCount));
@@ -570,7 +573,7 @@ export default async function handler(request, response) {
               .join(','));
           }
         } else if (convertedAtlas) {
-          const converted = await convertLegacySpineAsset(buffer, 'atlas');
+          const converted = await convertLegacySpineAsset(buffer, 'atlas', undefined, undefined, spineRuntimeRequest === '3.7' ? '3.7' : '4.3');
           buffer = converted.buffer;
           response.setHeader('X-Spine-Link-Converted', 'spine-atlas-to-4.3');
           response.setHeader('X-Spine-Link-Conversion-Loss-Count', String(converted.lossCount));
@@ -635,9 +638,9 @@ export default async function handler(request, response) {
       const atlasBuffer = convertedSpine35Json
         ? await fetchSpine35AtlasBuffer({ owner, repo, branch, token, skeletonPath: sourcePath })
         : undefined;
-      const converted = await convertLegacySpineAsset(buffer, 'skeleton', undefined, atlasBuffer);
+      const converted = await convertLegacySpineAsset(buffer, 'skeleton', undefined, atlasBuffer, spineRuntimeRequest === '3.7' ? '3.7' : '4.3');
       buffer = converted.buffer;
-      response.setHeader('X-Spine-Link-Converted', convertedSpine35Json ? 'spine-3.5-json-to-4.3-json' : 'spine-3.7-binary-to-4.3-json');
+      response.setHeader('X-Spine-Link-Converted', convertedSpine35Json ? (spineRuntimeRequest === '3.7' ? 'spine-3.5-json-to-3.7-json' : 'spine-3.5-json-to-4.3-json') : 'spine-3.7-binary-to-4.3-json');
       response.setHeader('X-Spine-Link-Conversion-Loss-Count', String(converted.lossCount));
       response.setHeader('X-Spine-Link-Conversion-Max-Impact', converted.maxImpact);
       response.setHeader('X-Spine-Link-Conversion-Reported-Loss-Count', String(converted.reportedLossCount));
@@ -650,7 +653,7 @@ export default async function handler(request, response) {
           .join(','));
       }
     } else if (convertedAtlas) {
-      const converted = await convertLegacySpineAsset(buffer, 'atlas');
+      const converted = await convertLegacySpineAsset(buffer, 'atlas', undefined, undefined, spineRuntimeRequest === '3.7' ? '3.7' : '4.3');
       buffer = converted.buffer;
       response.setHeader('X-Spine-Link-Converted', 'spine-atlas-to-4.3');
       response.setHeader('X-Spine-Link-Conversion-Loss-Count', String(converted.lossCount));
