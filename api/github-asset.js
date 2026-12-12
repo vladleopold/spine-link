@@ -655,7 +655,7 @@ export default async function handler(request, response) {
     } else if (convertedAtlas) {
       const converted = await convertLegacySpineAsset(buffer, 'atlas', undefined, undefined, spineRuntimeRequest === '3.7' ? '3.7' : '4.3');
       buffer = converted.buffer;
-      response.setHeader('X-Spine-Link-Converted', 'spine-atlas-to-4.3');
+      response.setHeader('X-Spine-Link-Converted', spineRuntimeRequest === '3.7' ? 'spine-atlas-to-3.7' : 'spine-atlas-to-4.3');
       response.setHeader('X-Spine-Link-Conversion-Loss-Count', String(converted.lossCount));
       response.setHeader('X-Spine-Link-Conversion-Max-Impact', converted.maxImpact);
       if (converted.report?.length) {
