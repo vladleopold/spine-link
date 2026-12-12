@@ -412,7 +412,7 @@ function addProjectSelection(files: File[]) {
 async function processHomeSelectedFiles(selectedInput: File[]) {
   if (!selectedInput.length) return;
   try {
-    const selected = await expandSpineZipArchives(selectedInput);
+    const selected = selectedInput.some(file => /\\.zip$/i.test(file.name)) ? await expandSpineZipArchives(selectedInput) : selectedInput;
     if (!selected.length) return;
     if (selected.some(isSpineProjectFile) || pendingProjectFile || pendingProjectImages.length ||
         selected.some(file => isSpineImageFile(file) && /(^|\/)images\//i.test(projectFilePath(file).replace(/\\/g, "/")))) {
