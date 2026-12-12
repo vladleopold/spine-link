@@ -25,6 +25,7 @@ import { appendAssetVersion, assetVersionForEntry } from '../lib/asset-version.j
 import { inspectRuntimeAssetBundle, inspectRuntimeAssetSet } from '../lib/runtime-acceptance.js';
 import { isValidSpineAtlasHeader } from '../lib/spine-atlas-integrity.js';
 import { enqueueFilesReadyNotification } from '../lib/notification-outbox-client.js';
+import { createArchiveIdentityAssertionFromCookie } from '../lib/archive-identity-assertion.js';
 
 const CENSORSHIP_FILE = 'library/censorship.json';
 
@@ -1345,6 +1346,39 @@ export default async function handler(request, response) {
   if (request.method !== 'POST') {
     response.setHeader('Allow', 'POST');
     return response.status(405).json({ error: 'Method not allowed' });
+  }
+
+  // This action shares the existing Vercel function so the deployment does
+  // not exceed its serverless-function count. It is deliberately cookie-only:
+  // never mint archive identity from a body field or a caller-supplied token.
+  let identityBody = request.body;
+  if (typeof identityBody === 'string') {
+    try { identityBody = JSON.parse(identityBody); } catch { identityBody = null; }
+  }
+  if (identityBody?.action === 'get-archive-identity') {
+    response.setHeader('Cache-Control', 'no-store, max-age=0');
+    response.setHeader('Pragma', 'no-cache');
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    const contentType = String(request.headers['content-type'] || request.headers['Content-Type'] || '');
+    if (!/^application\/json(?:;|$)/i.test(contentType)) {
+      return response.status(415).json({ error: 'JSON is required', code: 'CONTENT_TYPE' });
+    }
+    try {
+      const identity = createArchiveIdentityAssertionFromCookie({
+        cookieHeader: request.headers.cookie || request.headers.Cookie || '',
+        sessionSecret: process.env.SPINE_LINK_SESSION_SECRET || process.env.GITHUB_TOKEN || '',
+        bridgeSecret: process.env.ACCOUNT_IDENTITY_BRIDGE_SECRET || '',
+        originHeader: request.headers.origin || request.headers.Origin || '',
+        expectedOrigin: process.env.SPINE_LINK_PUBLIC_ORIGIN || 'https://spine-link.vercel.app',
+      });
+      return response.status(200).json({ ok: true, ...identity });
+    } catch (error) {
+      const statusCode = Number(error?.statusCode) || 500;
+      return response.status(statusCode).json({
+        error: statusCode < 500 ? String(error?.message || 'Identity request rejected') : 'Account identity bridge unavailable',
+        code: String(error?.code || 'IDENTITY_BRIDGE_FAILURE'),
+      });
+    }
   }
 
   const token = process.env.GITHUB_TOKEN;
