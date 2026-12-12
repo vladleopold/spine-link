@@ -67,7 +67,7 @@ async function contentBufferFromGitHubContent(data, token) {
 
 function contentTypeFor(path) {
   const lowerPath = path.toLowerCase();
-  if (lowerPath.endsWith('.json') || lowerPath.endsWith('.json.spine38')) return 'application/json; charset=utf-8';
+  if (lowerPath.endsWith('.json') || lowerPath.endsWith('.json.spine38') || lowerPath.endsWith('.json.spine43')) return 'application/json; charset=utf-8';
   if (lowerPath.endsWith('.atlas') || lowerPath.endsWith('.atlas.txt') || lowerPath.endsWith('.atlas.docx') || lowerPath.endsWith('.atlas.spine43') || lowerPath.endsWith('.atlas.txt.spine43')) return 'text/plain; charset=utf-8';
   if (lowerPath.endsWith('.png')) return 'image/png';
   // Spine Web Player needs an image, not raw BC3/DXT DDS bytes.
@@ -165,7 +165,7 @@ function isAtlasPath(path) {
 }
 
 function isSkeletonJsonPath(path) {
-  return /\.json(?:\.spine38)?$/i.test(String(path || ''));
+  return /\.json(?:\.spine38|\.spine43)?$/i.test(String(path || ''));
 }
 
 function sanitizeSkeletonJsonBuffer(buffer) {
