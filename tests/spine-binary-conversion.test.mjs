@@ -26,6 +26,30 @@ test('converts Spine 3.7 binary skeleton data to Spine 4.3 JSON', async () => {
   });
 });
 
+test('converts Spine 3.5 JSON skeleton data to Spine 4.3 JSON', async () => {
+  const converter = fakeConverter({ format: 'json', version: '3.5.43' });
+  const source = new TextEncoder().encode('{"skeleton":{"spine":"3.5.43"}}');
+  const result = await convertLegacySpineAsset(source, 'skeleton', converter);
+  assert.equal(result.sourceVersion, '3.5.43');
+  assert.equal(result.targetVersion, '4.3');
+  assert.deepEqual([...result.buffer], [123, 125]);
+  assert.deepEqual(converter.optionsSeen, {
+    targetVersion: '4.3',
+    targetFormat: 'json',
+  });
+});
+
+test('rejects unsupported legacy JSON and binary skeleton versions', async () => {
+  await assert.rejects(
+    convertLegacySpineAsset(new Uint8Array([1]), 'skeleton', fakeConverter({ format: 'json', version: '3.6.0' })),
+    /Only Spine 3.7 binary or Spine 3.5 JSON/,
+  );
+  await assert.rejects(
+    convertLegacySpineAsset(new Uint8Array([1]), 'skeleton', fakeConverter({ format: 'binary', version: '3.5.43' })),
+    /Only Spine 3.7 binary or Spine 3.5 JSON/,
+  );
+});
+
 test('rejects any conversion result that reports data loss', async () => {
   const converter = fakeConverter(
     { format: 'binary', version: '3.7.94' },
