@@ -1,17 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { indexedFilePath, previewIndexPath } from '../lib/github-preview-index.js';
+import { indexedFilePath, previewIndexPath, shouldRefreshPreviewIndexOnMiss } from '../lib/github-preview-index.js';
 const source=fs.readFileSync(new URL('../api/github-preview.js',import.meta.url),'utf8');
 const snippet=source.slice(source.indexOf('async function resolveEntryRecord('),source.indexOf('export default async function handler('));
 const entry={id:'legacy-work',previewPath:'legacy-work',allAnimationPreviews:{idle:{mp4Preview:'https://example.test/idle.mp4'}}};
-const resolve=new Function('cleanRepoPath','libraryCollectionPaths','githubText','previewIndexPath','joinRepoPath','githubList',snippet+';return resolveEntryRecord;')(
+const resolve=new Function('cleanRepoPath','libraryCollectionPaths','githubText','previewIndexPath','joinRepoPath','githubList','shouldRefreshPreviewIndexOnMiss',snippet+';return resolveEntryRecord;')(
   v=>String(v||'').split('/').filter(Boolean).join('/'),
   async()=>['library','library_02'],
   async(_settings,path)=>JSON.stringify(path==='library_02/index.json'?[entry]:[]),
   previewIndexPath,
   (...parts)=>parts.filter(Boolean).join('/'),
-  async()=>[]
+  async()=>[],
+  shouldRefreshPreviewIndexOnMiss
 );
 test('root-level assets retain collection metadata and Download exports',async()=>{
  const found=await resolve({},'legacy-work');assert.equal(found.basePath,'library_02');assert.equal(found.previewPath,'legacy-work');assert.equal(found.entry.allAnimationPreviews.idle.mp4Preview,'https://example.test/idle.mp4');
@@ -43,6 +44,7 @@ test('restored pre-rotation archive works also resolve from /p links', async () 
     'previewIndexPath',
     'joinRepoPath',
     'githubList',
+    'shouldRefreshPreviewIndexOnMiss',
     `${recoverySnippet}; return resolveEntryRecord;`,
   )(
     (value) => String(value || '').split('/').filter(Boolean).join('/'),
@@ -57,6 +59,7 @@ test('restored pre-rotation archive works also resolve from /p links', async () 
     previewIndexPath,
     (...parts) => parts.filter(Boolean).join('/'),
     async () => [],
+    shouldRefreshPreviewIndexOnMiss,
   );
   for (const id of recoveredIds) {
     const found = await resolveRecovered({ branch: 'main', basePath: 'library' }, id);
@@ -140,7 +143,7 @@ test('new work in a non-first collection is found after a stale cached index mis
   const reads = new Map();
   const resolveFresh = new Function(
     'cleanRepoPath', 'libraryCollectionPaths', 'githubText', 'previewIndexPath',
-    'joinRepoPath', 'githubList',
+    'joinRepoPath', 'githubList', 'shouldRefreshPreviewIndexOnMiss',
     snippet + '; return resolveEntryRecord;',
   )(
     value => String(value || '').split('/').filter(Boolean).join('/'),
@@ -157,6 +160,7 @@ test('new work in a non-first collection is found after a stale cached index mis
     previewIndexPath,
     (...parts) => parts.filter(Boolean).join('/'),
     async () => [],
+    shouldRefreshPreviewIndexOnMiss,
   );
 
   const found = await resolveFresh({ basePath: 'library' }, freshEntry.id);
