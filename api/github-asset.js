@@ -454,11 +454,14 @@ export default async function handler(request, response) {
   const spineRuntimeRequest = String(request.query?.spineRuntime || '');
   const convertTo43 = spineRuntimeRequest === '4.3';
   const extractUnitySkeleton = spineRuntimeRequest === '4.2' && /\.(?:skel|bytes|json)\.json$/i.test(assetPath);
-  const convertedSkeleton = convertTo43 && /\.skel\.json$/i.test(assetPath);
-  if (convertTo43) response.setHeader('X-Spine-Link-Conversion-Policy', 'spine37-identity-runtime-control-v3');
-  const convertedSpine21Json = spineRuntimeRequest === '2.1-to-3.8' && /\.json\.spine38$/i.test(assetPath);
+  const convertedSkeleton = convertTo43 && /(?:\.skel\.json|\.json\.spine43)$/i.test(assetPath);
   const convertedAtlas = convertTo43 && /\.atlas(?:\.txt)?\.spine43$/i.test(assetPath);
+  const convertedSpine35Json = convertedSkeleton && /\.json\.spine43$/i.test(assetPath);
+  if (convertTo43) response.setHeader('X-Spine-Link-Conversion-Policy', 'spine35-json-and-spine37-binary-lossless-v1');
+  const convertedSpine21Json = spineRuntimeRequest === '2.1-to-3.8' && /\.json\.spine38$/i.test(assetPath);
   const sourcePath = convertedSpine21Json
+    ? assetPath.slice(0, -8)
+    : convertedSpine35Json
     ? assetPath.slice(0, -8)
     : convertedSkeleton || extractUnitySkeleton
     ? assetPath.slice(0, -5)
@@ -533,7 +536,7 @@ export default async function handler(request, response) {
         } else if (convertedSkeleton) {
           const converted = await convertLegacySpineAsset(buffer, 'skeleton');
           buffer = converted.buffer;
-          response.setHeader('X-Spine-Link-Converted', 'spine-3.7-to-4.3-json');
+          response.setHeader('X-Spine-Link-Converted', convertedSpine35Json ? 'spine-3.5-json-to-4.3-json' : 'spine-3.7-binary-to-4.3-json');
           response.setHeader('X-Spine-Link-Conversion-Loss-Count', String(converted.lossCount));
           response.setHeader('X-Spine-Link-Conversion-Max-Impact', converted.maxImpact);
           response.setHeader('X-Spine-Link-Conversion-Reported-Loss-Count', String(converted.reportedLossCount));
