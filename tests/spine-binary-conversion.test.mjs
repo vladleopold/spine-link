@@ -50,6 +50,18 @@ test('rejects unsupported legacy JSON and binary skeleton versions', async () =>
   );
 });
 
+test('passes the matching atlas to Spine 3.5 skeleton conversion for mesh UV preservation', async () => {
+  const converter = fakeConverter({ format: 'json', version: '3.5.43' });
+  const atlas = new TextEncoder().encode('page.png\\nsize: 512, 512\\nregion\\n  xy: 1, 2');
+  await convertLegacySpineAsset(
+    new TextEncoder().encode('{"skeleton":{"spine":"3.5.43"}}'),
+    'skeleton',
+    converter,
+    atlas,
+  );
+  assert.deepEqual([...converter.optionsSeen.atlas], [...atlas]);
+});
+
 test('rejects any conversion result that reports data loss', async () => {
   const converter = fakeConverter(
     { format: 'binary', version: '3.7.94' },
