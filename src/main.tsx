@@ -5,6 +5,7 @@ import { selectSpineRuntimeSkeleton } from "../lib/spine-runtime-file-selection.
 import { spineAnimationMetadataFromJson } from "../lib/spine-upload-animation-metadata.js";
 import { isValidSpineAtlasHeader } from "../lib/spine-atlas-integrity.js";
 import { isSpineProjectFile, isSpineImageFile, normalizeProjectPath, validateProjectSelection, readDroppedProjectEntries, rememberProjectFilePath, projectFilePath, expandSpineZipArchives, normalizeRuntimeBundlePath } from "./spine-project-import.js";
+import { inspectSpineRuntimeBundle } from "../lib/spine-runtime-bundle.js";
 import "./styles.css";
 import "./spine-project-import.css";
 import { getPublishProgress, hidePublishProgress, resumePendingJobs, subscribePublishProgress } from "./publish-job";
@@ -352,6 +353,7 @@ function wirePublishProgressMirror() {
 
 let pendingProjectFile: File | null = null;
 let pendingProjectImages: File[] = [];
+let pendingRuntimeFiles: File[] = [];
 
 // Keep one native multi-file picker on every device. Android's system file
 // picker does not consistently support webkitdirectory, so project source and
@@ -382,7 +384,11 @@ function addProjectSelection(files: File[]) {
     return;
   }
   if (projects.length) pendingProjectFile = projects[0];
-  if (images.length) pendingProjectImages = images;
+  if (images.length) {
+    const merged = new Map(pendingProjectImages.map(file => [projectFilePath(file).toLowerCase(), file]));
+    for (const file of images) merged.set(projectFilePath(file).toLowerCase(), file);
+    pendingProjectImages = [...merged.values()];
+  }
   if (!pendingProjectFile || !pendingProjectImages.length) {
     projectSelectionStatus(pendingProjectFile
       ? "Select or drop the project texture images (multiple files supported) to continue"
@@ -403,45 +409,59 @@ function addProjectSelection(files: File[]) {
   }
 }
 
+async function processHomeSelectedFiles(selectedInput: File[]) {
+  if (!selectedInput.length) return;
+  try {
+    const selected = await expandSpineZipArchives(selectedInput);
+    if (!selected.length) return;
+    if (selected.some(isSpineProjectFile) || pendingProjectFile || pendingProjectImages.length ||
+        selected.some(file => isSpineImageFile(file) && /(^|\\/)images\\//i.test(projectFilePath(file).replace(/\\\\/g, "/")))) {
+      addProjectSelection(selected);
+      return;
+    }
+    const isRuntimePart = selected.some(file => /\\.(json|skel|atlas(?:\\.txt|\\.docx)?|png|jpe?g|webp|dds)$/i.test(file.name));
+    if (!isRuntimePart) {
+      startBackgroundUpload(selected);
+      return;
+    }
+    const merged = new Map(pendingRuntimeFiles.map(file => [projectFilePath(file).toLowerCase(), file]));
+    for (const file of selected) merged.set(projectFilePath(file).toLowerCase(), file);
+    pendingRuntimeFiles = [...merged.values()];
+    const check = await inspectSpineRuntimeBundle(pendingRuntimeFiles);
+    if (check.status === "ready") {
+      const complete = pendingRuntimeFiles;
+      pendingRuntimeFiles = [];
+      projectSelectionStatus("Spine bundle validated. Uploading skeleton, atlas and " + check.textures.length + " texture page(s)...");
+      startBackgroundUpload(complete);
+    } else if (check.status === "invalid") {
+      projectSelectionStatus(check.error + " Clear the selection and add the correct files.");
+    } else {
+      const missing = check.missing.length ? " Still needed: " + check.missing.join(", ") + "." : "";
+      projectSelectionStatus("Files staged (" + pendingRuntimeFiles.length + ")." + missing + " Nothing is uploaded until the complete skeleton + atlas + texture bundle is selected.");
+    }
+    syncHomeProjectPicker();
+  } catch (error) {
+    projectSelectionStatus(error instanceof Error ? error.message : "Could not read selected Spine files.");
+  }
+}
+
 function acceptHomeDroppedFiles(files: File[], items?: DataTransferItemList | null) {
-  // Capture directory entries synchronously while DataTransferItemList is valid.
-  // A drop can contain both a .spine file and an images/ directory.
   const entries = Array.from(items || [])
     .filter(item => item.kind === "file")
     .map(item => (item as DataTransferItem & { webkitGetAsEntry?: () => unknown }).webkitGetAsEntry?.())
     .filter(Boolean) as Array<{ isDirectory?: boolean }>;
-  const route = async (incoming: File[]) => {
-    if (!incoming.length) return;
-    let selected: File[];
-    try {
-      selected = await expandSpineZipArchives(incoming);
-    } catch (error) {
-      projectSelectionStatus(error instanceof Error ? error.message : "Could not read ZIP archive");
-      return;
-    }
-    const hasRuntimeFiles = selected.some(file => /\.(json|skel|atlas)$/i.test(file.name));
-    const hasImagesFolder = selected.some(file => isSpineImageFile(file) &&
-      /(^|\/)images\//i.test(projectFilePath(file).replace(/\\/g, "/")));
-    if (selected.some(isSpineProjectFile) || pendingProjectFile || pendingProjectImages.length ||
-        (hasImagesFolder && !hasRuntimeFiles)) {
-      addProjectSelection(selected);
-    } else {
-      // Existing runtime exports keep their normal upload path.
-      startBackgroundUpload(selected);
-    }
-  };
   if (entries.some(entry => entry.isDirectory)) {
-    void readDroppedProjectEntries(entries).then(route)
+    void readDroppedProjectEntries(entries).then(processHomeSelectedFiles)
       .catch(error => projectSelectionStatus(String(error)));
     return;
   }
-  route(files);
+  void processHomeSelectedFiles(files);
 }
 
 // Shared with the React homepage after its lazy mount, so source imports and
 // folder drops use the same upload pipeline without a separate visible control.
 window.__spineLinkReceiveDrop = acceptHomeDroppedFiles;
-window.__spineLinkHasPendingProject = () => Boolean(pendingProjectFile || pendingProjectImages.length);
+window.__spineLinkHasPendingProject = () => Boolean(pendingProjectFile || pendingProjectImages.length || pendingRuntimeFiles.length);
 
 function wireHomeShell() {
   if (!root) return;
