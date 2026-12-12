@@ -47,18 +47,18 @@ test('continues to reject unknown future versions and malformed provenance label
 
 
 test('routes Spine 3.5 JSON through the 4.3 conversion endpoint only', () => {
-  assert.equal(runtimeOverride('3.5.43', false), '4.3');
+  assert.equal(runtimeOverride('3.5.43', false), '3.7');
   assert.equal(runtimeOverride('3.5.43', true), '');
   assert.equal(isSupportedSpinePlayerSource(
-    '3.5.43', false, '4.3',
-    'https://spine-link.vercel.app/assets/actor.json.spine43?v=abc&spineRuntime=4.3',
+    '3.5.43', false, '3.7',
+    'https://spine-link.vercel.app/assets/actor.json.spine37?v=abc&spineRuntime=3.7',
   ), true);
   assert.equal(isSupportedSpinePlayerSource(
-    '3.5.43', false, '4.3',
+    '3.5.43', false, '3.7',
     'https://spine-link.vercel.app/assets/actor.json',
   ), false);
   assert.equal(isSupportedSpinePlayerSource(
-    '3.5.43', false, '4.3',
-    'https://spine-link.vercel.app/assets/actor.json.spine43',
+    '3.5.43', false, '3.7',
+    'https://spine-link.vercel.app/assets/actor.json.spine37',
   ), true);
 });
