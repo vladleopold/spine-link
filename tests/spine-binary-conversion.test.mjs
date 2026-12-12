@@ -26,6 +26,57 @@ test('converts Spine 3.7 binary skeleton data to Spine 4.3 JSON', async () => {
   });
 });
 
+test('converts Spine 3.5 JSON skeleton data to Spine 4.3 JSON', async () => {
+  const converter = fakeConverter({ format: 'json', version: '3.5.43' });
+  const source = new TextEncoder().encode('{"skeleton":{"spine":"3.5.43"}}');
+  const result = await convertLegacySpineAsset(source, 'skeleton', converter);
+  assert.equal(result.sourceVersion, '3.5.43');
+  assert.equal(result.targetVersion, '4.3');
+  assert.deepEqual([...result.buffer], [123, 125]);
+  assert.deepEqual(converter.optionsSeen, {
+    targetVersion: '4.3',
+    targetFormat: 'json',
+  });
+});
+
+test('converts Spine 3.5 JSON and matching atlas to the Spine 3.7 runtime format', async () => {
+  const converter = fakeConverter({ format: 'json', version: '3.5.43' });
+  const atlas = new TextEncoder().encode('page.png\\nsize: 512, 512');
+  const result = await convertLegacySpineAsset(
+    new TextEncoder().encode('{"skeleton":{"spine":"3.5.43"}}'),
+    'skeleton',
+    converter,
+    atlas,
+    '3.7',
+  );
+  assert.equal(result.targetVersion, '3.7');
+  assert.equal(converter.optionsSeen.targetVersion, '3.7');
+  assert.deepEqual([...converter.optionsSeen.atlas], [...atlas]);
+});
+
+test('rejects unsupported legacy JSON and binary skeleton versions', async () => {
+  await assert.rejects(
+    convertLegacySpineAsset(new Uint8Array([1]), 'skeleton', fakeConverter({ format: 'json', version: '3.6.0' })),
+    /Only Spine 3.7 binary or Spine 3.5 JSON/,
+  );
+  await assert.rejects(
+    convertLegacySpineAsset(new Uint8Array([1]), 'skeleton', fakeConverter({ format: 'binary', version: '3.5.43' })),
+    /Only Spine 3.7 binary or Spine 3.5 JSON/,
+  );
+});
+
+test('passes the matching atlas to Spine 3.5 skeleton conversion for mesh UV preservation', async () => {
+  const converter = fakeConverter({ format: 'json', version: '3.5.43' });
+  const atlas = new TextEncoder().encode('page.png\\nsize: 512, 512\\nregion\\n  xy: 1, 2');
+  await convertLegacySpineAsset(
+    new TextEncoder().encode('{"skeleton":{"spine":"3.5.43"}}'),
+    'skeleton',
+    converter,
+    atlas,
+  );
+  assert.deepEqual([...converter.optionsSeen.atlas], [...atlas]);
+});
+
 test('rejects any conversion result that reports data loss', async () => {
   const converter = fakeConverter(
     { format: 'binary', version: '3.7.94' },
