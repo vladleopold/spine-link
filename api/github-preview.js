@@ -3422,8 +3422,8 @@ async function resolveEntryRecord(settings, entryId) {
       if (!Array.isArray(entries)) entries = [];
       let match = entries.find((entry) => String(entry?.id || '') === id);
 
-      // A just-published work may not be present in the cached newest index.
-      if (!match && shouldRefreshPreviewIndexOnMiss(basePath)) {
+      // A just-published work may be absent from any cached collection index. Refresh every candidate shard before declaring the work missing.
+      if (!match) {
         // Raw GitHub CDN can briefly serve the pre-commit index after a new
         // upload. The authoritative Contents API read prevents a just-written
         // entry from appearing missing on its first public page request.
