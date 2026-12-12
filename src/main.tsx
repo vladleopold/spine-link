@@ -415,11 +415,11 @@ async function processHomeSelectedFiles(selectedInput: File[]) {
     const selected = await expandSpineZipArchives(selectedInput);
     if (!selected.length) return;
     if (selected.some(isSpineProjectFile) || pendingProjectFile || pendingProjectImages.length ||
-        selected.some(file => isSpineImageFile(file) && /(^|\\/)images\\//i.test(projectFilePath(file).replace(/\\\\/g, "/")))) {
+        selected.some(file => isSpineImageFile(file) && /(^|\/)images\//i.test(projectFilePath(file).replace(/\\/g, "/")))) {
       addProjectSelection(selected);
       return;
     }
-    const isRuntimePart = selected.some(file => /\\.(json|skel|atlas(?:\\.txt|\\.docx)?|png|jpe?g|webp|dds)$/i.test(file.name));
+    const isRuntimePart = selected.some(file => /\.(json|skel|atlas(?:\.txt|\.docx)?|png|jpe?g|webp|dds)$/i.test(file.name));
     if (!isRuntimePart) {
       startBackgroundUpload(selected);
       return;
