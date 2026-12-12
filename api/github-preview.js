@@ -3217,7 +3217,7 @@ async function createDynamicPreview(settings, uploadPath, origin, knownEntryReco
       ...textures.map((texture) => texture.sha),
       ...(atlasPages.some((page) => /\.dds$/i.test(page)) ? ['dds-png-v1'] : []),
       ...(runtimeVersionOverride === '3.8' || /^3\.8\./.test(skeletonVersion) ? ['spine38-runtime-compat-v2'] : []),
-      ...(runtimeVersionOverride === '4.3' ? ['spine37-binary-convert-v2'] : []),
+      ...(runtimeVersionOverride === '4.3' ? [/^3\.5(?:\.|$)/.test(skeletonVersion) ? 'spine35-json-convert-v1' : 'spine37-binary-convert-v2'] : []),
       ...(!skeletonIsBinary && /^2\.1(?:\.|$)/.test(skeletonVersion) ? ['spine21-json-adapter-v1'] : []),
       ...(skeletonIsUnityTextAsset ? ['unity-textasset-extract-v1'] : []),
     ].filter(Boolean).join('-');
@@ -3226,21 +3226,24 @@ async function createDynamicPreview(settings, uploadPath, origin, knownEntryReco
     // Without this query, replacing a broken export at the same path can leave
     // the old cached binary in the browser even after GitHub has the new JSON.
     const needsSpine37BinaryConversion = skeletonIsBinary && runtimeVersionOverride === '4.3';
+    const needsSpine35JsonConversion = !skeletonIsBinary && /^3\.5(?:\.|$)/.test(skeletonVersion) && runtimeVersionOverride === '4.3';
     const needsSpine21JsonConversion = !skeletonIsBinary && /^2\.1(?:\.|$)/.test(skeletonVersion);
     const needsUnityTextAssetExtraction = skeletonIsUnityTextAsset;
     const skeletonUrl = needsSpine21JsonConversion
       ? `${versionedAssetUrl(origin, { ...skeleton, path: `${skeleton.path}.spine38` }, assetVersion)}&spineRuntime=2.1-to-3.8`
+      : needsSpine35JsonConversion
+      ? `${versionedAssetUrl(origin, { ...skeleton, path: `${skeleton.path}.spine43` }, assetVersion)}&spineRuntime=4.3`
       : needsSpine37BinaryConversion
       ? `${versionedAssetUrl(origin, { ...skeleton, path: `${skeleton.path}.json` }, assetVersion)}&spineRuntime=4.3`
       : needsUnityTextAssetExtraction
         ? `${versionedAssetUrl(origin, { ...skeleton, path: `${skeleton.path}.json` }, assetVersion)}&spineRuntime=4.2`
         : versionedAssetUrl(origin, skeleton, assetVersion);
-    const atlasUrlBase = needsSpine37BinaryConversion
+    const atlasUrlBase = needsSpine37BinaryConversion || needsSpine35JsonConversion
       ? versionedAssetUrl(origin, { ...atlas, path: `${atlas.path}.spine43` }, assetVersion)
       : versionedAssetUrl(origin, atlas, assetVersion);
     // Spine 3.8 predates the pma page field; the asset route strips it for 3.8 only.
     // Spine 3.7 binary is converted together with its atlas to the 4.3 player format.
-    const atlasUrl = needsSpine37BinaryConversion
+    const atlasUrl = needsSpine37BinaryConversion || needsSpine35JsonConversion
       ? `${atlasUrlBase}&spineRuntime=4.3`
       : runtimeVersionOverride === '3.8' || /^3\.8\./.test(skeletonVersion)
         ? `${atlasUrlBase}&spineRuntime=3.8`
