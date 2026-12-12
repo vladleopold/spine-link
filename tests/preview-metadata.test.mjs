@@ -135,6 +135,37 @@ test('legacy indexed skeleton/atlas/texture fields bypass a throttled directory 
 });
 
 
+test('new work in a non-first collection is found after a stale cached index miss', async () => {
+  const freshEntry = { id: 'fresh-library-03-work', previewPath: 'library_03/fresh-library-03-work' };
+  const reads = new Map();
+  const resolveFresh = new Function(
+    'cleanRepoPath', 'libraryCollectionPaths', 'githubText', 'previewIndexPath',
+    'joinRepoPath', 'githubList',
+    snippet + '; return resolveEntryRecord;',
+  )(
+    value => String(value || '').split('/').filter(Boolean).join('/'),
+    async () => ['library_04', 'library_03'],
+    async (_settings, path, options = {}) => {
+      const count = (reads.get(path) || 0) + 1;
+      reads.set(path, count);
+      if (path === 'library_03/index.json') {
+        if (options.cacheBust) return JSON.stringify([freshEntry]);
+        return '[]'; // stale cached index from before this work was published
+      }
+      return '[]';
+    },
+    previewIndexPath,
+    (...parts) => parts.filter(Boolean).join('/'),
+    async () => [],
+  );
+
+  const found = await resolveFresh({ basePath: 'library' }, freshEntry.id);
+  assert.equal(found?.entry.id, freshEntry.id);
+  assert.equal(found?.basePath, 'library_03');
+  assert.equal(reads.get('library_03/index.json'), 2);
+});
+
+
 test('converted runtime metadata augments a non-empty original source manifest', async () => {
   const start = source.indexOf('async function findSpineSetDirectories(');
   const end = source.indexOf('// Download buttons for the work page sidebar', start);
