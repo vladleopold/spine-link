@@ -39,6 +39,21 @@ test('converts Spine 3.5 JSON skeleton data to Spine 4.3 JSON', async () => {
   });
 });
 
+test('converts Spine 3.5 JSON and matching atlas to the Spine 3.7 runtime format', async () => {
+  const converter = fakeConverter({ format: 'json', version: '3.5.43' });
+  const atlas = new TextEncoder().encode('page.png\\nsize: 512, 512');
+  const result = await convertLegacySpineAsset(
+    new TextEncoder().encode('{"skeleton":{"spine":"3.5.43"}}'),
+    'skeleton',
+    converter,
+    atlas,
+    '3.7',
+  );
+  assert.equal(result.targetVersion, '3.7');
+  assert.equal(converter.optionsSeen.targetVersion, '3.7');
+  assert.deepEqual([...converter.optionsSeen.atlas], [...atlas]);
+});
+
 test('rejects unsupported legacy JSON and binary skeleton versions', async () => {
   await assert.rejects(
     convertLegacySpineAsset(new Uint8Array([1]), 'skeleton', fakeConverter({ format: 'json', version: '3.6.0' })),
