@@ -193,6 +193,24 @@ function convertSpine21JsonBuffer(buffer) {
   return Buffer.from(JSON.stringify(result.data), 'utf8');
 }
 
+async function fetchSpine35AtlasBuffer({ owner, repo, branch, token, skeletonPath }) {
+  if (!/\.json$/i.test(String(skeletonPath || ''))) {
+    throw new Error('SPINE_35_ATLAS_REQUIRED: skeleton path must end in .json');
+  }
+  const base = String(skeletonPath).replace(/\.json$/i, '');
+  for (const atlasPath of [base + '.atlas', base + '.atlas.txt']) {
+    const encodedPath = encodeURIComponent(atlasPath).replace(/%2F/g, '/');
+    const response = await githubApiFetch(
+      `https://api.github.com/repos/${owner}/${repo}/contents/${encodedPath}?ref=${encodeURIComponent(branch)}`,
+      token,
+    );
+    if (!response.ok) continue;
+    const data = await response.json();
+    return contentBufferFromGitHubContent(data, token);
+  }
+  throw new Error('SPINE_35_ATLAS_REQUIRED: matching .atlas or .atlas.txt file was not found');
+}
+
 function byteRangeFromHeader(rangeHeader = '', size = 0) {
   const match = String(rangeHeader).match(/^bytes=(\d*)-(\d*)$/);
   if (!match || size <= 0) return null;
@@ -534,7 +552,10 @@ export default async function handler(request, response) {
           buffer = Buffer.from(extractSpineJsonFromUnityTextAsset(buffer), 'utf8');
           response.setHeader('X-Spine-Link-Converted', 'unity-textasset-to-spine-json');
         } else if (convertedSkeleton) {
-          const converted = await convertLegacySpineAsset(buffer, 'skeleton');
+          const atlasBuffer = convertedSpine35Json
+            ? await fetchSpine35AtlasBuffer({ owner, repo, branch, token, skeletonPath: sourcePath })
+            : undefined;
+          const converted = await convertLegacySpineAsset(buffer, 'skeleton', undefined, atlasBuffer);
           buffer = converted.buffer;
           response.setHeader('X-Spine-Link-Converted', convertedSpine35Json ? 'spine-3.5-json-to-4.3-json' : 'spine-3.7-binary-to-4.3-json');
           response.setHeader('X-Spine-Link-Conversion-Loss-Count', String(converted.lossCount));
@@ -611,9 +632,12 @@ export default async function handler(request, response) {
       buffer = Buffer.from(extractSpineJsonFromUnityTextAsset(buffer), 'utf8');
       response.setHeader('X-Spine-Link-Converted', 'unity-textasset-to-spine-json');
     } else if (convertedSkeleton) {
-      const converted = await convertLegacySpineAsset(buffer, 'skeleton');
+      const atlasBuffer = convertedSpine35Json
+        ? await fetchSpine35AtlasBuffer({ owner, repo, branch, token, skeletonPath: sourcePath })
+        : undefined;
+      const converted = await convertLegacySpineAsset(buffer, 'skeleton', undefined, atlasBuffer);
       buffer = converted.buffer;
-      response.setHeader('X-Spine-Link-Converted', 'spine-3.7-to-4.3-json');
+      response.setHeader('X-Spine-Link-Converted', convertedSpine35Json ? 'spine-3.5-json-to-4.3-json' : 'spine-3.7-binary-to-4.3-json');
       response.setHeader('X-Spine-Link-Conversion-Loss-Count', String(converted.lossCount));
       response.setHeader('X-Spine-Link-Conversion-Max-Impact', converted.maxImpact);
       response.setHeader('X-Spine-Link-Conversion-Reported-Loss-Count', String(converted.reportedLossCount));
