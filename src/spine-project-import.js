@@ -18,6 +18,10 @@ export function isSpineProjectFile(file) {
   return /\.spine$/i.test(String(file?.name || ''));
 }
 
+export function isSpineZipArchive(file) {
+  return /\.zip$/i.test(String(file?.name || ''));
+}
+
 export function isSpineImageFile(file) {
   return /\.(png|jpe?g|webp|dds)$/i.test(String(file?.name || ''));
 }
@@ -116,7 +120,7 @@ export async function expandSpineZipArchives(selectedFiles) {
   const JSZip = (await import('jszip')).default;
   const output = [];
   for (const selected of Array.from(selectedFiles || [])) {
-    if (!/\.zip$/i.test(String(selected?.name || ''))) {
+    if (!isSpineZipArchive(selected)) {
       output.push(selected);
       continue;
     }
