@@ -5,11 +5,13 @@ import { readFileSync } from 'node:fs';
 const app = readFileSync(new URL('../src/SpineApp.tsx', import.meta.url), 'utf8');
 const preview = readFileSync(new URL('../api/github-preview.js', import.meta.url), 'utf8');
 
-test('Spine player supports smart zoom from 10% through 1000%', () => {
-  assert.ok(app.includes('min="0.1"'), 'editor minimum must be 10%');
-  assert.ok(app.includes('max="10"'), 'editor maximum must be 1000%');
-  assert.ok(app.includes('Math.min(10, Math.max(0.1, nextZoom))'), 'editor zoom must clamp to 10%–1000%');
-  assert.ok(app.includes('zoomFocusRef.current = focus ?? { x: 0.5, y: 0.5 }'), 'zoom must retain the pointer focus');
+test('Spine player supports pointer-aware smart zoom from 10% through 1000%', () => {
+  assert.ok(app.includes('min="0"'), 'logarithmic slider must start at 10%');
+  assert.ok(app.includes('max="1000"'), 'logarithmic slider must reach 1000%');
+  assert.ok(app.includes('0.1 * Math.pow(100, Number(event.target.value) / 1000)'), 'slider must map logarithmically to the 10%–1000% range');
+  assert.ok(app.includes('zoomFocusRef.current = focus ?? { x: 0.5, y: 0.5 }'), 'wheel zoom must retain the pointer focus');
+  assert.ok(app.includes('const fitPlayerToAnimation = useCallback'), 'player must expose a one-click fit-to-animation action');
+  assert.ok(app.includes('refitSpinePlayerToAnimation(playerRef.current, activeAnimation)'), 'fit action must use the selected animation bounds');
   assert.ok(preview.includes('Math.min(10, Math.max(0.1, Number(nextZoom)))'), 'public preview must accept 10%–1000%');
   assert.ok(!preview.includes('Math.max(0.6, Number(nextZoom))'), 'runtime must not retain the old 60% minimum');
 });
