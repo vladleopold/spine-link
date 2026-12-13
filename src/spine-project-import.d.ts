@@ -5,6 +5,7 @@ export function isSpineZipArchive(file: { name: string }): boolean;
 export function shouldUseSpineProjectSourceImport(files: File[], hasPendingProject?: boolean, hasPendingImages?: boolean): boolean;
 export function isSpineImageFile(file: { name: string }): boolean;
 export function normalizeProjectPath(file: File, relativePath?: string): string;
+export function mergeSpineProjectSelection(currentProject: File | null, currentImages: File[], incomingFiles: File[]): { projectFile: File | null; images: File[]; ready: boolean; error: string };
 export function validateProjectSelection(files: File[]): File[];
 export function readDroppedProjectEntries(entries: unknown[]): Promise<File[]>;
 export function expandSpineZipArchives(selectedFiles: File[]): Promise<File[]>;

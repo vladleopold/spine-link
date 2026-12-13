@@ -52,6 +52,7 @@ type AppProps = {
 declare global {
   interface Window {
     __spineLinkReceiveFiles?: (files: File[]) => void;
+    __spineLinkCommitProjectSelection?: () => void;
     spine?: {
       SpinePlayer?: new (parent: HTMLElement | string, config: SpinePlayerConfig) => SpinePlayerInstance;
     };
@@ -6165,6 +6166,15 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
                   <span>JSON/SKEL + atlas + textures or .spine + images/</span>
                   <small className="spine-import-status" id="spine-project-status" role="status" aria-live="polite" />
                 </label>
+                <button
+                  id="spine-project-upload-button"
+                  className="spine-project-upload-action"
+                  type="button"
+                  hidden
+                  onClick={() => window.__spineLinkCommitProjectSelection?.()}
+                >
+                  Upload complete project
+                </button>
                 {isHomeDropOnly && (
                   <p className="home-drop-caption" style={{ fontSize: "8px", lineHeight: 1.2 }}>
                     <strong>Upload agreement:</strong> by adding files here, you agree to the{" "}
