@@ -379,7 +379,7 @@ function setAssetResponseHeaders(request, response, { path, assetVersion, etag }
 const largeImageRedirectMinBytes = 4 * 1024 * 1024;
 
 function isImagePath(path) {
-  return /\\.(?:png|gif|jpe?g|webp)$/i.test(String(path || ''));
+  return /\.(?:png|gif|jpe?g|webp)$/i.test(String(path || ''));
 }
 
 function redirectLargeImageAsset(request, response, { owner, repo, path, assetVersion, data, etag }) {
