@@ -1157,6 +1157,11 @@ h1 {
   transition: opacity 220ms ease;
 }
 
+.preview-panel:focus-visible {
+  outline: 2px solid rgba(140, 199, 255, 0.75);
+  outline-offset: 2px;
+}
+
 .home-drop-panel {
   position: relative;
   display: grid;
