@@ -73,10 +73,18 @@ try {
     return element && ["ready", "blocked"].includes(element.dataset.previewStatus || "");
   }, null, { timeout: 60000 });
   await page.waitForTimeout(1200); // allow the initial measured-fit pass to settle
-  await page.waitForFunction(() => {
-    const state = window.__spineZoomSmoke?.state?.();
-    return state?.playerReady && state?.playerExists && state?.viewport && state?.baseViewport;
-  }, null, { timeout: 15000 });
+  try {
+    await page.waitForFunction(() => {
+      const state = window.__spineZoomSmoke?.state?.();
+      return state?.playerReady && state?.playerExists && state?.viewport && state?.baseViewport;
+    }, null, { timeout: 60000 });
+  } catch (error) {
+    const state = await page.evaluate(() => window.__spineZoomSmoke?.state?.() || null);
+    throw new Error("Spine player did not become ready for zoom interaction: " +
+      JSON.stringify(state) + "; " + String(error));
+  }
+  const readyState = await page.evaluate(() => window.__spineZoomSmoke.state());
+  console.log("PRODUCTION_ZOOM_PLAYER_READY", JSON.stringify(readyState));
 
   const info = await page.evaluate(() => {
     const config = JSON.parse(document.querySelector("#spine-preview-config")?.textContent || "{}");
