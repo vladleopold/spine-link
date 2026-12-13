@@ -9,6 +9,7 @@ on:
       - 'src/spine-project-import.css'
       - 'src/styles.css'
       - 'tests/spine-project-import.test.mjs'
+      - 'tests/spine-project-multi-batch.test.mjs'
       - '.github/workflows/spine-project-browser-e2e.yml'
   push:
     branches: [main]
@@ -20,6 +21,7 @@ on:
       - 'src/spine-project-import.css'
       - 'src/styles.css'
       - 'tests/spine-project-import.test.mjs'
+      - 'tests/spine-project-multi-batch.test.mjs'
       - '.github/workflows/spine-project-browser-e2e.yml'
   workflow_dispatch:
 permissions:
@@ -110,16 +112,26 @@ jobs:
               assert.equal(await picker.getAttribute('directory'),null);
               assert.ok((await picker.getAttribute('accept')).includes('.png'));
               assert.equal(await picker.getAttribute('multiple'),'');
-              assert.match(await picker.getAttribute('aria-label'),/multiple texture images/);
+              assert.match(await picker.getAttribute('aria-label'),/texture images/);
               await picker.setInputFiles([
                 {name:'body.png',mimeType:'image/png',buffer:Buffer.from([137,80,78,71])},
                 {name:'eyes.webp',mimeType:'image/webp',buffer:Buffer.from('WEBP')},
               ]);
-              for(let retry=0;retry<40 && stagePaths.length<3;retry++)
+              const commitUpload=page.locator('#spine-project-upload-button');
+              await commitUpload.waitFor({state:'visible'});
+              assert.equal(stagePaths.length,0,'the first texture batch must remain staged');
+              await picker.setInputFiles([
+                {name:'fx.png',mimeType:'image/png',buffer:Buffer.from([137,80,78,71])},
+              ]);
+              assert.equal(stagePaths.length,0,'additional texture batches must remain staged too');
+              assert.match(await commitUpload.innerText(),/3 textures/);
+              await commitUpload.click();
+              for(let retry=0;retry<40 && stagePaths.length<4;retry++)
                 await page.waitForTimeout(250);
               assert.ok(stagePaths.some(p=>String(p).replaceAll('\\\\','/').split('/').at(-1)==='hero.spine'),JSON.stringify(stagePaths));
               assert.ok(stagePaths.some(p=>String(p).replaceAll('\\\\','/').endsWith('/images/body.png')),JSON.stringify(stagePaths));
               assert.ok(stagePaths.some(p=>String(p).replaceAll('\\\\','/').endsWith('/images/eyes.webp')),JSON.stringify(stagePaths));
+              assert.ok(stagePaths.some(p=>String(p).replaceAll('\\\\','/').endsWith('/images/fx.png')),JSON.stringify(stagePaths));
               // Reset to a fresh homepage and verify ordinary runtime picker is restored.
               await page.reload({waitUntil:'domcontentloaded'});
               await page.locator('#home-drop-zone').waitFor();
@@ -152,6 +164,10 @@ jobs:
                 if(!zone)throw new Error('Drop zone missing');
                 zone.dispatchEvent(evt);
               });
+              // Directory drop also stages until explicit confirmation.
+              await page.locator('#spine-project-upload-button').waitFor({state:'visible'});
+              assert.equal(stagePaths.length,0,'directory drop must not auto-upload');
+              await page.locator('#spine-project-upload-button').click();
               // Both stage requests must arrive; the mocked endpoint rejects
               // publication, so this never creates or deletes real user data.
               for(let retry=0;retry<40 && stagePaths.length<2;retry++){
