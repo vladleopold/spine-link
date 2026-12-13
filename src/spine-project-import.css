@@ -54,3 +54,29 @@
     margin: 0 !important;
   }
 }
+
+
+/* A source .spine upload is deliberately staged until all texture batches are added. */
+.spine-project-upload-action {
+  display: block;
+  margin: 10px auto 0;
+  max-width: min(100%, 360px);
+  padding: 10px 16px;
+  border: 1px solid rgba(125, 211, 252, .55);
+  border-radius: 10px;
+  background: rgba(14, 116, 144, .22);
+  color: #e0f2fe;
+  font: 600 13px/1.25 system-ui, sans-serif;
+  cursor: pointer;
+}
+.spine-project-upload-action:hover:not(:disabled) {
+  background: rgba(14, 116, 144, .38);
+}
+.spine-project-upload-action:disabled,
+.spine-project-upload-action[hidden] {
+  display: none !important;
+}
+.spine-project-upload-action:focus-visible {
+  outline: 2px solid #7dd3fc;
+  outline-offset: 3px;
+}
