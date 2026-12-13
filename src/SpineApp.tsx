@@ -4288,10 +4288,8 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
     // from the previously selected animation.
     if (refitSpinePlayerToAnimation(playerRef.current, animationName)) {
       rememberCurrentViewport();
-      applyZoomToPlayer(zoomRef.current, false, zoomFocusRef.current);
-    } else {
-      applyZoomToPlayer(zoomRef.current, false, zoomFocusRef.current);
     }
+    applyZoomToPlayer(zoomRef.current, false, zoomFocusRef.current);
     window.setTimeout(() => {
       const canvas = (playerRef.current as unknown as { canvas?: HTMLCanvasElement | null } | null)?.canvas;
       if (!canvas) return;
