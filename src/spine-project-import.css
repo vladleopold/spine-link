@@ -58,7 +58,10 @@
 
 /* A source .spine upload is staged until all texture batches are added. */
 .spine-project-upload-action {
+  position: relative;
+  z-index: 6;
   display: block;
+  pointer-events: auto;
   margin: 10px auto 0;
   max-width: min(100%, 360px);
   padding: 10px 16px;
