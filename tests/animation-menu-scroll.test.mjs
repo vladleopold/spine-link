@@ -26,6 +26,12 @@ test('first render still centers the URL-selected animation without scrolling th
 });
 
 const browserWorkflow = fs.readFileSync(new URL('../.github/workflows/spine-link-browser-smoke.yml', import.meta.url), 'utf8');
+test('live zoom smoke returns and applies its pixel-based wheel anchor tolerance', () => {
+  assert.match(browserWorkflow, /const wheelAnchorTolerance = Math\.max\([\s\S]*?\) \* 0\.5;/);
+  assert.match(browserWorkflow, /wheelAnchorError, wheelAnchorTolerance, maxZoom/);
+  assert.match(browserWorkflow, /zoomInteraction\.wheelAnchorError < zoomInteraction\.wheelAnchorTolerance/);
+});
+
 test('live animation-menu scroll gate rejects PRs and path-filters any main push', () => {
   assert.ok(browserWorkflow.includes('  workflow_run:'));
   assert.ok(browserWorkflow.includes('workflows: ["Vercel Git Integration production verification"]'));

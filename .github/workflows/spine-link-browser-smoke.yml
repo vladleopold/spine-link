@@ -325,6 +325,12 @@ jobs:
                 const wheelAnchorError = Math.hypot(
                   anchorAfter.x-anchorBefore.x, anchorAfter.y-anchorBefore.y,
                 );
+                // The Spine runtime advances its viewport during frame updates;
+                // accept no more than half a rendered pixel of world-space drift.
+                const wheelAnchorTolerance = Math.max(
+                  afterWheel.width / Math.max(1,bounds.width),
+                  afterWheel.height / Math.max(1,bounds.height),
+                ) * 0.5;
 
                 let maxSteps = 0;
                 while (currentZoom.value < 9.999 && maxSteps < 20) {
@@ -411,7 +417,7 @@ jobs:
                 dispatchTouches('touchend',touchEnd,true);
 
                 return {
-                  initialZoom, firstWheelZoom, wheelAnchorError, maxZoom,
+                  initialZoom, firstWheelZoom, wheelAnchorError, wheelAnchorTolerance, maxZoom,
                   panDelta:{x:afterPan.x-beforePan.x,y:afterPan.y-beforePan.y},
                   minZoom, pinchZoom:currentZoom.value, pinchAnchorError,
                   maxSteps, minSteps,
@@ -419,16 +425,11 @@ jobs:
               });
               assert.ok(zoomInteraction.firstWheelZoom > zoomInteraction.initialZoom,
                 'Mouse wheel did not zoom in: ' + JSON.stringify(zoomInteraction));
-              // The public Spine runtime can advance its viewport transition during the two
-              // animation frames below. Allow sub-pixel-equivalent world-space drift here;
-              // the dedicated production zoom smoke separately verifies the handler's
-              // pointer-anchor calculation itself at < 0.0001 world units.
-              const wheelAnchorTolerance = Math.hypot(
-                zoomInteraction.afterWheel.width, zoomInteraction.afterWheel.height
-              ) * 0.00025;
-              assert.ok(zoomInteraction.wheelAnchorError < wheelAnchorTolerance,
+              // The pointer anchor is measured inside the live page and compared
+              // against a half-pixel world-space tolerance.
+              assert.ok(zoomInteraction.wheelAnchorError < zoomInteraction.wheelAnchorTolerance,
                 'Mouse-wheel zoom moved the point beneath the cursor beyond the viewport-transition tolerance: ' +
-                JSON.stringify({wheelAnchorTolerance, ...zoomInteraction}));
+                JSON.stringify(zoomInteraction));
               assert.ok(zoomInteraction.maxZoom >= 9.999 && zoomInteraction.maxZoom <= 10,
                 'Zoom must reach but never exceed 1000%: ' + JSON.stringify(zoomInteraction));
               assert.ok(Math.abs(zoomInteraction.panDelta.x) > 0.000001 ||
