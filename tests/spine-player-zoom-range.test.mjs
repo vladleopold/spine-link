@@ -15,6 +15,14 @@ test('Spine player supports pointer-aware smart zoom from 10% through 1000%', ()
   assert.ok(app.includes('const centerPlayerView = useCallback'), 'player must expose recenter without resetting zoom');
   assert.ok(app.includes('applyZoomToPlayer(zoomRef.current, false, zoomFocusRef.current)'), 'recenter must preserve the current magnification');
   assert.ok(app.includes('onClick={centerPlayerView}'), 'zoom panel must expose the recenter action');
+  assert.ok(app.includes('tabIndex={0}'), 'preview panel must be keyboard focusable');
+  assert.ok(app.includes('const handleKeyDown = (event: KeyboardEvent)'), 'preview must support keyboard navigation');
+  assert.ok(app.includes('key === "+" || key === "="'), 'plus and equals must zoom in');
+  assert.ok(app.includes('key === "-" || key === "_"'), 'minus must zoom out');
+  assert.ok(app.includes('key === "0" || key === "c"'), 'C or zero must recenter without changing zoom');
+  assert.ok(app.includes('key === "f"'), 'F must fit the selected animation');
+  assert.ok(app.includes('key === "arrowleft"'), 'arrow keys must pan the animation');
+  assert.ok(app.includes('isInteractivePlayerTarget(event.target)'), 'interactive controls must not start a drag or be hijacked by shortcuts');
   assert.ok(app.includes('refitSpinePlayerToAnimation(playerRef.current, activeAnimation)'), 'fit action must use the selected animation bounds');
   assert.ok(app.includes('refitSpinePlayerToAnimation(playerRef.current, animationName)'), 'changing animations must recalculate the animation viewport');
   assert.ok(app.includes('hasMeaningfulResize'), 'container resizing must trigger smart viewport recalculation');
