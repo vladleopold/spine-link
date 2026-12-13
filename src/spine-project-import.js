@@ -71,10 +71,9 @@ export function mergeSpineProjectSelection(currentProject, currentImages, incomi
   }
   for (const image of Array.from(incomingFiles || []).filter(isSpineImageFile)) {
     const key = projectFilePath(image).replace(/\\/g, "/").toLowerCase();
-    if (merged.has(key)) {
-      return { projectFile: nextProject, images: [...merged.values()], ready: false,
-        error: "Duplicate texture path: " + normalizeProjectPath(image) };
-    }
+    // The browser emits both input and change for one picker selection.
+    // Repeated identical relative paths are idempotent; normalized path
+    // collisions (for example body.png vs images/body.png) are rejected below.
     merged.set(key, image);
   }
 
