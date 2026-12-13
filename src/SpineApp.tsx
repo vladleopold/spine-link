@@ -4265,6 +4265,12 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
       return;
     }
 
+    // Re-fit to the selected clip, then carry the current zoom onto its new viewport.
+    if (refitSpinePlayerToAnimation(playerRef.current, animationName)) {
+      rememberCurrentViewport();
+      applyZoomToPlayer(zoomRef.current, false);
+    }
+
     setActiveAnimation(animationName);
     setError("");
     applyZoomToPlayer(zoomRef.current, false);
