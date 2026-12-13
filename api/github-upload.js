@@ -360,7 +360,7 @@ function generatedThumbnailUrl(origin, entry) {
     : '';
 }
 
-async function dispatchSpineProjectExport(settings, entry, origin) {
+async function dispatchSpineProjectExport(settings, entry, origin, indexPath) {
   const id = String(entry?.id || '').trim();
   if (!id || entry?.sourceKind !== 'spine-project' || entry?.testOnly === true) return null;
   // Project files are proprietary editor sources. The storage repository's
@@ -390,6 +390,7 @@ async function dispatchSpineProjectExport(settings, entry, origin) {
         client_payload: {
           uploadId: id,
           uploadPath: cleanRepoPath(entry.previewPath || ''),
+          indexPath: cleanRepoPath(indexPath || ''),
           projectFile: String(entry.projectFile || ''),
           imagesRoot: 'images',
           editorVersion: '4.3.26',
@@ -1691,7 +1692,7 @@ export default async function handler(request, response) {
       // outcome rather than falsely telling the user preview generation began.
       const dispatch = isEditorProject
         ? editorExportEnabled
-          ? await dispatchSpineProjectExport(settings, nextEntry, origin)
+          ? await dispatchSpineProjectExport(settings, nextEntry, origin, indexPath)
           : { status: 'unavailable', error: 'Spine Editor export disabled' }
         : await dispatchSpineExportWebm(settings, nextEntry, origin);
       const notificationQueue = await enqueueFilesReadyAfterCommit(
@@ -1995,7 +1996,7 @@ export default async function handler(request, response) {
             ? { status: 'not-dispatched', reason: 'already-pending' }
             : process.env.SPINE_PROJECT_EXPORT_ENABLED === 'false'
               ? { status: 'unavailable', error: 'Spine Editor export disabled' }
-              : await dispatchSpineProjectExport(settings, nextEntry, origin)
+              : await dispatchSpineProjectExport(settings, nextEntry, origin, indexPath)
         : await dispatchSpineExportWebm(settings, nextEntry, origin);
       return response.status(200).json({ ok: true, indexed: nextEntries.length, dataScience, dispatch });
     }
@@ -2707,6 +2708,42 @@ export default async function handler(request, response) {
       }
       const entries = mergeCollectionEntries(collections).filter(entry => canEditEntry(entry, googlePayload, anonymousAccount)).sort(compareLibraryEntries);
       return response.status(200).json({ ok: true, entries: accountLibraryEntries(origin, entries, googlePayload, anonymousAccount), merged });
+    }
+
+    if (action === 'retry-spine-project-export') {
+      if (!googlePayload?.email || !isArchiveAdmin(googlePayload)) {
+        throw unauthorized('Only archive administrators can retry licensed Spine exports', 403);
+      }
+      const uploadId = String(body?.uploadId || '').trim();
+      if (!uploadId || uploadId.length > 220 || /[<>"'\\/\\0]/.test(uploadId)) {
+        return response.status(400).json({ error: 'Invalid upload ID' });
+      }
+      const collections = await libraryCollectionIndexes(settings);
+      const collection = collections.find((item) =>
+        item.entries.some((candidate) => String(candidate?.id || '') === uploadId),
+      );
+      if (!collection) return response.status(404).json({ error: 'Spine project upload not found' });
+      const entry = collection.entries.find((candidate) => String(candidate?.id || '') === uploadId);
+      if (entry?.sourceKind !== 'spine-project' || entry?.testOnly === true) {
+        return response.status(409).json({ error: 'Upload is not an exportable Spine Editor project' });
+      }
+      if (entry?.conversionStatus === 'ready' && entry?.skeleton && entry?.atlas) {
+        return response.status(409).json({ error: 'Project already has a completed runtime export' });
+      }
+      const expectedPath = joinRepoPath(collection.basePath, uploadId);
+      if (cleanRepoPath(entry.previewPath || '') !== expectedPath) {
+        return response.status(409).json({ error: 'Stored project path does not match its library entry' });
+      }
+      const dispatch = await dispatchSpineProjectExport(
+        settings, entry, origin, joinRepoPath(collection.basePath, 'index.json'),
+      );
+      if (dispatch?.status !== 'dispatched') {
+        return response.status(502).json({ ok: false, uploadId, dispatch });
+      }
+      console.info('[ADMIN] Licensed Spine export retry dispatched', {
+        uploadId, actor: String(googlePayload.email).toLowerCase(),
+      });
+      return response.status(202).json({ ok: true, uploadId, dispatch });
     }
 
     if (action === 'get-admin-settings') {
