@@ -147,7 +147,7 @@ try {
       console.error('SPINE37 screenshot failed', String(error)));
   }
   const skeletonResponse = responses.find(item => item.url.includes('B507201.skel.json'));
-  const atlasResponse = responses.find(item => item.url.includes('B507201.atlas.txt.spine43'));
+  const atlasResponse = responses.find(item => item.url.includes('B507201.atlas.txt.spine37'));
   assert.ok(skeletonResponse, 'converted 3.7 skeleton response must be observed: ' + JSON.stringify(responses));
 
   // Canonical source provenance is pinned below so the production parity check is reproducible.
