@@ -32,6 +32,7 @@ const skeletonResponses = [];
 const skeletonRequestFailures = [];
 page.on('pageerror', error => pageErrors.push(String(error)));
 page.on('requestfailed', request => {
+<<<<<<< HEAD
   if (/youbeier_1\.png(?:[?#]|$)/i.test(request.url())) {
     textureRequestFailures.push({url:request.url(),error:request.failure()?.errorText || 'unknown'});
   }
@@ -79,12 +80,19 @@ page.on('response', response => {
 
 page.on('requestfailed', request => {
   if (/\/(?:B507201|20938824)\.(?:skel\.json|atlas(?:\.txt)?\.spine(?:37|43))(?:[?#]|$)/i.test(request.url())) {
+=======
+  if (/\/(?:B507201|20938824)\.(?:skel\.json|atlas(?:\.txt)?\.spine37)(?:[?#]|$)/i.test(request.url())) {
+>>>>>>> a183262 (test: verify Spine 3.5 Actor_3 production playback)
     conversionRequestFailures.push({url:request.url(),error:request.failure()?.errorText || 'unknown'});
   }
 });
 page.on('response', response => {
   const url = response.url();
+<<<<<<< HEAD
   if (!/\/(?:B507201|20938824)\.(?:skel\.json|atlas(?:\.txt)?\.spine(?:37|43))(?:[?#]|$)/i.test(url)) return;
+=======
+  if (!/\/(?:B507201|20938824)\.(?:skel\.json|atlas(?:\.txt)?\.spine37)(?:[?#]|$)/i.test(url)) return;
+>>>>>>> a183262 (test: verify Spine 3.5 Actor_3 production playback)
   conversionResponses.push((async () => {
     const headers = await response.allHeaders();
     let body = '';
@@ -166,7 +174,11 @@ try {
   assert.match(binaryState.jsonUrl, /B507201\.skel\.json/);
   assert.match(binaryState.jsonUrl, /spine37-binary-convert-v2/,
     'the preview must request a fresh conversion cache key');
+<<<<<<< HEAD
   assert.match(binaryState.atlasUrl, /B507201\.atlas\.txt\.spine(?:37|43)/);
+=======
+  assert.match(binaryState.atlasUrl, /B507201\.atlas\.txt\.spine37/);
+>>>>>>> a183262 (test: verify Spine 3.5 Actor_3 production playback)
   let responses = await Promise.all(conversionResponses);
   console.log('SPINE37_CONVERSION_ASSET_RESPONSES', JSON.stringify(responses));
   console.log('SPINE37_CONVERSION_REQUEST_FAILURES', JSON.stringify(conversionRequestFailures));
@@ -297,6 +309,77 @@ try {
     frameA:binaryFrameHashA,
     frameB:binaryFrameHashB
   }));
+
+  const actorAssetResponses = [];
+  page.on('response', response => {
+    const url = response.url();
+    if (!/\/Actor_3\.(?:json|atlas)\.spine37(?:[?#]|$)/i.test(url)) return;
+    actorAssetResponses.push((async () => {
+      const headers = await response.allHeaders();
+      let body = Buffer.alloc(0);
+      try { body = await response.body(); } catch {}
+      return {
+        url,
+        status: response.status(),
+        contentType: headers['content-type'] || '',
+        converted: headers['x-spine-link-converted'] || '',
+        conversionLossCount: headers['x-spine-link-conversion-loss-count'] || '',
+        bodyBytes: body.byteLength,
+      };
+    })());
+  });
+  const actorState = await openAndWait(
+    'Actor_3-2026-12-10T16-22-31-406Z',
+    '?animation=attack',
+  );
+  console.log('SPINE35_ACTOR3_STATE', JSON.stringify(actorState));
+  assert.equal(actorState.version, '3.5.43', 'Actor_3 must retain its Spine 3.5.43 source version');
+  assert.equal(actorState.runtimeOverride, '3.7', 'Spine 3.5 JSON must use the converted Spine 3.7 runtime');
+  assert.match(actorState.jsonUrl, /Actor_3\\.json\\.spine37/);
+  assert.match(actorState.atlasUrl, /Actor_3\\.atlas\\.spine37/);
+  assert.equal(actorState.status, 'ready', 'converted Spine 3.5 Actor_3 preview must initialize');
+  assert.ok(actorState.boneCount > 0, 'Actor_3 runtime must load its skeleton bones');
+  assert.equal(actorState.animationCount, 12, 'Actor_3 must retain all 12 source animations');
+  assert.equal(actorState.animation, 'attack', 'the requested attack animation must be selected');
+  const actorAssetResults = await Promise.all(actorAssetResponses);
+  console.log('SPINE35_ACTOR3_ASSETS', JSON.stringify(actorAssetResults));
+  assert.ok(actorAssetResults.some(item =>
+    item.url.includes('Actor_3.json.spine37') &&
+    item.status === 200 &&
+    item.contentType.includes('application/json') &&
+    item.bodyBytes > 0 &&
+    item.conversionLossCount === '0'
+  ), 'Actor_3 converted JSON must load with zero conversion losses');
+  assert.ok(actorAssetResults.some(item =>
+    item.url.includes('Actor_3.atlas.spine37') &&
+    item.status === 200 &&
+    item.bodyBytes > 0
+  ), 'Actor_3 converted atlas must load successfully');
+  const actorAnimationNames = (await page.locator('#animation-menu button').allTextContents())
+    .map(name => name.trim()).filter(Boolean);
+  assert.ok(actorAnimationNames.includes('attack'),
+    'Actor_3 attack animation must be available in the player menu');
+  const actorCanvas = page.locator('#player canvas').first();
+  await actorCanvas.waitFor({state:'visible',timeout:15000});
+  const actorCanvasDimensions = await actorCanvas.evaluate(element => ({
+    width: element.width, height: element.height
+  }));
+  assert.ok(actorCanvasDimensions.width > 100 && actorCanvasDimensions.height > 100,
+    'Actor_3 must have a real canvas render surface: ' + JSON.stringify(actorCanvasDimensions));
+  const actorFrameA = await actorCanvas.screenshot();
+  await page.waitForTimeout(650);
+  const actorFrameB = await actorCanvas.screenshot();
+  const actorFrameHashA = createHash('sha256').update(actorFrameA).digest('hex');
+  const actorFrameHashB = createHash('sha256').update(actorFrameB).digest('hex');
+  assert.notEqual(actorFrameHashA, actorFrameHashB,
+    'Actor_3 attack animation must visibly advance between rendered canvas frames');
+  console.log('SPINE35_ACTOR3_REAL_PLAYBACK', JSON.stringify({
+    animation: actorState.animation,
+    dimensions: actorCanvasDimensions,
+    frameA: actorFrameHashA,
+    frameB: actorFrameHashB,
+  }));
+  assert.deepEqual(pageErrors, [], 'Actor_3 preview must not throw browser JavaScript errors');
 
   const unityState = await openAndWait(unityTextAssetId, '?animation=__SPINE_AUTO__');
   console.log('SPINE_UNITY_TEXTASSET_STATE', JSON.stringify(unityState));
