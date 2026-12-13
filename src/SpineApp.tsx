@@ -4286,6 +4286,16 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
     }
   };
 
+  const fitPlayerToAnimation = useCallback(() => {
+    if (!preparedSpine || !activeAnimation) return;
+    if (!refitSpinePlayerToAnimation(playerRef.current, activeAnimation)) return;
+    rememberCurrentViewport();
+    zoomRef.current = 1;
+    zoomFocusRef.current = { x: 0.5, y: 0.5 };
+    setZoom(1);
+    markLayoutDirty();
+  }, [activeAnimation, markLayoutDirty, preparedSpine, rememberCurrentViewport]);
+
   const changeZoom = useCallback((nextZoom: number, focus?: { x: number; y: number }) => {
     const clampedZoom = Math.min(10, Math.max(0.1, nextZoom));
     zoomRef.current = clampedZoom;
@@ -6255,24 +6265,33 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
                   <div className="zoom-panel">
                     <div className="zoom-header">
                       <div className="section-title">Zoom</div>
-                      <button type="button" onClick={() => changeZoom(1)} disabled={zoom === 1}>
-                        <RefreshCw size={15} />
-                        {Math.round(zoom * 100)}%
-                      </button>
+                      <div className="zoom-header-actions">
+                        <button type="button" onClick={fitPlayerToAnimation} disabled={!preparedSpine || !activeAnimation} title="Fit the selected animation into the player">
+                          Fit
+                        </button>
+                        <button type="button" onClick={() => changeZoom(1)} disabled={zoom === 1} title="Reset zoom to 100%">
+                          <RefreshCw size={15} />
+                          100%
+                        </button>
+                      </div>
                     </div>
                     <div className="zoom-controls">
                       <button type="button" onClick={() => changeZoom(zoom / 1.15)} disabled={zoom <= 0.1} title="Zoom out">
                         <ZoomOut size={17} />
                       </button>
+                      <span className="zoom-range-bound">10%</span>
                       <input
                         type="range"
-                        min="0.1"
-                        max="10"
-                        step="0.05"
-                        value={zoom}
-                        onChange={(event) => changeZoom(Number(event.target.value))}
-                        aria-label="Preview zoom"
+                        min="0"
+                        max="1000"
+                        step="1"
+                        value={Math.round((Math.log(zoom / 0.1) / Math.log(100)) * 1000)}
+                        onChange={(event) => changeZoom(0.1 * Math.pow(100, Number(event.target.value) / 1000))}
+                        aria-label="Preview zoom (logarithmic)"
+                        aria-valuetext={`${Math.round(zoom * 100)} percent`}
+                        title="Logarithmic zoom from 10% to 1000%"
                       />
+                      <span className="zoom-range-bound">1000%</span>
                       <output className="zoom-value" aria-live="polite">{Math.round(zoom * 100)}%</output>
                       <button type="button" onClick={() => changeZoom(zoom * 1.15)} disabled={zoom >= 10} title="Zoom in">
                         <ZoomIn size={17} />
