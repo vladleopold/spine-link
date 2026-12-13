@@ -452,5 +452,5 @@ test('binary Spine previews select the first populated runtime skin when the ind
   assert.match(success, /activeSet\.value\?\.skin/);
   assert.match(success, /skin\?\.attachments/);
   assert.match(success, /loadedPlayer\.skeleton\.setSkin\(visibleSkin\)/);
-  assert.match(success, /loadedPlayer\.skeleton\.setSlotsToSetupPose\(\)/);
+  assert.match(success, /loadedPlayer\.skeleton\.setSlotsToSetupPose\?\.\(\)/);
 });
