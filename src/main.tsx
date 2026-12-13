@@ -4,7 +4,7 @@ import { retryPreCommitRateLimitedFinalization } from "./upload-finalize-retry";
 import { selectSpineRuntimeSkeleton } from "../lib/spine-runtime-file-selection.js";
 import { spineAnimationMetadataFromJson } from "../lib/spine-upload-animation-metadata.js";
 import { isValidSpineAtlasHeader } from "../lib/spine-atlas-integrity.js";
-import { isSpineProjectFile, isSpineImageFile, normalizeProjectPath, validateProjectSelection, readDroppedProjectEntries, rememberProjectFilePath, projectFilePath, expandSpineZipArchives, normalizeRuntimeBundlePath } from "./spine-project-import.js";
+import { isSpineProjectFile, isSpineImageFile, normalizeProjectPath, validateProjectSelection, readDroppedProjectEntries, rememberProjectFilePath, projectFilePath, expandSpineZipArchives, isSpineZipArchive, normalizeRuntimeBundlePath } from "./spine-project-import.js";
 import { inspectSpineRuntimeBundle } from "../lib/spine-runtime-bundle.js";
 import "./styles.css";
 import "./spine-project-import.css";
@@ -412,7 +412,7 @@ function addProjectSelection(files: File[]) {
 async function processHomeSelectedFiles(selectedInput: File[]) {
   if (!selectedInput.length) return;
   try {
-    const selected = selectedInput.some(file => /\\.zip$/i.test(file.name)) ? await expandSpineZipArchives(selectedInput) : selectedInput;
+    const selected = selectedInput.some(isSpineZipArchive) ? await expandSpineZipArchives(selectedInput) : selectedInput;
     if (!selected.length) return;
     if (selected.some(isSpineProjectFile) || pendingProjectFile || pendingProjectImages.length ||
         selected.some(file => isSpineImageFile(file) && /(^|\/)images\//i.test(projectFilePath(file).replace(/\\/g, "/")))) {
