@@ -23,6 +23,8 @@ jobs:
     timeout-minutes: 12
     env:
       SITE: https://spine-link.vercel.app
+      PREVIEW_PATH: /p/Spine-animation-2026-11-18T16-53-44-355Z
+      PREVIEW_ANIMATION: __SPINE_AUTO__
     steps:
       - uses: actions/checkout@v7
       - name: Install dependencies
