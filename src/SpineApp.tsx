@@ -4453,7 +4453,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (!preparedSpine || isInteractivePlayerTarget(event.target)) return;
+      if (!preparedSpine || isInteractivePlayerTarget(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;
       const key = event.key.toLowerCase();
       if (key === "+" || key === "=") {
         event.preventDefault();
