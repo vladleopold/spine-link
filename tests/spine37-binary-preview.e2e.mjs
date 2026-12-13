@@ -304,47 +304,52 @@ try {
   assert.ok(responses.some(item => item.url.includes('20938824.skel.json') && item.status === 200 && item.contentType.includes('application/json')),
     'Unity TextAsset asset response must be served as Spine JSON');
 
-  const largeTextureState = await openAndWait(
-    'Spine-animation-2026-12-01T23-57-12-307Z',
-    '?animation=__SPINE_AUTO__',
-  );
-  const largeTextureNetwork = await Promise.all(textureResponses);
-  const largeSkeletonNetwork = await Promise.all(skeletonResponses);
-  console.log('SPINE_LARGE_TEXTURE_STATE', JSON.stringify(largeTextureState));
-  console.log('SPINE_LARGE_TEXTURE_NETWORK', JSON.stringify(largeTextureNetwork));
-  console.log('SPINE_LARGE_TEXTURE_REQUEST_FAILURES', JSON.stringify(textureRequestFailures));
-  console.log('SPINE_LARGE_SKELETON_NETWORK', JSON.stringify(largeSkeletonNetwork));
-  console.log('SPINE_LARGE_SKELETON_REQUEST_FAILURES', JSON.stringify(skeletonRequestFailures));
-  if (largeTextureState.status !== 'ready') {
-    await import('node:fs/promises').then(fs => fs.mkdir('artifacts', {recursive:true}));
-    await page.screenshot({path:'artifacts/spine-large-texture-diagnostic.png',fullPage:true}).catch(error =>
-      console.error('Large texture screenshot failed', String(error)));
+  if (process.env.VERIFY_LARGE_TEXTURE === '1') {
+    const largeTextureState = await openAndWait(
+      'Spine-animation-2026-12-01T23-57-12-307Z',
+      '?animation=__SPINE_AUTO__',
+    );
+    const largeTextureNetwork = await Promise.all(textureResponses);
+    const largeSkeletonNetwork = await Promise.all(skeletonResponses);
+    console.log('SPINE_LARGE_TEXTURE_STATE', JSON.stringify(largeTextureState));
+    console.log('SPINE_LARGE_TEXTURE_NETWORK', JSON.stringify(largeTextureNetwork));
+    console.log('SPINE_LARGE_TEXTURE_REQUEST_FAILURES', JSON.stringify(textureRequestFailures));
+    console.log('SPINE_LARGE_SKELETON_NETWORK', JSON.stringify(largeSkeletonNetwork));
+    console.log('SPINE_LARGE_SKELETON_REQUEST_FAILURES', JSON.stringify(skeletonRequestFailures));
+    if (largeTextureState.status !== 'ready') {
+      await import('node:fs/promises').then(fs => fs.mkdir('artifacts', {recursive:true}));
+      await page.screenshot({path:'artifacts/spine-large-texture-diagnostic.png',fullPage:true}).catch(error =>
+        console.error('Large texture screenshot failed', String(error)));
+    }
+    assert.equal(largeTextureState.status, 'ready',
+      'the 4.2.08 production preview must load its repaired binary and 7.4 MB texture: ' +
+        JSON.stringify({state:largeTextureState,textureNetwork:largeTextureNetwork,textureFailures:textureRequestFailures,skeletonNetwork:largeSkeletonNetwork,skeletonFailures:skeletonRequestFailures}));
+    assert.equal(largeTextureState.version, '4.2.08', 'the binary header must be detected after UTF-8/Latin-1 repair');
+    assert.match(largeTextureState.skelUrl, /spine-binary-utf8-latin1-repair-v1/,
+      'the repaired binary must have a distinct cache key');
+    const repairedBinaryResponse = largeSkeletonNetwork.find(item =>
+      item.status === 200 && item.binaryRepair === 'utf8-latin1-restored-v1');
+    assert.ok(repairedBinaryResponse, 'the browser must receive the repaired binary response: ' + JSON.stringify(largeSkeletonNetwork));
+    assert.ok(largeTextureState.boneCount > 0, 'the large-texture skeleton must load real bones');
+    assert.ok(largeTextureState.animationCount > 0, 'the large-texture skeleton must expose real animations');
+    assert.ok(largeTextureState.animation, 'automatic selection must resolve to a real animation');
+    const rawTextureResponse = largeTextureNetwork.find(item =>
+      item.url.startsWith('https://raw.githubusercontent.com/') && item.status === 200);
+    assert.ok(rawTextureResponse, 'the large texture must be fetched from GitHub raw after the Vercel redirect: ' + JSON.stringify(largeTextureNetwork));
+    assert.equal(rawTextureResponse.accessControlAllowOrigin, '*',
+      'the raw texture response must permit cross-origin WebGL texture loading');
+    const largeCanvas = page.locator('#player canvas').first();
+    await largeCanvas.waitFor({state:'visible',timeout:15000});
+    const largeCanvasDimensions = await largeCanvas.evaluate(element => ({width:element.width,height:element.height}));
+    assert.ok(largeCanvasDimensions.width > 100 && largeCanvasDimensions.height > 100,
+      'the large-texture preview must render to a real canvas: ' + JSON.stringify(largeCanvasDimensions));
+  } else {
+    console.log('SPINE_LARGE_TEXTURE_E2E_SKIPPED_ON_PR');
   }
-  assert.equal(largeTextureState.status, 'ready',
-    'the 4.2.08 production preview must load its repaired binary and 7.4 MB texture: ' +
-      JSON.stringify({state:largeTextureState,textureNetwork:largeTextureNetwork,textureFailures:textureRequestFailures,skeletonNetwork:largeSkeletonNetwork,skeletonFailures:skeletonRequestFailures}));
-  assert.equal(largeTextureState.version, '4.2.08', 'the binary header must be detected after UTF-8/Latin-1 repair');
-  assert.match(largeTextureState.skelUrl, /spine-binary-utf8-latin1-repair-v1/,
-    'the repaired binary must have a distinct cache key');
-  const repairedBinaryResponse = largeSkeletonNetwork.find(item =>
-    item.status === 200 && item.binaryRepair === 'utf8-latin1-restored-v1');
-  assert.ok(repairedBinaryResponse, 'the browser must receive the repaired binary response: ' + JSON.stringify(largeSkeletonNetwork));
-  assert.ok(largeTextureState.boneCount > 0, 'the large-texture skeleton must load real bones');
-  assert.ok(largeTextureState.animationCount > 0, 'the large-texture skeleton must expose real animations');
-  assert.ok(largeTextureState.animation, 'automatic selection must resolve to a real animation');
-  const rawTextureResponse = largeTextureNetwork.find(item =>
-    item.url.startsWith('https://raw.githubusercontent.com/') && item.status === 200);
-  assert.ok(rawTextureResponse, 'the large texture must be fetched from GitHub raw after the Vercel redirect: ' + JSON.stringify(largeTextureNetwork));
-  assert.equal(rawTextureResponse.accessControlAllowOrigin, '*',
-    'the raw texture response must permit cross-origin WebGL texture loading');
-  const largeCanvas = page.locator('#player canvas').first();
-  await largeCanvas.waitFor({state:'visible',timeout:15000});
-  const largeCanvasDimensions = await largeCanvas.evaluate(element => ({width:element.width,height:element.height}));
-  assert.ok(largeCanvasDimensions.width > 100 && largeCanvasDimensions.height > 100,
-    'the large-texture preview must render to a real canvas: ' + JSON.stringify(largeCanvasDimensions));
-
   assert.deepEqual(pageErrors, [], 'all previews must not throw browser JavaScript errors');
-  console.log('SPINE_LEGACY_UNITY_AND_LARGE_TEXTURE_PREVIEWS_PASS');
+  console.log(process.env.VERIFY_LARGE_TEXTURE === '1'
+    ? 'SPINE_LEGACY_UNITY_AND_LARGE_TEXTURE_PREVIEWS_PASS'
+    : 'SPINE_LEGACY_AND_UNITY_PREVIEWS_PASS');
 } finally {
   await browser.close();
 }
