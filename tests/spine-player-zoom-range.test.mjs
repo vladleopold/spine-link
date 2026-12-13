@@ -51,6 +51,10 @@ test('Spine player supports pointer-aware smart zoom from 10% through 1000%', ()
   assert.ok(preview.includes('const anchorX = viewport.x + viewport.width * focusX'), 'public preview must retain the world point beneath the cursor');
   assert.ok(preview.includes('x: anchorX - width * focusX'), 'public preview must keep the cursor anchor fixed while zooming');
   assert.ok(preview.includes('zoomFocusAt(event.clientX, event.clientY)'), 'mouse-wheel zoom must focus on the cursor');
+  assert.ok(preview.includes('if (viewportManuallyAdjusted || healAttempts >= 3) return;'), 'delayed self-healing must not override a user zoom or pan');
+  assert.ok(preview.includes('function resetHealAttempts() { healAttempts = 0; viewportManuallyAdjusted = false; }'), 'switching animations must re-enable smart auto-fit');
+  assert.ok(preview.includes('viewportManuallyAdjusted = true;\n        applyZoom(currentZoom.value * factor'), 'mouse-wheel interaction must protect the user's viewport');
+  assert.ok(preview.includes('viewportManuallyAdjusted = true;\n           applyZoom(currentZoom.value * (nextDistance'), 'pinch interaction must protect the user's viewport');
   assert.ok(preview.includes('const firstTouch = event.touches.item(0)'), 'pinch zoom must use the midpoint between fingers');
   assert.ok(preview.includes('function fitViewportToMeasuredBounds(targetPlayer, bounds)'), 'public preview must fit the viewport to measured animation bounds');
   assert.ok(preview.includes('const aspect = canvasWidth > 0 && canvasHeight > 0'), 'public preview must preserve the real canvas aspect ratio');
