@@ -266,6 +266,154 @@ jobs:
               assert.equal(info.status, 'ready', 'Spine Runtime did not become ready: ' + JSON.stringify(info));
               assert.equal(info.animation, 'blow_loop_landscape',
                 'Requested initial Spine animation did not start: ' + JSON.stringify(info));
+              // Exercise the real production zoom handlers against the live Spine runtime.
+              // This page is read-only; metrics are intercepted and no upload/publish action runs.
+              const zoomInteraction = await page.evaluate(async () => {
+                const waitFrames = () => new Promise(resolve =>
+                  requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                const readViewport = () => {
+                  const v = player?.currentViewport;
+                  if (!v) throw new Error('Spine currentViewport is unavailable');
+                  return {x:v.x, y:v.y, width:v.width, height:v.height};
+                };
+                if (!player || !playerElement || !baseViewport.value) {
+                  throw new Error('Spine zoom runtime state is unavailable');
+                }
+                const bounds = playerElement.getBoundingClientRect();
+                const clientX = bounds.left + bounds.width * 0.29;
+                const clientY = bounds.top + bounds.height * 0.36;
+                const focus = {
+                  x:(clientX-bounds.left)/Math.max(1,bounds.width),
+                  y:(clientY-bounds.top)/Math.max(1,bounds.height),
+                };
+                const initialZoom = currentZoom.value;
+                const beforeWheel = readViewport();
+                const anchorBefore = {
+                  x:beforeWheel.x+beforeWheel.width*focus.x,
+                  y:beforeWheel.y+beforeWheel.height*(1-focus.y),
+                };
+                playerElement.dispatchEvent(new WheelEvent('wheel',{
+                  deltaY:-80, deltaMode:WheelEvent.DOM_DELTA_PIXEL,
+                  clientX, clientY, bubbles:true, cancelable:true,
+                }));
+                await waitFrames();
+                const afterWheel = readViewport();
+                const firstWheelZoom = currentZoom.value;
+                const anchorAfter = {
+                  x:afterWheel.x+afterWheel.width*focus.x,
+                  y:afterWheel.y+afterWheel.height*(1-focus.y),
+                };
+                const wheelAnchorError = Math.hypot(
+                  anchorAfter.x-anchorBefore.x, anchorAfter.y-anchorBefore.y,
+                );
+
+                let maxSteps = 0;
+                while (currentZoom.value < 9.999 && maxSteps < 20) {
+                  playerElement.dispatchEvent(new WheelEvent('wheel',{
+                    deltaY:-240, deltaMode:WheelEvent.DOM_DELTA_PIXEL,
+                    clientX, clientY, bubbles:true, cancelable:true,
+                  }));
+                  await waitFrames();
+                  maxSteps++;
+                }
+                const maxZoom = currentZoom.value;
+
+                const beforePan = readViewport();
+                playerElement.dispatchEvent(new MouseEvent('mousedown',{
+                  button:0, clientX, clientY, bubbles:true, cancelable:true,
+                }));
+                window.dispatchEvent(new MouseEvent('mousemove',{
+                  clientX:clientX+48, clientY:clientY+27, bubbles:true, cancelable:true,
+                }));
+                window.dispatchEvent(new MouseEvent('mouseup',{
+                  button:0, clientX:clientX+48, clientY:clientY+27, bubbles:true, cancelable:true,
+                }));
+                await waitFrames();
+                const afterPan = readViewport();
+
+                let minSteps = 0;
+                while (currentZoom.value > 0.1001 && minSteps < 30) {
+                  playerElement.dispatchEvent(new WheelEvent('wheel',{
+                    deltaY:240, deltaMode:WheelEvent.DOM_DELTA_PIXEL,
+                    clientX, clientY, bubbles:true, cancelable:true,
+                  }));
+                  await waitFrames();
+                  minSteps++;
+                }
+                const minZoom = currentZoom.value;
+
+                // Pinch at an off-centre midpoint and assert the same world point stays anchored.
+                const touchStart = [
+                  {identifier:31,x:bounds.left+bounds.width*0.32,y:bounds.top+bounds.height*0.42},
+                  {identifier:32,x:bounds.left+bounds.width*0.42,y:bounds.top+bounds.height*0.42},
+                ];
+                const touchEnd = [
+                  {identifier:31,x:bounds.left+bounds.width*0.27,y:bounds.top+bounds.height*0.42},
+                  {identifier:32,x:bounds.left+bounds.width*0.47,y:bounds.top+bounds.height*0.42},
+                ];
+                const dispatchTouches = (type, points, ended=false) => {
+                  const touches = points.map(p => new Touch({
+                    identifier:p.identifier, target:playerElement,
+                    clientX:p.x, clientY:p.y, screenX:p.x, screenY:p.y,
+                  }));
+                  playerElement.dispatchEvent(new TouchEvent(type,{
+                    touches:ended?[]:touches,
+                    targetTouches:ended?[]:touches,
+                    changedTouches:touches,
+                    bubbles:true, cancelable:true,
+                  }));
+                };
+                const pinchMidpoint = {
+                  x:(touchStart[0].x+touchStart[1].x)/2,
+                  y:(touchStart[0].y+touchStart[1].y)/2,
+                };
+                const pinchBounds = playerElement.getBoundingClientRect();
+                const pinchFocus = {
+                  x:(pinchMidpoint.x-pinchBounds.left)/pinchBounds.width,
+                  y:(pinchMidpoint.y-pinchBounds.top)/pinchBounds.height,
+                };
+                const beforePinch = readViewport();
+                const pinchAnchorBefore = {
+                  x:beforePinch.x+beforePinch.width*pinchFocus.x,
+                  y:beforePinch.y+beforePinch.height*(1-pinchFocus.y),
+                };
+                dispatchTouches('touchstart',touchStart);
+                dispatchTouches('touchmove',touchEnd);
+                await waitFrames();
+                const afterPinch = readViewport();
+                const pinchAnchorAfter = {
+                  x:afterPinch.x+afterPinch.width*pinchFocus.x,
+                  y:afterPinch.y+afterPinch.height*(1-pinchFocus.y),
+                };
+                const pinchAnchorError = Math.hypot(
+                  pinchAnchorAfter.x-pinchAnchorBefore.x,
+                  pinchAnchorAfter.y-pinchAnchorBefore.y,
+                );
+                dispatchTouches('touchend',touchEnd,true);
+
+                return {
+                  initialZoom, firstWheelZoom, wheelAnchorError, maxZoom,
+                  panDelta:{x:afterPan.x-beforePan.x,y:afterPan.y-beforePan.y},
+                  minZoom, pinchZoom:currentZoom.value, pinchAnchorError,
+                  maxSteps, minSteps,
+                };
+              });
+              assert.ok(zoomInteraction.firstWheelZoom > zoomInteraction.initialZoom,
+                'Mouse wheel did not zoom in: ' + JSON.stringify(zoomInteraction));
+              assert.ok(zoomInteraction.wheelAnchorError < 0.000001,
+                'Mouse-wheel zoom moved the point beneath the cursor: ' + JSON.stringify(zoomInteraction));
+              assert.ok(zoomInteraction.maxZoom >= 9.999 && zoomInteraction.maxZoom <= 10,
+                'Zoom must reach but never exceed 1000%: ' + JSON.stringify(zoomInteraction));
+              assert.ok(Math.abs(zoomInteraction.panDelta.x) > 0.000001 ||
+                Math.abs(zoomInteraction.panDelta.y) > 0.000001,
+                'Mouse drag did not pan the Spine viewport: ' + JSON.stringify(zoomInteraction));
+              assert.ok(zoomInteraction.minZoom >= 0.1 && zoomInteraction.minZoom <= 0.1001,
+                'Zoom must stop at 10%: ' + JSON.stringify(zoomInteraction));
+              assert.ok(zoomInteraction.pinchZoom > zoomInteraction.minZoom,
+                'Two-finger pinch did not zoom in: ' + JSON.stringify(zoomInteraction));
+              assert.ok(zoomInteraction.pinchAnchorError < 0.000001,
+                'Pinch zoom moved the point beneath the finger midpoint: ' + JSON.stringify(zoomInteraction));
+              console.log('PASS LIVE SMART ZOOM / PAN / PINCH', JSON.stringify(zoomInteraction));
               // Long animation lists scroll internally, while all subsequent
               // sidebar cards stay below them; cover the >1000px breakpoint.
               for (const width of [1200, 1001]) {
