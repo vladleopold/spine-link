@@ -4365,8 +4365,13 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
       changeZoom(zoomRef.current * factor, focus);
     };
 
+    const isInteractivePlayerTarget = (target: EventTarget | null) =>
+      target instanceof Element && Boolean(target.closest(
+        "button, input, select, textarea, a, [contenteditable='true'], .spine-player-controls, .link-ready-banner, .zoom-panel, .tree-drawer",
+      ));
+
     const handleTouchStart = (event: TouchEvent) => {
-      if (!preparedSpine) return;
+      if (!preparedSpine || isInteractivePlayerTarget(event.target)) return;
       if (event.touches.length === 2) {
         pinchDistanceRef.current = distanceBetweenTouches(event.touches);
       } else if (event.touches.length === 1) {
@@ -4415,7 +4420,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
     };
 
     const handleMouseDown = (event: MouseEvent) => {
-      if (!preparedSpine) return;
+      if (!preparedSpine || isInteractivePlayerTarget(event.target)) return;
       if (event.button !== 0) return;
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -4423,7 +4428,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
     };
 
     const handlePreviewClick = (event: MouseEvent) => {
-      if (!preparedSpine || (event.target as Element | null)?.closest(".spine-player-controls, .link-ready-banner")) return;
+      if (!preparedSpine || isInteractivePlayerTarget(event.target)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       if (event.type === "click" && event.button === 2) togglePreviewPlayback();
@@ -4446,6 +4451,32 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
       panPositionRef.current = null;
     };
 
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (!preparedSpine || isInteractivePlayerTarget(event.target)) return;
+      const key = event.key.toLowerCase();
+      if (key === "+" || key === "=") {
+        event.preventDefault();
+        changeZoom(zoomRef.current * 1.15);
+      } else if (key === "-" || key === "_") {
+        event.preventDefault();
+        changeZoom(zoomRef.current / 1.15);
+      } else if (key === "0" || key === "c") {
+        event.preventDefault();
+        centerPlayerView();
+      } else if (key === "f") {
+        event.preventDefault();
+        fitPlayerToAnimation();
+      } else if (key === "arrowleft" || key === "arrowright" || key === "arrowup" || key === "arrowdown") {
+        event.preventDefault();
+        const panStep = event.shiftKey ? 100 : 40;
+        panPlayerByPixels(
+          key === "arrowleft" ? panStep : key === "arrowright" ? -panStep : 0,
+          key === "arrowup" ? -panStep : key === "arrowdown" ? panStep : 0,
+        );
+      }
+    };
+
+    panel.addEventListener("keydown", handleKeyDown);
     panel.addEventListener("wheel", handleWheel, { passive: false });
     panel.addEventListener("contextmenu", handleContextMenu, true);
     panel.addEventListener("mousedown", handleMouseDown, true);
@@ -4459,6 +4490,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
     panel.addEventListener("touchcancel", handleTouchEnd);
 
     return () => {
+      panel.removeEventListener("keydown", handleKeyDown);
       panel.removeEventListener("wheel", handleWheel);
       panel.removeEventListener("contextmenu", handleContextMenu, true);
       panel.removeEventListener("mousedown", handleMouseDown, true);
@@ -4471,7 +4503,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
       panel.removeEventListener("touchend", handleTouchEnd);
       panel.removeEventListener("touchcancel", handleTouchEnd);
     };
-  }, [changeZoom, panPlayerByPixels, preparedSpine, togglePreviewPlayback]);
+  }, [centerPlayerView, changeZoom, fitPlayerToAnimation, panPlayerByPixels, preparedSpine, togglePreviewPlayback]);
 
   const selectSpineSet = (label: string) => {
     const nextSpine = spineOptions.find((option) => option.label === label);
@@ -6067,7 +6099,12 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
         )}
 
         <div className="stage">
-          <div className={isHomeDropOnly ? "home-drop-panel" : `preview-panel ${extraSpineSets.length ? "has-multiple-players" : ""}`} ref={previewPanelRef}>
+          <div
+            className={isHomeDropOnly ? "home-drop-panel" : `preview-panel ${extraSpineSets.length ? "has-multiple-players" : ""}`}
+            ref={previewPanelRef}
+            tabIndex={0}
+            aria-label="Spine preview. Keyboard shortcuts: plus and minus to zoom, C or 0 to center, F to fit, arrow keys to pan."
+          >
             {!preparedSpine && !isEditPage && !isLibraryOpen && !isUploadModalOpen && (
               <>
                 <label
