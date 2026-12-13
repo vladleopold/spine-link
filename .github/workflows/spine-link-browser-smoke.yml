@@ -635,6 +635,7 @@ jobs:
                 {label:'Spine 4.0.58 restored archive', id:'276-Spine-2014--2026-10-24T21-46-51-258Z', animation:'idle'},
                 {label:'Spine 4.1.24', id:'wolf-2026-11-20T05-12-56-813Z', animation:'blow_loop_landscape'},
                 {label:'Spine 4.1 provenance restored', id:'wolf-2026-11-17T07-14-36-248Z', animation:'blow_in_landscape'},
+                {label:'Spine 4.1.11 binary populated-skin fallback', id:'Spine-animation-2026-11-18T16-53-44-355Z', animation:'__SPINE_AUTO__', expectPopulatedSkin:true},
                 {label:'Spine 4.2.0 dryad diagnostic', id:'dryad-2026-09-30T21-54-03-321Z', animation:'walk'},
               ];
               for (const sample of playbackCases) {
@@ -667,11 +668,12 @@ jobs:
                   }
                 });
                 try {
-                  const playbackResponse = await gotoWithRetry(playbackPage, site + '/p/' + sample.id, {
+                  const playbackUrl = site + '/p/' + sample.id +
+                    (sample.animation ? '?animation=' + encodeURIComponent(sample.animation) : '');
+                  const playbackResponse = await gotoWithRetry(playbackPage, playbackUrl, {
                     waitUntil:'domcontentloaded', timeout:60000,
                   });
                   assert.equal(playbackResponse?.status(), 200, sample.label + ' preview HTTP status');
-                  const playbackUrl = site + '/p/' + sample.id;
                   let assetDiagnostic = null;
                   let reachedTerminalState = false;
                   for (let attempt = 1; attempt <= 3; attempt++) {
@@ -752,6 +754,8 @@ jobs:
                     detail: document.querySelector('#player')?.dataset.previewErrorDetail || '',
                     runtimeText: document.querySelector('#player')?.innerText || '',
                     animationCount: document.querySelectorAll('#animation-menu button').length,
+                    animation: document.querySelector('#player')?.dataset.previewAnimation || '',
+                    skinFallback: document.querySelector('#player')?.dataset.previewSkinFallback || '',
                   }));
                   if (!reachedTerminalState) {
                     failures.push(sample.label + ' Runtime stayed in loading state: ' +
@@ -763,7 +767,13 @@ jobs:
                       beforeSelection,assetDiagnostic,playbackConsoleErrors,playbackMissingAssets,playbackErrors,
                     }));
                   assert.ok(beforeSelection.animationCount > 0,
-                    sample.label + ' must expose its indexed animation list');
+                    sample.label + ' must expose its runtime animation list');
+                  if (sample.expectPopulatedSkin) {
+                    assert.equal(beforeSelection.skinFallback, 'populated-runtime-skin',
+                      sample.label + ' must select a populated runtime skin: ' + JSON.stringify(beforeSelection));
+                    assert.ok(beforeSelection.animation,
+                      sample.label + ' must auto-select a real runtime animation: ' + JSON.stringify(beforeSelection));
+                  }
                   if (sample.id === 'rabbit-2026-11-23T21-16-31-801Z') {
                     const runtimeUrls = await playbackPage.evaluate(() =>
                       performance.getEntriesByType('resource').map(item => item.name)
@@ -777,17 +787,20 @@ jobs:
                     assert.ok(runtimeUrls.some(url => url.includes('/vendor-spine-player-3.8.js')),
                       'Rabbit must load the same-origin Spine 3.8 runtime, got: ' + JSON.stringify(runtimeUrls));
                   }
+                  const selectedAnimation = sample.animation === '__SPINE_AUTO__'
+                    ? beforeSelection.animation
+                    : sample.animation;
                   const clicked = await playbackPage.evaluate(name => {
                     const button = Array.from(document.querySelectorAll('#animation-menu button'))
                       .find(item => item.textContent.trim() === name);
                     if (!button) return false;
                     button.click();
                     return true;
-                  }, sample.animation);
-                  assert.equal(clicked, true, sample.label + ' missing exact animation ' + sample.animation);
+                  }, selectedAnimation);
+                  assert.equal(clicked, true, sample.label + ' missing runtime animation ' + selectedAnimation);
                   await playbackPage.waitForFunction(name =>
                     document.querySelector('#player')?.dataset.previewAnimation === name,
-                    sample.animation, {timeout:15000});
+                    selectedAnimation, {timeout:15000});
                   if (sample.id === 'rabbit-2026-11-23T21-16-31-801Z') {
                     // Regression guard for the legacy Spine 3.8 runtime: the
                     // player has no setViewport method, so small content must
