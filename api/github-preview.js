@@ -3494,7 +3494,9 @@ async function createDynamicPreview(settings, uploadPath, origin, knownEntryReco
       skeletonVersion,
       runtimeVersionOverride,
       textures: textureUrls,
-      skin: preferredSkinName(skinNames),
+      skin: typeof entry?.previewSkin === 'string' && entry.previewSkin.trim()
+        ? entry.previewSkin.trim()
+        : preferredSkinName(skinNames),
       premultipliedAlpha: hasPremultipliedAlpha(atlasText),
       viewport: entry?.layout && Number.isFinite(Number(entry.layout.width)) && Number(entry.layout.width) > 0
         ? {

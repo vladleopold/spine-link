@@ -706,6 +706,27 @@ html, body { width: 100%; height: 100%; background: #050607; overflow: hidden; }
     success: function (p) {
       player = p;
       window.__player = p;
+      // Binary .skel files expose their skins only after the pinned runtime parses them.
+      window.__skinNames = function () {
+        try {
+          return (player && player.skeletonData && Array.isArray(player.skeletonData.skins)
+            ? player.skeletonData.skins
+            : []).map(function (skin) { return skin && skin.name ? skin.name : ''; }).filter(Boolean);
+        } catch (e) { return []; }
+      };
+      window.__selectSkin = function (name) {
+        try {
+          var data = player && player.skeletonData;
+          var skeleton = player && player.skeleton;
+          var skin = data && Array.isArray(data.skins)
+            ? data.skins.find(function (candidate) { return candidate && candidate.name === name; })
+            : null;
+          if (!skin || !skeleton || typeof skeleton.setSkin !== 'function') return false;
+          skeleton.setSkin(skin);
+          if (typeof skeleton.setSlotsToSetupPose === 'function') skeleton.setSlotsToSetupPose();
+          return true;
+        } catch (e) { return false; }
+      };
       window.__ready = true;
       window.__canvasWidth = player.canvas ? player.canvas.width : 0;
       window.__canvasHeight = player.canvas ? player.canvas.height : 0;
@@ -915,11 +936,35 @@ try {
     }
     canvasWidth = canvasSize[0] || videoWidth;
     canvasHeight = canvasSize[1] || videoHeight;
-    const framePeak = await page.evaluate(() => (typeof window.__framePeak === 'function' ? window.__framePeak() : -1));
-    console.error(`Skin ${label}: frame peak=${framePeak}, canvas=${canvasWidth}x${canvasHeight}, duration=${animDuration}s`);
+    let framePeak = await page.evaluate(() => (typeof window.__framePeak === 'function' ? window.__framePeak() : -1));
+    let selectedSkinLabel = label;
+    // Keep the default skin when it renders. For binary skeletons, enumerate
+    // skins from the already-loaded runtime and select only a candidate that
+    // produces visible pixels; never guess from filenames or atlas regions.
     if (framePeak < FRAME_PEAK_MIN) {
-      lastCaptureError = 'DEFAULT_SKIN_NO_VISIBLE_CONTENT';
-      console.error('Capture blocked: the selected animation produced no visible content with the runtime default skin.');
+      const availableSkinNames = await page.evaluate(() =>
+        typeof window.__skinNames === 'function' ? window.__skinNames() : []
+      );
+      console.error(`Default skin is invisible; runtime skins: ${availableSkinNames.join(', ') || '(none)'}`);
+      for (const candidateSkin of availableSkinNames.filter((name) => name && name !== 'default')) {
+        const selected = await page.evaluate((name) =>
+          typeof window.__selectSkin === 'function' && window.__selectSkin(name), candidateSkin
+        );
+        if (!selected) continue;
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        framePeak = await page.evaluate(() => (typeof window.__framePeak === 'function' ? window.__framePeak() : -1));
+        console.error(`Skin '${candidateSkin}': frame peak=${framePeak}`);
+        if (framePeak >= FRAME_PEAK_MIN) {
+          chosenSkin = candidateSkin;
+          selectedSkinLabel = `'${candidateSkin}'`;
+          break;
+        }
+      }
+    }
+    console.error(`Skin ${selectedSkinLabel}: frame peak=${framePeak}, canvas=${canvasWidth}x${canvasHeight}, duration=${animDuration}s`);
+    if (framePeak < FRAME_PEAK_MIN) {
+      lastCaptureError = 'NO_VISIBLE_CONTENT_IN_AVAILABLE_SKINS';
+      console.error('Capture blocked: neither the default skin nor any runtime-discovered named skin produced visible content.');
       break;
     }
 
@@ -949,8 +994,8 @@ try {
       console.error(`Capture with skin ${label} failed: ${lastCaptureError}`);
       break;
     }
-    chosenSkin = skin;
-    console.error(`Capture skin: ${label} (peak ${framePeak})`);
+    if (chosenSkin === null) chosenSkin = skin;
+    console.error(`Capture skin: ${chosenSkin === null ? 'default' : chosenSkin} (peak ${framePeak})`);
     break;
   }
 
