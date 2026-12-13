@@ -211,10 +211,9 @@ try {
       x: (touchStart[0].x + touchStart[1].x) / 2,
       y: (touchStart[0].y + touchStart[1].y) / 2,
     };
-    const pinchFocus = {
-      x: (midpoint.x - bounds.left) / Math.max(1, bounds.width),
-      y: (midpoint.y - bounds.top) / Math.max(1, bounds.height),
-    };
+    // Match the production player's canvas-relative focus mapping; the outer
+    // #player wrapper can include padding and is not the viewport coordinate space.
+    const pinchFocus = window.__spineZoomSmoke.focusAt(midpoint.x, midpoint.y);
     const beforePinch = readState().viewport;
     const pinchAnchorBefore = {
       x: beforePinch.x + beforePinch.width * pinchFocus.x,
@@ -232,6 +231,13 @@ try {
       pinchAnchorAfter.x - pinchAnchorBefore.x,
       pinchAnchorAfter.y - pinchAnchorBefore.y,
     );
+    // Compare anchoring in visible pixels instead of absolute world units:
+    // large Spine scenes can have very large world coordinates, where harmless
+    // float rounding looks numerically large but is far below a screen pixel.
+    const pinchAnchorErrorPixels = Math.hypot(
+      (pinchAnchorAfter.x - pinchAnchorBefore.x) / Math.max(0.0001, beforePinch.width) * bounds.width,
+      (pinchAnchorAfter.y - pinchAnchorBefore.y) / Math.max(0.0001, beforePinch.height) * bounds.height,
+    );
     dispatchTouches("touchend", touchEnd, true);
 
     return {
@@ -246,6 +252,7 @@ try {
       minZoom,
       pinchZoom: afterPinch.zoom,
       pinchAnchorError,
+      pinchAnchorErrorPixels,
       maxSteps,
       minSteps,
     };
@@ -263,8 +270,8 @@ try {
     "Zoom must stop at 10%: " + JSON.stringify(result));
   assert.ok(result.pinchZoom > result.minZoom,
     "Two-finger pinch must zoom in: " + JSON.stringify(result));
-  assert.ok(result.pinchAnchorError < 0.0001,
-    "Pinch zoom must keep the point beneath the finger midpoint fixed: " + JSON.stringify(result));
+  assert.ok(result.pinchAnchorErrorPixels < 0.5,
+    "Pinch zoom must keep the point beneath the finger midpoint within half a screen pixel: " + JSON.stringify(result));
   assert.deepEqual(pageErrors, [], "Production preview JavaScript errors");
 
   console.log("PASS PRODUCTION SMART ZOOM / PAN / PINCH", JSON.stringify({ info, result }));
