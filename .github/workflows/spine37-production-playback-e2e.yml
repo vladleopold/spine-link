@@ -10,6 +10,8 @@ on:
     branches: [main]
     paths:
       - 'api/github-preview.js'
+      - 'api/github-asset.js'
+      - 'lib/spine-binary-encoding.js'
       - 'lib/spine-binary-conversion.js'
       - 'lib/spine37-runtime-control.js'
       - 'package.json'
@@ -32,6 +34,7 @@ jobs:
     env:
       SITE: https://spine-link.vercel.app
       GITHUB_TOKEN: ${{ github.token }}
+      VERIFY_LARGE_TEXTURE: ${{ github.event_name == 'push' && '1' || '0' }}
     steps:
       - uses: actions/checkout@v7
       - name: Install browser tooling
