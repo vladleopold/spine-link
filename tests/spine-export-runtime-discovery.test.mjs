@@ -4,6 +4,7 @@ import fs from 'node:fs';
 
 const exporter = fs.readFileSync(new URL('../scripts/spine-export-webm.mjs', import.meta.url), 'utf8');
 const workflow = fs.readFileSync(new URL('../.github/workflows/spine-export-webm.yml', import.meta.url), 'utf8');
+const previewApi = fs.readFileSync(new URL('../api/github-preview.js', import.meta.url), 'utf8');
 
 test('binary skeleton without indexed tracks discovers names using the pinned runtime before selection', () => {
   const warmup = exporter.indexOf('async function warmUpAnimations()');
@@ -27,4 +28,11 @@ test('binary preview recovers a visible named skin from the loaded runtime befor
   assert.match(exporter, /availableSkinNames/);
   assert.match(exporter, /chosenSkin = candidateSkin/);
   assert.doesNotMatch(exporter, /const skinCandidates = \[null\];[\s\S]{0,1200}if \(framePeak < FRAME_PEAK_MIN\)[\s\S]{0,180}break;/);
+});
+
+
+test('published runtime-selected skin is reused by the interactive player', () => {
+  assert.match(workflow, /previewSkin: videoMeta\.skin/);
+  assert.match(previewApi, /entry\?\.previewSkin/);
+  assert.match(previewApi, /skin:.*previewSkin/);
 });
