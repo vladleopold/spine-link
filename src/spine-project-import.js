@@ -67,10 +67,10 @@ export function mergeSpineProjectSelection(currentProject, currentImages, incomi
   const resetImages = Boolean(projects.length && currentProject && projects[0] !== currentProject);
   const merged = new Map();
   for (const image of resetImages ? [] : (currentImages || [])) {
-    merged.set(projectFilePath(image).replace(/\\\\/g, "/").toLowerCase(), image);
+    merged.set(projectFilePath(image).replace(/\\/g, "/").toLowerCase(), image);
   }
   for (const image of Array.from(incomingFiles || []).filter(isSpineImageFile)) {
-    const key = projectFilePath(image).replace(/\\\\/g, "/").toLowerCase();
+    const key = projectFilePath(image).replace(/\\/g, "/").toLowerCase();
     if (merged.has(key)) {
       return { projectFile: nextProject, images: [...merged.values()], ready: false,
         error: "Duplicate texture path: " + normalizeProjectPath(image) };
