@@ -2781,7 +2781,13 @@ const pinchDistance = { value: null };
       }
       playerElement.addEventListener("wheel", (event) => {
         event.preventDefault();
-        const factor = Math.exp(-event.deltaY * (event.ctrlKey || event.metaKey ? 0.0025 : 0.0015));
+        const rawDeltaY = event.deltaMode === WheelEvent.DOM_DELTA_LINE
+          ? event.deltaY * 16
+          : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+            ? event.deltaY * Math.max(1, playerElement.clientHeight)
+            : event.deltaY;
+        const normalizedDeltaY = Math.min(240, Math.max(-240, rawDeltaY));
+        const factor = Math.exp(-normalizedDeltaY * (event.ctrlKey || event.metaKey ? 0.0025 : 0.0015));
         applyZoom(currentZoom.value * factor, zoomFocusAt(event.clientX, event.clientY));
       }, { passive: false });
 playerElement.addEventListener("touchstart", (event) => {
