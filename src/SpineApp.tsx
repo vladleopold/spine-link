@@ -2833,6 +2833,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
   const googleTokenClientRef = useRef<GoogleTokenClient | null>(null);
   const silentGoogleRefreshRef = useRef(false);
   const baseViewportRef = useRef<PlayerViewport | null>(null);
+  const fitViewportRef = useRef<PlayerViewport | null>(null);
   const playerCanvasSizeRef = useRef({ width: 1, height: 1 });
   const pinchDistanceRef = useRef<number | null>(null);
   const panPositionRef = useRef<{ x: number; y: number } | null>(null);
@@ -3789,6 +3790,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
     if (!player?.currentViewport) return;
 
     baseViewportRef.current = { ...player.currentViewport };
+    fitViewportRef.current = { ...player.currentViewport };
   }, []);
 
   const markLayoutDirty = useCallback(() => {
@@ -4317,6 +4319,24 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
     setZoom(1);
     markLayoutDirty();
   }, [activeAnimation, markLayoutDirty, preparedSpine, rememberCurrentViewport]);
+
+  const centerPlayerView = useCallback(() => {
+    const player = playerRef.current as unknown as PlayerWithViewport | null;
+    const fittedViewport = fitViewportRef.current;
+    if (!player || !fittedViewport) return;
+
+    // Restore the last fitted animation frame, not the mutable panned frame.
+    // Keep the current zoom factor so the user can recenter while inspecting
+    // details at 500%–1000% without losing their magnification.
+    const centeredViewport = { ...fittedViewport };
+    baseViewportRef.current = { ...centeredViewport };
+    player.currentViewport = { ...centeredViewport };
+    player.previousViewport = { ...centeredViewport };
+    player.viewportTransitionStart = performance.now();
+    zoomFocusRef.current = { x: 0.5, y: 0.5 };
+    applyZoomToPlayer(zoomRef.current, false, zoomFocusRef.current);
+    markLayoutDirty();
+  }, [applyZoomToPlayer, markLayoutDirty]);
 
   const changeZoom = useCallback((nextZoom: number, focus?: { x: number; y: number }) => {
     const clampedZoom = Math.min(10, Math.max(0.1, nextZoom));
@@ -6288,7 +6308,10 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
                     <div className="zoom-header">
                       <div className="section-title">Zoom</div>
                       <div className="zoom-header-actions">
-                        <button type="button" onClick={fitPlayerToAnimation} disabled={!preparedSpine || !activeAnimation} title="Fit the selected animation into the player">
+                        <button type="button" onClick={centerPlayerView} disabled={!preparedSpine} title="Center the animation without changing zoom">
+                          Center
+                        </button>
+                        <button type="button" onClick={fitPlayerToAnimation} disabled={!preparedSpine || !activeAnimation} title="Fit the selected animation into the player and reset zoom">
                           Fit
                         </button>
                         <button type="button" onClick={() => changeZoom(1)} disabled={zoom === 1} title="Reset zoom to 100%">
