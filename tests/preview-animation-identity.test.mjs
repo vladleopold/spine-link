@@ -450,7 +450,7 @@ test('binary Spine previews select the first populated runtime skin when the ind
   const success = section(preview, 'success: (loadedPlayer) =>', 'error: (_player, reason)');
   assert.match(success, /const runtimeSkins = loadedPlayer\?\.skeleton\?\.data\?\.skins/);
   assert.match(success, /activeSet\.value\?\.skin/);
-  assert.match(success, /skin\.attachments/);
+  assert.match(success, /skin\?\.attachments/);
   assert.match(success, /loadedPlayer\.skeleton\.setSkin\(visibleSkin\)/);
   assert.match(success, /loadedPlayer\.skeleton\.setSlotsToSetupPose\(\)/);
 });
