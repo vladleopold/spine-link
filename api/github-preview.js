@@ -3642,7 +3642,14 @@ async function resolveEntryRecord(settings, entryId) {
       // library_01's full historical index is ~20 MB. Resolve those older
       // works through a compact first-character shard so a cold Vercel
       // invocation never downloads and reparses the entire archive.
-      let indexText = await githubText(settings, lookupPath, { ttlMs: 60_000, preferRaw: true });
+      // Refresh the raw index through an epoch query on each cache fill.
+      // GitHub's Raw CDN can otherwise keep serving the pre-update index after
+      // metadata changes on an existing work (e.g. a new default animation).
+      let indexText = await githubText(settings, lookupPath, {
+        ttlMs: 60_000,
+        preferRaw: true,
+        cacheBust: true,
+      });
       if (!indexText && basePath === 'library_01') {
         // Preserve a safe fallback for legacy entries that predate the shards,
         // without fetching the oversized historical index.
