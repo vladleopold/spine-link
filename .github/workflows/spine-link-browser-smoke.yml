@@ -428,9 +428,7 @@ jobs:
               // animation frames below. Allow sub-pixel-equivalent world-space drift here;
               // the dedicated production zoom smoke separately verifies the handler's
               // pointer-anchor calculation itself at < 0.0001 world units.
-              const wheelAnchorTolerance = Math.hypot(
-                zoomInteraction.afterWheel.width, zoomInteraction.afterWheel.height
-              ) * 0.00025;
+              const wheelAnchorTolerance = zoomInteraction.wheelAnchorTolerance;
               assert.ok(zoomInteraction.wheelAnchorError < wheelAnchorTolerance,
                 'Mouse-wheel zoom moved the point beneath the cursor beyond the viewport-transition tolerance: ' +
                 JSON.stringify({wheelAnchorTolerance, ...zoomInteraction}));
