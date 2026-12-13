@@ -2329,6 +2329,19 @@ h1 {
   margin-bottom: 0;
 }
 
+.zoom-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.zoom-range-bound {
+  flex: 0 0 auto;
+  color: rgba(231, 237, 244, 0.52);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
 .zoom-header button,
 .zoom-controls button {
   display: inline-flex;
