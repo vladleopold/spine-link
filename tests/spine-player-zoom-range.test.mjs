@@ -14,6 +14,8 @@ test('zoom is clamped to the full 25%–1000% range', () => {
 });
 
 test('zoom slider uses logarithmic mapping for precise control across the range', () => {
+  assert.equal(zoomFromSlider(0), 0.25);
+  assert.equal(zoomFromSlider(100), 10);
   assert.equal(zoomFromSlider(sliderFromZoom(0.25)), 0.25);
   assert.ok(Math.abs(zoomFromSlider(sliderFromZoom(1)) - 1) < 1e-10);
   assert.equal(zoomFromSlider(sliderFromZoom(10)), 10);
