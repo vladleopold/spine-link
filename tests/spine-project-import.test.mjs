@@ -3,7 +3,7 @@ import JSZip from 'jszip';
 import assert from 'node:assert/strict';
 import {
   isSpineProjectFile, normalizeProjectPath, validateProjectSelection,
-  rememberProjectFilePath, readDroppedProjectEntries,
+  rememberProjectFilePath, readDroppedProjectEntries, shouldUseSpineProjectSourceImport,
 } from '../src/spine-project-import.js';
 
 const fake = (name, webkitRelativePath='') => ({name,webkitRelativePath});
@@ -146,4 +146,12 @@ test('ZIP selection detection recognizes Android archive filenames case-insensit
     readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8'));
   assert.match(homepage, /selectedInput\.some\(isSpineZipArchive\)/,
     'homepage upload routing must expand selected ZIP archives before upload');
+});
+
+
+test('routes runtime JSON + atlas + images to runtime validation, not the .spine source importer', () => {
+  const runtime = [fake('skeleton.json'), fake('skeleton.atlas'), fake('page.png', 'Export/images/page.png')];
+  assert.equal(shouldUseSpineProjectSourceImport(runtime), false);
+  assert.equal(shouldUseSpineProjectSourceImport([fake('hero.spine'), fake('page.png', 'images/page.png')]), true);
+  assert.equal(shouldUseSpineProjectSourceImport([fake('page.png', 'images/page.png')]), true);
 });
