@@ -18,7 +18,7 @@ test('Spine player supports pointer-aware smart zoom from 10% through 1000%', ()
   assert.ok(app.includes('Math.min(240, Math.max(-240, rawDeltaY))'), 'main player must cap one-event wheel jumps');
   assert.ok(app.includes('event.ctrlKey || event.metaKey ? 0.0035 : 0.0025'), 'main player wheel zoom must use the stronger sensitivity');
   assert.ok(app.includes('zoomRef.current * 1.2') && app.includes('zoomRef.current / 1.2'), 'keyboard zoom steps must be stronger');
-  assert.ok(app.includes('zoom * 1.2'), 'zoom button step must be stronger');
+  assert.ok(app.includes('zoom / 1.2') && app.includes('zoom * 1.2'), 'zoom buttons must use symmetric 20% steps');
   assert.ok(preview.includes('event.deltaMode === WheelEvent.DOM_DELTA_LINE'), 'public preview must normalize line-based wheel devices');
   assert.ok(preview.includes('event.deltaMode === WheelEvent.DOM_DELTA_PAGE'), 'public preview must normalize page-based wheel devices');
   assert.ok(preview.includes('Math.min(240, Math.max(-240, rawDeltaY))'), 'public preview must cap one-event wheel jumps');
