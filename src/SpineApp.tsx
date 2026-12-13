@@ -4356,15 +4356,24 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
         "button, input, select, textarea, a, [contenteditable='true'], .spine-player-controls, .spine-player-buttons, .spine-player-button, .link-ready-banner, .zoom-panel, .tree-drawer",
       ));
 
+    // Anchor zoom to the actual WebGL canvas, not the outer panel that may
+    // also contain toolbars, borders, or responsive spacing.
+    const zoomFocusAt = (clientX: number, clientY: number) => {
+      const canvas = (playerRef.current as unknown as { canvas?: HTMLCanvasElement | null } | null)?.canvas;
+      const bounds = canvas?.getBoundingClientRect()
+        ?? playerHostRef.current?.getBoundingClientRect()
+        ?? panel.getBoundingClientRect();
+      return {
+        x: Math.min(1, Math.max(0, (clientX - bounds.left) / Math.max(1, bounds.width))),
+        y: Math.min(1, Math.max(0, (clientY - bounds.top) / Math.max(1, bounds.height))),
+      };
+    };
+
     const handleWheel = (event: WheelEvent) => {
       if (!preparedSpine || isInteractivePlayerTarget(event.target)) return;
 
       event.preventDefault();
-      const bounds = panel.getBoundingClientRect();
-      const focus = {
-        x: (event.clientX - bounds.left) / Math.max(1, bounds.width),
-        y: (event.clientY - bounds.top) / Math.max(1, bounds.height),
-      };
+      const focus = zoomFocusAt(event.clientX, event.clientY);
       const sensitivity = event.ctrlKey || event.metaKey ? 0.0025 : 0.0015;
       const factor = Math.exp(-event.deltaY * sensitivity);
       changeZoom(zoomRef.current * factor, focus);
@@ -4389,13 +4398,14 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
         const nextDistance = distanceBetweenTouches(event.touches);
         const zoomFactor = nextDistance / Math.max(1, pinchDistanceRef.current);
         pinchDistanceRef.current = nextDistance;
-        const panelBounds = panel.getBoundingClientRect();
         const firstTouch = event.touches.item(0);
         const secondTouch = event.touches.item(1);
-        const focus = firstTouch && secondTouch ? {
-          x: ((firstTouch.clientX + secondTouch.clientX) / 2 - panelBounds.left) / Math.max(1, panelBounds.width),
-          y: ((firstTouch.clientY + secondTouch.clientY) / 2 - panelBounds.top) / Math.max(1, panelBounds.height),
-        } : undefined;
+        const focus = firstTouch && secondTouch
+          ? zoomFocusAt(
+              (firstTouch.clientX + secondTouch.clientX) / 2,
+              (firstTouch.clientY + secondTouch.clientY) / 2,
+            )
+          : undefined;
         changeZoom(zoomRef.current * zoomFactor, focus);
       } else if (event.touches.length === 1 && touchPanPositionRef.current) {
         event.preventDefault();
