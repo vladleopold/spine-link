@@ -2115,7 +2115,7 @@ const pinchDistance = { value: null };
         player.viewportTransitionStart = performance.now();
       }
       function touchDistance(touches) { const a = touches.item(0), b = touches.item(1); if (!a || !b) return 0; return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); }
-      function applyZoom(nextZoom) { currentZoom.value = Math.min(4, Math.max(0.25, Number(nextZoom))); playerElement.style.setProperty("--preview-pattern-size", (140 * currentZoom.value) + "px"); const b = baseViewport.value; if (!b || !player?.currentViewport) return; const cx = b.x + b.width / 2, cy = b.y + b.height / 2, width = b.width / currentZoom.value, height = b.height / currentZoom.value; const next = { x: cx - width / 2, y: cy - height / 2, width, height, padLeft: b.padLeft / currentZoom.value, padRight: b.padRight / currentZoom.value, padTop: b.padTop / currentZoom.value, padBottom: b.padBottom / currentZoom.value }; player.previousViewport = { ...next }; player.currentViewport = next; player.viewportTransitionStart = performance.now(); }
+      function applyZoom(nextZoom) { currentZoom.value = Math.min(10, Math.max(0.1, Number(nextZoom))); playerElement.style.setProperty("--preview-pattern-size", (140 * currentZoom.value) + "px"); const b = baseViewport.value; if (!b || !player?.currentViewport) return; const cx = b.x + b.width / 2, cy = b.y + b.height / 2, width = b.width / currentZoom.value, height = b.height / currentZoom.value; const next = { x: cx - width / 2, y: cy - height / 2, width, height, padLeft: b.padLeft / currentZoom.value, padRight: b.padRight / currentZoom.value, padTop: b.padTop / currentZoom.value, padBottom: b.padBottom / currentZoom.value }; player.previousViewport = { ...next }; player.currentViewport = next; player.viewportTransitionStart = performance.now(); }
       function limitPlayerFps(loadedPlayer, maxFps) {
         if (!loadedPlayer || typeof loadedPlayer.drawFrame !== "function") return;
         const targetMs = 1000 / Math.max(1, maxFps);
@@ -2726,7 +2726,7 @@ const pinchDistance = { value: null };
       function syncPreviewLike() {
         return;
       }
-      playerElement.addEventListener("wheel", (event) => { event.preventDefault(); applyZoom(currentZoom.value + (event.deltaY > 0 ? -0.1 : 0.1)); }, { passive: false });
+      playerElement.addEventListener("wheel", (event) => { event.preventDefault(); const factor = Math.exp(-event.deltaY * (event.ctrlKey || event.metaKey ? 0.0025 : 0.0015)); applyZoom(currentZoom.value * factor); }, { passive: false });
 playerElement.addEventListener("touchstart", (event) => {
          if (event.touches.length === 2) {
            swipeStart.value = null;
@@ -2743,7 +2743,7 @@ playerElement.addEventListener("touchstart", (event) => {
          if (event.touches.length === 2 && pinchDistance.value !== null) {
            event.preventDefault();
            const nextDistance = touchDistance(event.touches);
-           applyZoom(currentZoom.value + (nextDistance - pinchDistance.value) / 220);
+           applyZoom(currentZoom.value * (nextDistance / Math.max(1, pinchDistance.value)));
            pinchDistance.value = nextDistance;
          } else if (event.touches.length === 1 && touchPanPosition.value) {
            event.preventDefault();
