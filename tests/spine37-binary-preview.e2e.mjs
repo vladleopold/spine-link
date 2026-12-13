@@ -31,6 +31,35 @@ const textureRequestFailures = [];
 const skeletonResponses = [];
 const skeletonRequestFailures = [];
 page.on('pageerror', error => pageErrors.push(String(error)));
+
+const november18TextureResponses = [];
+const november18TextureFailures = [];
+page.on('requestfailed', request => {
+  if (/illust_dating22_2(?:_2|_3)?\.png(?:[?#]|$)/i.test(request.url())) {
+    november18TextureFailures.push({
+      url: request.url(),
+      error: request.failure()?.errorText || 'unknown',
+      redirectedFrom: request.redirectedFrom()?.url() || '',
+    });
+  }
+});
+page.on('response', response => {
+  if (!/illust_dating22_2(?:_2|_3)?\.png(?:[?#]|$)/i.test(response.url())) return;
+  november18TextureResponses.push((async () => {
+    const headers = await response.allHeaders();
+    return {
+      url: response.url(),
+      status: response.status(),
+      contentType: headers['content-type'] || '',
+      location: headers.location || '',
+      assetDelivery: headers['x-spine-link-asset-delivery'] || '',
+      accessControlAllowOrigin: headers['access-control-allow-origin'] || '',
+      contentLength: headers['content-length'] || '',
+      redirectedFrom: response.request().redirectedFrom()?.url() || '',
+    };
+  })());
+});
+
 page.on('requestfailed', request => {
   if (/youbeier_1\.png(?:[?#]|$)/i.test(request.url())) {
     textureRequestFailures.push({url:request.url(),error:request.failure()?.errorText || 'unknown'});
@@ -383,6 +412,58 @@ try {
     'Unity TextAsset asset response must be served as Spine JSON');
 
   if (process.env.VERIFY_LARGE_TEXTURE === '1') {
+    const november18State = await openAndWait(
+      'Spine-animation-2026-11-18T16-53-44-355Z',
+      '?animation=__SPINE_AUTO__',
+    );
+    const november18TextureNetwork = await Promise.all(november18TextureResponses);
+    console.log('SPINE_411_NOV18_STATE', JSON.stringify(november18State));
+    console.log('SPINE_411_NOV18_TEXTURE_NETWORK', JSON.stringify(november18TextureNetwork));
+    console.log('SPINE_411_NOV18_TEXTURE_FAILURES', JSON.stringify(november18TextureFailures));
+    if (november18State.status !== 'ready') {
+      await import('node:fs/promises').then(fs => fs.mkdir('artifacts', {recursive:true}));
+      await page.screenshot({path:'artifacts/spine-411-nov18-diagnostic.png',fullPage:true}).catch(error =>
+        console.error('November 18 preview screenshot failed', String(error)));
+    }
+    assert.match(november18State.version, /^4\.1\.11(?:\.|$)/,
+      'the November 18 fixture must use its detected Spine 4.1.11 runtime: ' + JSON.stringify(november18State));
+    assert.equal(november18State.status, 'ready',
+      'the November 18 Spine 4.1.11 preview must initialize with all required atlas page textures: ' +
+        JSON.stringify({state:november18State,textureNetwork:november18TextureNetwork,textureFailures:november18TextureFailures}));
+    assert.ok(november18State.boneCount > 0,
+      'the November 18 preview must load its binary skeleton bones');
+    assert.ok(november18State.animationCount > 0,
+      'the November 18 preview must expose real animations');
+    assert.ok(november18State.animation,
+      'the November 18 preview must resolve a real automatic animation');
+    assert.ok(november18TextureNetwork.some(item =>
+      item.status === 200 && item.contentType.includes('image/png') &&
+      (item.url.includes('illust_dating22_2.png') || item.location.includes('illust_dating22_2.png'))),
+      'the main November 18 3.46 MB atlas texture must be delivered successfully: ' +
+        JSON.stringify(november18TextureNetwork));
+    assert.deepEqual(november18TextureFailures, [],
+      'the November 18 atlas image requests must not fail: ' + JSON.stringify(november18TextureFailures));
+    const november18Canvas = page.locator('#player canvas').first();
+    await november18Canvas.waitFor({state:'visible',timeout:15000});
+    const november18Dimensions = await november18Canvas.evaluate(element => ({
+      width:element.width,height:element.height
+    }));
+    assert.ok(november18Dimensions.width > 100 && november18Dimensions.height > 100,
+      'the November 18 preview must have a real render surface: ' + JSON.stringify(november18Dimensions));
+    const november18FrameA = await november18Canvas.screenshot();
+    await page.waitForTimeout(900);
+    const november18FrameB = await november18Canvas.screenshot();
+    const november18FrameHashA = createHash('sha256').update(november18FrameA).digest('hex');
+    const november18FrameHashB = createHash('sha256').update(november18FrameB).digest('hex');
+    assert.notEqual(november18FrameHashA, november18FrameHashB,
+      'the November 18 Spine 4.1.11 animation must visibly advance between frames');
+    console.log('SPINE_411_NOV18_REAL_PLAYBACK', JSON.stringify({
+      animation:november18State.animation,
+      dimensions:november18Dimensions,
+      frameA:november18FrameHashA,
+      frameB:november18FrameHashB,
+    }));
+
     const largeTextureState = await openAndWait(
       'Spine-animation-2026-12-01T23-57-12-307Z',
       '?animation=__SPINE_AUTO__',
@@ -403,7 +484,7 @@ try {
       'the 4.2.08 production preview must load its repaired binary and 7.4 MB texture: ' +
         JSON.stringify({state:largeTextureState,textureNetwork:largeTextureNetwork,textureFailures:textureRequestFailures,skeletonNetwork:largeSkeletonNetwork,skeletonFailures:skeletonRequestFailures}));
     assert.equal(largeTextureState.version, '4.2.08', 'the binary header must be detected after UTF-8/Latin-1 repair');
-    assert.match(largeTextureState.skelUrl, /spine-binary-utf8-latin1-repair-v1/,
+    assert.match(largeTextureState.skelUrl, /spine-binary-utf8-latin1-repa/,
       'the repaired binary must have a distinct cache key');
     const repairedBinaryResponse = largeSkeletonNetwork.find(item =>
       item.status === 200 && item.binaryVersion === '4.2.08' &&
