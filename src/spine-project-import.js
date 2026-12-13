@@ -67,13 +67,22 @@ export function mergeSpineProjectSelection(currentProject, currentImages, incomi
   const resetImages = Boolean(projects.length && currentProject && projects[0] !== currentProject);
   const merged = new Map();
   for (const image of resetImages ? [] : (currentImages || [])) {
-    merged.set(projectFilePath(image).replace(/\\/g, "/").toLowerCase(), image);
+    merged.set(normalizeProjectPath(image).toLowerCase(), image);
   }
   for (const image of Array.from(incomingFiles || []).filter(isSpineImageFile)) {
-    const key = projectFilePath(image).replace(/\\/g, "/").toLowerCase();
-    // The browser emits both input and change for one picker selection.
-    // Repeated identical relative paths are idempotent; normalized path
-    // collisions (for example body.png vs images/body.png) are rejected below.
+    const key = normalizeProjectPath(image).toLowerCase();
+    const previous = merged.get(key);
+    if (previous) {
+      // The browser emits both input and change for one picker selection.
+      // Treat the same file event as idempotent, but reject a different file
+      // that would overwrite the same destination path.
+      const sameFile = previous.name === image.name &&
+        Number(previous.size || 0) === Number(image.size || 0) &&
+        Number(previous.lastModified || 0) === Number(image.lastModified || 0);
+      if (sameFile) continue;
+      return { projectFile: nextProject, images: [...merged.values()], ready: false,
+        error: "Duplicate texture path: " + normalizeProjectPath(image) };
+    }
     merged.set(key, image);
   }
 
