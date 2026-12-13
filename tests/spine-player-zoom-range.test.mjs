@@ -13,6 +13,12 @@ test('Spine player supports pointer-aware smart zoom from 10% through 1000%', ()
   assert.ok(app.includes('const zoomFocusAt = (clientX: number, clientY: number)'), 'pointer focus must be calculated by a shared helper');
   assert.ok(app.includes('canvas?.getBoundingClientRect()'), 'zoom focus must use the actual Spine canvas bounds');
   assert.ok(app.includes('zoomFocusAt(event.clientX, event.clientY)'), 'wheel zoom must anchor to the pointer position on the canvas');
+  assert.ok(app.includes('event.deltaMode === WheelEvent.DOM_DELTA_LINE'), 'main player must normalize line-based wheel devices');
+  assert.ok(app.includes('event.deltaMode === WheelEvent.DOM_DELTA_PAGE'), 'main player must normalize page-based wheel devices');
+  assert.ok(app.includes('Math.min(240, Math.max(-240, rawDeltaY))'), 'main player must cap one-event wheel jumps');
+  assert.ok(preview.includes('event.deltaMode === WheelEvent.DOM_DELTA_LINE'), 'public preview must normalize line-based wheel devices');
+  assert.ok(preview.includes('event.deltaMode === WheelEvent.DOM_DELTA_PAGE'), 'public preview must normalize page-based wheel devices');
+  assert.ok(preview.includes('Math.min(240, Math.max(-240, rawDeltaY))'), 'public preview must cap one-event wheel jumps');
   assert.ok(app.includes('zoomFocusAt(\n              (firstTouch.clientX + secondTouch.clientX) / 2'), 'pinch zoom must anchor to the midpoint on the canvas');
   assert.ok(app.includes('const fitPlayerToAnimation = useCallback'), 'player must expose a one-click fit-to-animation action');
   assert.ok(app.includes('const fitViewportRef = useRef<PlayerViewport | null>(null)'), 'player must retain an unpanned fitted viewport');
