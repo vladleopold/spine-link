@@ -17,6 +17,7 @@ test('Spine player supports pointer-aware smart zoom from 10% through 1000%', ()
   assert.ok(app.includes('onClick={centerPlayerView}'), 'zoom panel must expose the recenter action');
   assert.ok(app.includes('tabIndex={0}'), 'preview panel must be keyboard focusable');
   assert.ok(app.includes('const handleKeyDown = (event: KeyboardEvent)'), 'preview must support keyboard navigation');
+  assert.ok(app.includes('event.ctrlKey || event.metaKey || event.altKey'), 'browser and operating system shortcuts must remain available');
   assert.ok(app.includes('key === "+" || key === "="'), 'plus and equals must zoom in');
   assert.ok(app.includes('key === "-" || key === "_"'), 'minus must zoom out');
   assert.ok(app.includes('key === "0" || key === "c"'), 'C or zero must recenter without changing zoom');
