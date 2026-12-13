@@ -4470,7 +4470,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
         event.preventDefault();
         const panStep = event.shiftKey ? 100 : 40;
         panPlayerByPixels(
-          key === "arrowleft" ? panStep : key === "arrowright" ? -panStep : 0,
+          key === "arrowleft" ? -panStep : key === "arrowright" ? panStep : 0,
           key === "arrowup" ? -panStep : key === "arrowdown" ? panStep : 0,
         );
       }
