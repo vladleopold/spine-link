@@ -2250,7 +2250,21 @@ const pinchDistance = { value: null };
       }
       function togglePlayback() { if (!playerReady || !player || !activeAnimation.name) return; if (player.paused === false) { player.pause(); return; } playActiveAnimationFromStart(); }
       function installLoopButton() { const buttons = player?.dom?.querySelector(".spine-player-buttons"); const playButton = buttons?.querySelector(".spine-player-button"); if (!buttons || !playButton) return; playButton.onclick = (event) => { event.preventDefault(); event.stopPropagation(); togglePlayback(); }; if (buttons.querySelector(".spine-link-loop-button")) return; const button = document.createElement("button"); button.type = "button"; button.className = "spine-player-button spine-link-loop-button"; updateLoopButtonState(button); button.onclick = (event) => { event.preventDefault(); event.stopPropagation(); loopEnabled.value = !loopEnabled.value; setTrackLoop(); updateLoopButtonState(button); }; playButton.insertAdjacentElement("afterend", button); }
-      function panByPixels(deltaX, deltaY) { const v = player?.currentViewport, b = baseViewport.value, canvas = player?.canvas; if (!v || !b || !canvas) return; const totalWidth = v.width + v.padLeft + v.padRight, totalHeight = v.height + v.padTop + v.padBottom; const worldDeltaX = deltaX / Math.max(1, canvas.clientWidth) * totalWidth, worldDeltaY = deltaY / Math.max(1, canvas.clientHeight) * totalHeight; v.x -= worldDeltaX; v.y += worldDeltaY; b.x -= worldDeltaX * currentZoom.value; b.y += worldDeltaY * currentZoom.value; player.previousViewport = { ...v }; player.viewportTransitionStart = performance.now(); }
+      function panByPixels(deltaX, deltaY) {
+        const v = player?.currentViewport, b = baseViewport.value, canvas = player?.canvas;
+        if (!v || !b || !canvas) return;
+        if (deltaX !== 0 || deltaY !== 0) viewportManuallyAdjusted = true;
+        const totalWidth = v.width + v.padLeft + v.padRight;
+        const totalHeight = v.height + v.padTop + v.padBottom;
+        const worldDeltaX = deltaX / Math.max(1, canvas.clientWidth) * totalWidth;
+        const worldDeltaY = deltaY / Math.max(1, canvas.clientHeight) * totalHeight;
+        v.x -= worldDeltaX;
+        v.y += worldDeltaY;
+        b.x -= worldDeltaX * currentZoom.value;
+        b.y += worldDeltaY * currentZoom.value;
+        player.previousViewport = { ...v };
+        player.viewportTransitionStart = performance.now();
+      }
 
       // The exported skeleton header (skeleton.x/y/width/height) describes the
       // REST pose only. When an animation moves a bone/slot outside that box --
@@ -2389,8 +2403,11 @@ const pinchDistance = { value: null };
       // times after load and after every clip switch, so a bad framing heals
       // itself instead of leaving the user staring at a cropped animation.
       let healAttempts = 0;
+      let viewportManuallyAdjusted = false;
       function ensureVisibleContent() {
-        if (healAttempts >= 3) return;
+        // Once the user takes control, delayed self-healing must not reframe
+        // the scene underneath an intentional zoom or pan gesture.
+        if (viewportManuallyAdjusted || healAttempts >= 3) return;
         const p = player;
         const viewport = p?.currentViewport;
         if (!viewport || !Number.isFinite(viewport.width) || viewport.width <= 0) return;
@@ -2418,7 +2435,7 @@ const pinchDistance = { value: null };
         healAttempts++;
         refitToContent(p);
       }
-      function resetHealAttempts() { healAttempts = 0; }
+      function resetHealAttempts() { healAttempts = 0; viewportManuallyAdjusted = false; }
 
       // На медленной сети текстура едет секундами: канвас существует, но пуст, и
       // пользователь видит тёмный бокс вместо работы. Показываем выгрузку того же
@@ -2838,6 +2855,7 @@ const pinchDistance = { value: null };
             : event.deltaY;
         const normalizedDeltaY = Math.min(240, Math.max(-240, rawDeltaY));
         const factor = Math.exp(-normalizedDeltaY * (event.ctrlKey || event.metaKey ? 0.0035 : 0.0025));
+        viewportManuallyAdjusted = true;
         applyZoom(currentZoom.value * factor, zoomFocusAt(event.clientX, event.clientY));
       }, { passive: false });
 playerElement.addEventListener("touchstart", (event) => {
@@ -2864,6 +2882,7 @@ playerElement.addEventListener("touchstart", (event) => {
                  (firstTouch.clientY + secondTouch.clientY) / 2
                )
              : { x: 0.5, y: 0.5 };
+           viewportManuallyAdjusted = true;
            applyZoom(currentZoom.value * (nextDistance / Math.max(1, pinchDistance.value)), focus);
            pinchDistance.value = nextDistance;
          } else if (event.touches.length === 1 && touchPanPosition.value) {
