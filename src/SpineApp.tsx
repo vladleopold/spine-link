@@ -6378,7 +6378,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
                       </div>
                     </div>
                     <div className="zoom-controls">
-                      <button type="button" onClick={() => changeZoom(zoom / 1.15)} disabled={zoom <= 0.1} title="Zoom out">
+                      <button type="button" onClick={() => changeZoom(zoom / 1.2)} disabled={zoom <= 0.1} title="Zoom out">
                         <ZoomOut size={17} />
                       </button>
                       <span className="zoom-range-bound">10%</span>
