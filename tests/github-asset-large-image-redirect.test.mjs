@@ -13,19 +13,19 @@ function response() {
   };
 }
 
-test('large Spine texture images redirect to the exact version-keyed public GitHub raw asset before Vercel buffers them', async () => {
+test('3.3 MB Spine texture images redirect to the exact version-keyed public GitHub raw asset before Vercel buffers them', async () => {
   const originalFetch = globalThis.fetch;
-  const assetPath = 'library_03/Spine-animation-2026-12-01T23-57-12-307Z/youbeier_1.png';
+  const assetPath = 'library_02/Spine-animation-2026-11-18T16-53-44-355Z/illust_dating22_2.png';
   const rawUrl = 'https://raw.githubusercontent.com/vladleopold/spine/main/' + assetPath;
   let fetchCalls = 0;
   globalThis.fetch = async (input) => {
     fetchCalls += 1;
-    assert.match(String(input), /api\.github\.com\/repos\/vladleopold\/spine\/contents\/library_03\/Spine-animation-2026-12-01T23-57-12-307Z\/youbeier_1\.png\?ref=main/);
+    assert.equal(String(input), `https://api.github.com/repos/vladleopold/spine/contents/${assetPath}?ref=main`);
     return {
       ok: true,
       status: 200,
       json: async () => ({
-        size: 7_361_234,
+        size: 3_460_649,
         sha: 'large-texture-blob-sha',
         download_url: rawUrl,
         content: '',
