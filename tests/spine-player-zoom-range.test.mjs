@@ -24,10 +24,10 @@ test('editor exposes 25%–1000% zoom with logarithmic slider mapping', () => {
   assert.ok(app.includes('max="100"'), 'slider uses normalized logarithmic range');
   assert.ok(app.includes('sliderFromZoom(zoom)'), 'slider maps zoom to its logarithmic position');
   assert.ok(app.includes('zoomFromSlider(Number(event.target.value))'), 'slider maps its position back to zoom');
-  assert.ok(app.includes('Math.min(10, Math.max(0.25, nextZoom))'), 'editor clamps to 25%–1000%');
+  assert.ok(app.includes('clampSpineZoom(nextZoom)'), 'editor clamps to 25%–1000%');
 });
 
 test('public Spine runtime accepts 25%–1000% zoom', () => {
-  assert.ok(preview.includes('Math.min(10, Math.max(0.25, Number(nextZoom)))'), 'runtime clamps to 25%–1000%');
+  assert.ok(preview.includes('Math.min(10, Math.max(0.25, Number(nextZoom) || 1))'), 'runtime clamps to 25%–1000%');
   assert.ok(!preview.includes('Math.min(4, Math.max(0.25, Number(nextZoom)))'), 'runtime does not retain the 400% cap');
 });
