@@ -35,8 +35,15 @@ test('the main app player re-fits the initial animation before caching its viewp
   assert.match(app, /refitSpinePlayerToAnimation\(player, playableAnimation\)/);
 });
 
-test('the main app player re-fits the viewport after animation selection changes', () => {
-  assert.match(app, /refitSpinePlayerToAnimation\(playerRef\.current, animationName\)/);
+test('the main app player re-fits to the selected clip and preserves zoom after animation selection', () => {
+  const selectStart = app.indexOf('const selectAnimation = (animationName: string) => {');
+  const selectEnd = app.indexOf('const fitPlayerToAnimation', selectStart);
+  assert.notEqual(selectStart, -1, 'main app animation selection handler exists');
+  assert.notEqual(selectEnd, -1, 'main app fit action follows the selection handler');
+  const select = app.slice(selectStart, selectEnd);
+  assert.match(select, /refitSpinePlayerToAnimation\(playerRef\.current, animationName\)/);
+  assert.match(select, /rememberCurrentViewport\(\)/);
+  assert.match(select, /applyZoomToPlayer\(zoomRef\.current, false\)/);
 });
 
 test('the modal Spine player uses the same automatic viewport fitting', () => {
