@@ -36,3 +36,12 @@ test('published runtime-selected skin is reused by the interactive player', () =
   assert.match(previewApi, /entry\?\.previewSkin/);
   assert.match(previewApi, /skin:.*previewSkin/);
 });
+
+
+test('binary runtime discovery uses the Spine Player 4.3 skeleton.data API', () => {
+  assert.match(exporter, /window\\.__warmup\\?\\.skeleton\\?\\.data\\?\\.animations/);
+  assert.match(exporter, /player\\.skeleton\\.data\\.skins/);
+  assert.match(exporter, /var data = player && player\\.skeleton && player\\.skeleton\\.data/);
+  assert.match(exporter, /p\\?\\.skeleton\\?\\.data\\?\\.animations/);
+  assert.doesNotMatch(exporter, /(?:player|p|__warmup)\\?*\\.skeletonData/);
+});
