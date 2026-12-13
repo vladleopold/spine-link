@@ -15,6 +15,11 @@ test('Spine player supports pointer-aware smart zoom from 10% through 1000%', ()
   assert.ok(app.includes('refitSpinePlayerToAnimation(playerRef.current, animationName)'), 'changing animations must recalculate the animation viewport');
   assert.ok(app.includes('hasMeaningfulResize'), 'container resizing must trigger smart viewport recalculation');
   assert.ok(app.includes('applyZoomToPlayer(zoomRef.current, false, zoomFocusRef.current)'), 'recalculated viewports must preserve the active zoom and focus');
-  assert.ok(preview.includes('Math.min(10, Math.max(0.1, Number(nextZoom)))'), 'public preview must accept 10%–1000%');
+  assert.ok(preview.includes('Math.min(10, Math.max(0.1,'), 'public preview must accept 10%–1000%');
+  assert.ok(preview.includes('function zoomFocusAt(clientX, clientY)'), 'public preview must map pointer coordinates into the player viewport');
+  assert.ok(preview.includes('const anchorX = viewport.x + viewport.width * focusX'), 'public preview must retain the world point beneath the cursor');
+  assert.ok(preview.includes('x: anchorX - width * focusX'), 'public preview must keep the cursor anchor fixed while zooming');
+  assert.ok(preview.includes('zoomFocusAt(event.clientX, event.clientY)'), 'mouse-wheel zoom must focus on the cursor');
+  assert.ok(preview.includes('const firstTouch = event.touches.item(0)'), 'pinch zoom must use the midpoint between fingers');
   assert.ok(!preview.includes('Math.max(0.6, Number(nextZoom))'), 'runtime must not retain the old 60% minimum');
 });
