@@ -464,7 +464,9 @@ test('production Chromium smoke exercises the exact Spine 4.1.11 binary skin-fal
 });
 
 
+const binarySkinSmoke = fs.readFileSync(new URL('./spine411-populated-skin-preview.e2e.mjs', import.meta.url), 'utf8');
 test('production Chromium independently runs the blocked Spine 4.1.11 binary skin-fallback check', () => {
-  assert.ok(browserWorkflow.includes('Verify blocked Spine 4.1.11 binary skin fallback'));
-  assert.ok(browserWorkflow.includes('node tests/spine411-populated-skin-preview.e2e.mjs'));
+  assert.match(browserWorkflow, /name: Verify blocked Spine 4\\.1\\.11 binary skin fallback[\\s\\S]*?if: always\\(\\)[\\s\\S]*?node tests\\/spine411-populated-skin-preview\\.e2e\\.mjs/);
+  assert.match(binarySkinSmoke, /dataset\\.previewSkinFallback/);
+  assert.match(binarySkinSmoke, /assert\\.notEqual\\(hashA, hashB/);
 });
