@@ -267,7 +267,11 @@ test('binary and Unity-wrapped skeletons use the matching JSON or binary runtime
   assert.match(loader, /let skeletonIsBinary = \/\\.\(\?:skel\|bytes\)\$\/i\.test\(skeleton\.name\)/);
   assert.match(loader, /const skeletonHead = await githubFileHead\(settings, skeleton\.path, 256\)/);
   assert.match(loader, /const unityVersion = spineUnityTextAssetVersionFromBase64\(skeletonHead\)/);
-  assert.match(loader, /const binaryVersion = unityVersion \|\| spineBinaryVersionFromBase64\(skeletonHead\)/);
+  assert.ok(loader.includes('const binaryInfo = unityVersion'));
+  assert.ok(loader.includes(': spineBinaryInfoFromBase64(skeletonHead);'));
+  assert.ok(loader.includes('skeletonBinaryEncodingRepair = !unityVersion && binaryInfo.repaired;'));
+  assert.ok(preview.includes('normalizeSpineBinaryEncoding(sourceBytes, { allowTruncatedTail: true })'));
+  assert.ok(preview.includes("...(skeletonBinaryEncodingRepair ? ['spine-binary-utf8-latin1-repair-v1'] : []),"));
   assert.match(loader, /skeletonIsUnityTextAsset = Boolean\(unityVersion\)/);
   assert.match(preview, /skeletonIsBinary && !needsSpine37BinaryConversion && !needsUnityTextAssetExtraction \? \{ skelUrl: skeletonUrl \} : \{ jsonUrl: skeletonUrl \}/);
 });
