@@ -2091,8 +2091,25 @@ const pinchDistance = { value: null };
       }
       // Кадр зафиксирован на весь показ: переключение анимации не должно
       // пересчитывать вьюпорт и сбивать центровку.
-      function rememberBaseViewport() { if (!player?.currentViewport) return;
-        const v = player.currentViewport; baseViewport.value = { x: v.x, y: v.y, width: v.width * currentZoom.value, height: v.height * currentZoom.value, padLeft: v.padLeft * currentZoom.value, padRight: v.padRight * currentZoom.value, padTop: v.padTop * currentZoom.value, padBottom: v.padBottom * currentZoom.value }; }
+      function rememberBaseViewport() {
+        const viewport = player?.currentViewport;
+        if (!viewport) return;
+        const zoom = Math.max(0.1, Number(currentZoom.value) || 1);
+        const width = viewport.width * zoom;
+        const height = viewport.height * zoom;
+        // Reconstruct the unzoomed frame around the current visual center.
+        // This keeps a pointer-anchored zoom stable when an animation is refit.
+        baseViewport.value = {
+          x: viewport.x + (viewport.width - width) / 2,
+          y: viewport.y + (viewport.height - height) / 2,
+          width,
+          height,
+          padLeft: viewport.padLeft * zoom,
+          padRight: viewport.padRight * zoom,
+          padTop: viewport.padTop * zoom,
+          padBottom: viewport.padBottom * zoom
+        };
+      }
       // Один якорь на весь показ. В скелете бывают клипы разного масштаба, поэтому
       // размер кадра подстраивается под анимацию, а точка, вокруг которой он
       // центрируется, остаётся прежней: переключение ничего не двигает.
@@ -2115,7 +2132,43 @@ const pinchDistance = { value: null };
         player.viewportTransitionStart = performance.now();
       }
       function touchDistance(touches) { const a = touches.item(0), b = touches.item(1); if (!a || !b) return 0; return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); }
-      function applyZoom(nextZoom) { currentZoom.value = Math.min(10, Math.max(0.1, Number(nextZoom))); playerElement.style.setProperty("--preview-pattern-size", (140 * currentZoom.value) + "px"); const b = baseViewport.value; if (!b || !player?.currentViewport) return; const cx = b.x + b.width / 2, cy = b.y + b.height / 2, width = b.width / currentZoom.value, height = b.height / currentZoom.value; const next = { x: cx - width / 2, y: cy - height / 2, width, height, padLeft: b.padLeft / currentZoom.value, padRight: b.padRight / currentZoom.value, padTop: b.padTop / currentZoom.value, padBottom: b.padBottom / currentZoom.value }; player.previousViewport = { ...next }; player.currentViewport = next; player.viewportTransitionStart = performance.now(); }
+      function zoomFocusAt(clientX, clientY) {
+        const bounds = playerElement.getBoundingClientRect();
+        return {
+          x: Math.min(1, Math.max(0, (clientX - bounds.left) / Math.max(1, bounds.width))),
+          y: Math.min(1, Math.max(0, (clientY - bounds.top) / Math.max(1, bounds.height)))
+        };
+      }
+      function applyZoom(nextZoom, focus = { x: 0.5, y: 0.5 }) {
+        const requestedZoom = Number(nextZoom);
+        const zoom = Math.min(10, Math.max(0.1, Number.isFinite(requestedZoom) ? requestedZoom : currentZoom.value));
+        currentZoom.value = zoom;
+        playerElement.style.setProperty("--preview-pattern-size", (140 * zoom) + "px");
+        const base = baseViewport.value;
+        const viewport = player?.currentViewport;
+        if (!base || !viewport) return;
+
+        const focusX = Math.min(1, Math.max(0, Number.isFinite(Number(focus?.x)) ? Number(focus.x) : 0.5));
+        const focusY = Math.min(1, Math.max(0, Number.isFinite(Number(focus?.y)) ? Number(focus.y) : 0.5));
+        // Preserve the exact world point below the cursor/pinch midpoint.
+        const anchorX = viewport.x + viewport.width * focusX;
+        const anchorY = viewport.y + viewport.height * (1 - focusY);
+        const width = base.width / zoom;
+        const height = base.height / zoom;
+        const next = {
+          x: anchorX - width * focusX,
+          y: anchorY - height * (1 - focusY),
+          width,
+          height,
+          padLeft: base.padLeft / zoom,
+          padRight: base.padRight / zoom,
+          padTop: base.padTop / zoom,
+          padBottom: base.padBottom / zoom
+        };
+        player.previousViewport = { ...next };
+        player.currentViewport = next;
+        player.viewportTransitionStart = performance.now();
+      }
       function limitPlayerFps(loadedPlayer, maxFps) {
         if (!loadedPlayer || typeof loadedPlayer.drawFrame !== "function") return;
         const targetMs = 1000 / Math.max(1, maxFps);
@@ -2726,7 +2779,11 @@ const pinchDistance = { value: null };
       function syncPreviewLike() {
         return;
       }
-      playerElement.addEventListener("wheel", (event) => { event.preventDefault(); const factor = Math.exp(-event.deltaY * (event.ctrlKey || event.metaKey ? 0.0025 : 0.0015)); applyZoom(currentZoom.value * factor); }, { passive: false });
+      playerElement.addEventListener("wheel", (event) => {
+        event.preventDefault();
+        const factor = Math.exp(-event.deltaY * (event.ctrlKey || event.metaKey ? 0.0025 : 0.0015));
+        applyZoom(currentZoom.value * factor, zoomFocusAt(event.clientX, event.clientY));
+      }, { passive: false });
 playerElement.addEventListener("touchstart", (event) => {
          if (event.touches.length === 2) {
            swipeStart.value = null;
@@ -2743,7 +2800,15 @@ playerElement.addEventListener("touchstart", (event) => {
          if (event.touches.length === 2 && pinchDistance.value !== null) {
            event.preventDefault();
            const nextDistance = touchDistance(event.touches);
-           applyZoom(currentZoom.value * (nextDistance / Math.max(1, pinchDistance.value)));
+           const firstTouch = event.touches.item(0);
+           const secondTouch = event.touches.item(1);
+           const focus = firstTouch && secondTouch
+             ? zoomFocusAt(
+                 (firstTouch.clientX + secondTouch.clientX) / 2,
+                 (firstTouch.clientY + secondTouch.clientY) / 2
+               )
+             : { x: 0.5, y: 0.5 };
+           applyZoom(currentZoom.value * (nextDistance / Math.max(1, pinchDistance.value)), focus);
            pinchDistance.value = nextDistance;
          } else if (event.touches.length === 1 && touchPanPosition.value) {
            event.preventDefault();
