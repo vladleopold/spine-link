@@ -43,7 +43,6 @@ test('licensed Spine export retry rejects requests without an authenticated admi
 test('licensed export dispatch includes the exact index path consumed by the workflow', async () => {
   const fs = await import('node:fs');
   const api = fs.readFileSync(new URL('../api/github-upload.js', import.meta.url), 'utf8');
-  const workflow = fs.readFileSync(new URL('../.github/workflows/spine-link-project-export.yml', import.meta.url), 'utf8');
   const start = api.indexOf('async function dispatchSpineProjectExport');
   const end = api.indexOf('async function dispatchSpineExportWebm', start);
   assert.ok(start >= 0 && end > start);
