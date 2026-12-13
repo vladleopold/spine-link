@@ -6239,7 +6239,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
                       </button>
                     </div>
                     <div className="zoom-controls">
-                      <button type="button" onClick={() => changeZoom(zoom / 1.12)} disabled={zoom <= 0.25 title="Zoom out">
+                      <button type="button" onClick={() => changeZoom(zoom / 1.12)} disabled={zoom <= 0.25} title="Zoom out">
                         <ZoomOut size={17} />
                       </button>
                       <input
@@ -6251,7 +6251,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
                         onChange={(event) => changeZoom(zoomFromSlider(Number(event.target.value)))}
                         aria-label="Preview zoom"
                       />
-                      <button type="button" onClick={() => changeZoom(zoom * 1.12)} disabled={zoom >= 10 title="Zoom in">
+                      <button type="button" onClick={() => changeZoom(zoom * 1.12)} disabled={zoom >= 10} title="Zoom in">
                         <ZoomIn size={17} />
                       </button>
                     </div>
