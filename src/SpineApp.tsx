@@ -4351,8 +4351,13 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
     const panel = previewPanelRef.current;
     if (!panel) return;
 
+    const isInteractivePlayerTarget = (target: EventTarget | null) =>
+      target instanceof Element && Boolean(target.closest(
+        "button, input, select, textarea, a, [contenteditable='true'], .spine-player-controls, .spine-player-buttons, .spine-player-button, .link-ready-banner, .zoom-panel, .tree-drawer",
+      ));
+
     const handleWheel = (event: WheelEvent) => {
-      if (!preparedSpine) return;
+      if (!preparedSpine || isInteractivePlayerTarget(event.target)) return;
 
       event.preventDefault();
       const bounds = panel.getBoundingClientRect();
@@ -4364,11 +4369,6 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
       const factor = Math.exp(-event.deltaY * sensitivity);
       changeZoom(zoomRef.current * factor, focus);
     };
-
-    const isInteractivePlayerTarget = (target: EventTarget | null) =>
-      target instanceof Element && Boolean(target.closest(
-        "button, input, select, textarea, a, [contenteditable='true'], .spine-player-controls, .link-ready-banner, .zoom-panel, .tree-drawer",
-      ));
 
     const handleTouchStart = (event: TouchEvent) => {
       if (!preparedSpine || isInteractivePlayerTarget(event.target)) return;
@@ -4414,7 +4414,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
     };
 
     const handleContextMenu = (event: MouseEvent) => {
-      if (!preparedSpine) return;
+      if (!preparedSpine || isInteractivePlayerTarget(event.target)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
     };
