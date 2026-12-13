@@ -1,6 +1,7 @@
 name: Spine binary runtime regression
 
 on:
+  workflow_dispatch:
   pull_request:
     paths:
       - 'scripts/spine-export-webm.mjs'
