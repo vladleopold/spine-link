@@ -7,6 +7,8 @@ on:
     paths:
       - ".github/workflows/spine-zoom-production-smoke.yml"
       - "tests/production-spine-zoom-smoke.mjs"
+      - "tests/production-target-preview-diagnostic.mjs"
+      - "tests/spine411-populated-skin-preview.e2e.mjs"
   workflow_run:
     workflows: ["Vercel Git Integration production verification"]
     types: [completed]
@@ -34,3 +36,6 @@ jobs:
       - name: Diagnose the requested Spine animation's asset loading (read-only)
         if: always()
         run: node tests/production-target-preview-diagnostic.mjs
+      - name: Verify target Spine 4.1.11 binary playback and populated skin fallback
+        if: always()
+        run: node tests/spine411-populated-skin-preview.e2e.mjs
