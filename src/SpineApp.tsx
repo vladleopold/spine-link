@@ -4374,8 +4374,16 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
 
       event.preventDefault();
       const focus = zoomFocusAt(event.clientX, event.clientY);
+      const rawDeltaY = event.deltaMode === WheelEvent.DOM_DELTA_LINE
+        ? event.deltaY * 16
+        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+          ? event.deltaY * Math.max(1, panel.clientHeight)
+          : event.deltaY;
+      // Normalize Firefox line/page wheel modes and avoid a one-event jump
+      // from a full-page delta; trackpad pixel deltas keep their native feel.
+      const normalizedDeltaY = Math.min(240, Math.max(-240, rawDeltaY));
       const sensitivity = event.ctrlKey || event.metaKey ? 0.0025 : 0.0015;
-      const factor = Math.exp(-event.deltaY * sensitivity);
+      const factor = Math.exp(-normalizedDeltaY * sensitivity);
       changeZoom(zoomRef.current * factor, focus);
     };
 
