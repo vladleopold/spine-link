@@ -2290,6 +2290,11 @@ const pinchDistance = { value: null };
         } catch (e) {
           return false;
         }
+        // Spine's viewport helper can return a frame that contains the full
+        // animation but leaves small characters/effects tiny in a large stage.
+        // Use the sampled animated bounds to make an actual content-first fit.
+        const bounds = measuredAnimationBounds(p);
+        if (bounds) fitViewportToMeasuredBounds(p, bounds);
         rememberBaseViewport();
         applyZoom(currentZoom.value);
         return true;
@@ -2341,6 +2346,44 @@ const pinchDistance = { value: null };
         return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
       }
 
+      // Build a fitted world-space viewport from the true animated bounds while
+      // respecting the real canvas aspect ratio. This works for tiny characters,
+      // particles and effects just as well as for oversized animations.
+      function fitViewportToMeasuredBounds(targetPlayer, bounds) {
+        const p = targetPlayer || player;
+        const current = p?.currentViewport;
+        if (!p || !current || !(bounds?.width > 0) || !(bounds?.height > 0)) return false;
+        const canvas = p.canvas;
+        const rect = canvas?.getBoundingClientRect?.();
+        const canvasWidth = rect?.width || canvas?.clientWidth || 1;
+        const canvasHeight = rect?.height || canvas?.clientHeight || 1;
+        const aspect = canvasWidth > 0 && canvasHeight > 0
+          ? canvasWidth / canvasHeight
+          : (current.width > 0 && current.height > 0 ? current.width / current.height : 16 / 9);
+        const margin = 1.16;
+        let width = Math.max(0.0001, bounds.width * margin);
+        let height = Math.max(0.0001, bounds.height * margin);
+        if (width / height < aspect) width = height * aspect;
+        else height = width / aspect;
+        const centerX = bounds.x + bounds.width / 2;
+        const centerY = bounds.y + bounds.height / 2;
+        const next = {
+          ...current,
+          x: centerX - width / 2,
+          y: centerY - height / 2,
+          width,
+          height,
+          padLeft: 0,
+          padRight: 0,
+          padTop: 0,
+          padBottom: 0
+        };
+        p.previousViewport = { ...next };
+        p.currentViewport = next;
+        p.viewportTransitionStart = performance.now();
+        return true;
+      }
+
       // Self-heal: if the playing animation reaches outside the viewport we are
       // currently showing, re-measure and re-fit. Runs a bounded number of
       // times after load and after every clip switch, so a bad framing heals
@@ -2364,7 +2407,14 @@ const pinchDistance = { value: null };
           bounds.y < viewport.y - slackY ||
           bounds.x + bounds.width > viewRight + slackX ||
           bounds.y + bounds.height > viewBottom + slackY;
-        if (!clipped) return;
+        // Do not treat "fully visible" as "well framed": a character can fit
+        // inside a huge viewport and still occupy only a few pixels.
+        const contentCoverage = Math.max(
+          bounds.width / Math.max(0.0001, viewport.width),
+          bounds.height / Math.max(0.0001, viewport.height)
+        );
+        const tooSmall = contentCoverage < 0.46;
+        if (!clipped && !tooSmall) return;
         healAttempts++;
         refitToContent(p);
       }
