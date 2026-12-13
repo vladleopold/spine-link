@@ -2699,6 +2699,34 @@ const pinchDistance = { value: null };
                   return;
                 }
               }
+              // Binary .skel metadata cannot expose skin names to the server.
+              // When the index has no skin, Spine Player otherwise keeps the
+              // empty setup skin and renders a blank stage. Select the first
+              // runtime skin that actually contains attachments; preserve any
+              // explicit/indexed skin choice unchanged.
+              const runtimeSkins = loadedPlayer?.skeleton?.data?.skins;
+              if (!String(activeSet.value?.skin || '').trim() && Array.isArray(runtimeSkins)) {
+                const skinHasAttachments = (skin) => {
+                  const attachments = skin?.attachments;
+                  if (attachments instanceof Map) {
+                    return [...attachments.values()].some((slotAttachments) =>
+                      slotAttachments instanceof Map
+                        ? slotAttachments.size > 0
+                        : Boolean(slotAttachments && Object.keys(slotAttachments).length)
+                    );
+                  }
+                  return Boolean(attachments && Object.keys(attachments).length);
+                };
+                const visibleSkin = runtimeSkins.find(skinHasAttachments);
+                if (visibleSkin && typeof loadedPlayer?.skeleton?.setSkin === 'function') {
+                  loadedPlayer.skeleton.setSkin(visibleSkin);
+                  loadedPlayer.skeleton.setSlotsToSetupPose?.();
+                  if (playerContainer) {
+                    playerContainer.dataset.previewRuntimeSkin = String(visibleSkin.name || '');
+                    playerContainer.dataset.previewSkinFallback = 'populated-runtime-skin';
+                  }
+                }
+              }
               playerReady = true;
               if (playerContainer) {
                 playerContainer.dataset.previewStatus = "ready";
