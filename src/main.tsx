@@ -234,6 +234,7 @@ function renderHomeShell(isDragging = false) {
                <span>JSON/SKEL + atlas + textures or .spine + images/ · Android: choose a project ZIP</span>
                <small class="spine-import-status" id="spine-project-status" role="status" aria-live="polite"></small>
              </label>
+             <button id="spine-project-upload-button" class="spine-project-upload-action" type="button" hidden>Upload complete project</button>
              <p class="home-drop-caption" style="font-size: 8px; line-height: 1.2">
                <strong>Upload agreement:</strong> by adding files here, you agree to the{" "}
                <a href="/spine-link-manifesto.html">Spine-Link Manifesto</a>. Public works and uploaded animation
@@ -535,6 +536,10 @@ function wireHomeShell() {
     bootFileInput.value = "";
   });
   bootFileInput?.addEventListener("change", handleBootFileInput);
+  root.querySelector<HTMLButtonElement>("#spine-project-upload-button")?.addEventListener("click", (event) => {
+    event.preventDefault();
+    window.__spineLinkCommitProjectSelection?.();
+  });
   void loadHomeFeed();
 
   // Banner behind the drop zone: a random library work, refreshed every 5 minutes.
