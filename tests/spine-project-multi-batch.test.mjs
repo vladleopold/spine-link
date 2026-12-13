@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  mergeSpineProjectSelection,
+  rememberProjectFilePath,
+} from '../src/spine-project-import.js';
+
+const file = (name, path = '') => ({ name, webkitRelativePath: path });
+
+test('stages a .spine source and accepts texture batches without committing early', () => {
+  const project = file('hero.spine');
+  const first = mergeSpineProjectSelection(null, [], [project]);
+  assert.equal(first.projectFile, project);
+  assert.deepEqual(first.images, []);
+  assert.equal(first.ready, false);
+
+  const batchOne = [
+    rememberProjectFilePath(file('body.png'), 'images/body.png'),
+    rememberProjectFilePath(file('eyes.png'), 'images/face/eyes.png'),
+  ];
+  const second = mergeSpineProjectSelection(first.projectFile, first.images, batchOne);
+  assert.equal(second.ready, true);
+  assert.equal(second.images.length, 2);
+
+  const batchTwo = [
+    rememberProjectFilePath(file('fx.png'), 'images/effects/fx.png'),
+  ];
+  const third = mergeSpineProjectSelection(second.projectFile, second.images, batchTwo);
+  assert.equal(third.ready, true);
+  assert.deepEqual(third.images.map(item => item.webkitRelativePath || item.name), [
+    'images/body.png', 'images/face/eyes.png', 'images/effects/fx.png',
+  ]);
+});
+
+test('selecting a different .spine source clears textures staged for the previous project', () => {
+  const firstProject = file('first.spine');
+  const firstImage = rememberProjectFilePath(file('body.png'), 'images/body.png');
+  const first = mergeSpineProjectSelection(null, [], [firstProject, firstImage]);
+  const secondProject = file('second.spine');
+  const second = mergeSpineProjectSelection(first.projectFile, first.images, [secondProject]);
+  assert.equal(second.projectFile, secondProject);
+  assert.deepEqual(second.images, []);
+  assert.equal(second.ready, false);
+});
+
+test('rejects duplicate relative texture paths across separate batches', () => {
+  const project = file('hero.spine');
+  const one = rememberProjectFilePath(file('body.png'), 'images/body.png');
+  const first = mergeSpineProjectSelection(null, [], [project, one]);
+  const duplicate = rememberProjectFilePath(file('body-copy.png'), 'images/body.png');
+  const second = mergeSpineProjectSelection(first.projectFile, first.images, [duplicate]);
+  assert.match(second.error, /Duplicate texture path/);
+  assert.equal(second.ready, false);
+});
