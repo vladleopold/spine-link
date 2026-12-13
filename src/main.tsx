@@ -37,7 +37,8 @@ declare global {
   interface Window {
     __spineLinkReceiveFiles?: (files: File[]) => void;
     __spineLinkReceiveDrop?: (files: File[], items?: DataTransferItemList | null) => void;
-    __spineLinkHasPendingProject?: () => boolean;\n    __spineLinkCommitProjectSelection?: () => void;
+    __spineLinkHasPendingProject?: () => boolean;
+    __spineLinkCommitProjectSelection?: () => void;
   }
 }
 
@@ -353,6 +354,7 @@ function wirePublishProgressMirror() {
 
 let pendingProjectFile: File | null = null;
 let pendingProjectImages: File[] = [];
+let pendingProjectSelectionReady = false;
 let pendingRuntimeFiles: File[] = [];
 
 // Keep one native multi-file picker on every device. Android's system file
@@ -375,7 +377,7 @@ function projectSelectionStatus(message: string) {
   const status = root?.querySelector<HTMLElement>("#spine-project-status");
   if (status) status.textContent = message;
   const commit = root?.querySelector<HTMLButtonElement>("#spine-project-upload-button");
-  const ready = Boolean(pendingProjectFile && pendingProjectImages.length);
+  const ready = Boolean(pendingProjectSelectionReady && pendingProjectFile && pendingProjectImages.length);
   if (commit) {
     commit.hidden = !ready;
     commit.disabled = !ready;
@@ -389,6 +391,7 @@ function addProjectSelection(files: File[]) {
   const merged = mergeSpineProjectSelection(pendingProjectFile, pendingProjectImages, files);
   pendingProjectFile = merged.projectFile;
   pendingProjectImages = merged.images;
+  pendingProjectSelectionReady = merged.ready;
   if (merged.error) {
     projectSelectionStatus(merged.error);
   } else if (!pendingProjectFile) {
@@ -403,7 +406,7 @@ function addProjectSelection(files: File[]) {
 }
 
 window.__spineLinkCommitProjectSelection = () => {
-  if (!pendingProjectFile || !pendingProjectImages.length) {
+  if (!pendingProjectFile || !pendingProjectImages.length || !pendingProjectSelectionReady) {
     projectSelectionStatus("Select one .spine project and its images/ textures first.");
     return;
   }
@@ -411,6 +414,7 @@ window.__spineLinkCommitProjectSelection = () => {
     const selected = validateProjectSelection([pendingProjectFile, ...pendingProjectImages]);
     pendingProjectFile = null;
     pendingProjectImages = [];
+    pendingProjectSelectionReady = false;
     projectSelectionStatus("Uploading Spine project and " + (selected.length - 1) + " texture files...");
     syncHomeProjectPicker();
     startBackgroundUpload(selected);
