@@ -1,0 +1,31 @@
+name: Spine-Link production zoom interaction smoke
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/spine-zoom-production-smoke.yml"
+      - "tests/production-spine-zoom-smoke.mjs"
+  workflow_run:
+    workflows: ["Vercel Git Integration production verification"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  zoom:
+    if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main') }}
+    runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.2-noble
+    timeout-minutes: 12
+    env:
+      SITE: https://spine-link.vercel.app
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify live production zoom, focus anchoring, panning and pinch
+        run: node tests/production-spine-zoom-smoke.mjs
