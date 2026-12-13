@@ -4,7 +4,7 @@ import { retryPreCommitRateLimitedFinalization } from "./upload-finalize-retry";
 import { selectSpineRuntimeSkeleton } from "../lib/spine-runtime-file-selection.js";
 import { spineAnimationMetadataFromJson } from "../lib/spine-upload-animation-metadata.js";
 import { isValidSpineAtlasHeader } from "../lib/spine-atlas-integrity.js";
-import { isSpineProjectFile, isSpineImageFile, normalizeProjectPath, validateProjectSelection, readDroppedProjectEntries, rememberProjectFilePath, projectFilePath, expandSpineZipArchives, isSpineZipArchive, normalizeRuntimeBundlePath } from "./spine-project-import.js";
+import { isSpineProjectFile, isSpineImageFile, normalizeProjectPath, validateProjectSelection, mergeSpineProjectSelection, readDroppedProjectEntries, rememberProjectFilePath, projectFilePath, expandSpineZipArchives, isSpineZipArchive, normalizeRuntimeBundlePath } from "./spine-project-import.js";
 import { inspectSpineRuntimeBundle } from "../lib/spine-runtime-bundle.js";
 import "./styles.css";
 import "./spine-project-import.css";
@@ -37,7 +37,7 @@ declare global {
   interface Window {
     __spineLinkReceiveFiles?: (files: File[]) => void;
     __spineLinkReceiveDrop?: (files: File[], items?: DataTransferItemList | null) => void;
-    __spineLinkHasPendingProject?: () => boolean;
+    __spineLinkHasPendingProject?: () => boolean;\n    __spineLinkCommitProjectSelection?: () => void;
   }
 }
 
@@ -374,40 +374,50 @@ function syncHomeProjectPicker() {
 function projectSelectionStatus(message: string) {
   const status = root?.querySelector<HTMLElement>("#spine-project-status");
   if (status) status.textContent = message;
+  const commit = root?.querySelector<HTMLButtonElement>("#spine-project-upload-button");
+  const ready = Boolean(pendingProjectFile && pendingProjectImages.length);
+  if (commit) {
+    commit.hidden = !ready;
+    commit.disabled = !ready;
+    commit.textContent = ready
+      ? "Upload complete project (" + pendingProjectImages.length + " textures)"
+      : "Upload complete project";
+  }
 }
 
 function addProjectSelection(files: File[]) {
-  const projects = files.filter(isSpineProjectFile);
-  const images = files.filter(isSpineImageFile);
-  if (projects.length > 1) {
-    projectSelectionStatus("Choose just one .spine project");
-    return;
+  const merged = mergeSpineProjectSelection(pendingProjectFile, pendingProjectImages, files);
+  pendingProjectFile = merged.projectFile;
+  pendingProjectImages = merged.images;
+  if (merged.error) {
+    projectSelectionStatus(merged.error);
+  } else if (!pendingProjectFile) {
+    projectSelectionStatus("Select one .spine project, then add its texture images.");
+  } else if (!pendingProjectImages.length) {
+    projectSelectionStatus("Project staged. Add its images/ textures in one or more batches.");
+  } else {
+    projectSelectionStatus("Staged " + pendingProjectImages.length +
+      " texture files. Add more batches if needed, then upload the complete project.");
   }
-  if (projects.length) pendingProjectFile = projects[0];
-  if (images.length) {
-    const merged = new Map(pendingProjectImages.map(file => [projectFilePath(file).toLowerCase(), file]));
-    for (const file of images) merged.set(projectFilePath(file).toLowerCase(), file);
-    pendingProjectImages = [...merged.values()];
-  }
+  syncHomeProjectPicker();
+}
+
+window.__spineLinkCommitProjectSelection = () => {
   if (!pendingProjectFile || !pendingProjectImages.length) {
-    projectSelectionStatus(pendingProjectFile
-      ? "Select or drop the project texture images (multiple files supported) to continue"
-      : "Select or drop a .spine project to continue");
-    syncHomeProjectPicker();
+    projectSelectionStatus("Select one .spine project and its images/ textures first.");
     return;
   }
   try {
     const selected = validateProjectSelection([pendingProjectFile, ...pendingProjectImages]);
     pendingProjectFile = null;
     pendingProjectImages = [];
-    projectSelectionStatus("Uploading Spine project and images...");
+    projectSelectionStatus("Uploading Spine project and " + (selected.length - 1) + " texture files...");
+    syncHomeProjectPicker();
     startBackgroundUpload(selected);
   } catch (error) {
     projectSelectionStatus(error instanceof Error ? error.message : "Invalid images folder");
-  } finally {
-    syncHomeProjectPicker();
   }
-}
+};
 
 async function processHomeSelectedFiles(selectedInput: File[]) {
   if (!selectedInput.length) return;
