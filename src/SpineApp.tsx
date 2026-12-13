@@ -4278,7 +4278,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
   };
 
   const changeZoom = useCallback((nextZoom: number) => {
-    const clampedZoom = Math.min(4, Math.max(0.25, nextZoom));
+    const clampedZoom = Math.min(10, Math.max(0.25, nextZoom));
     zoomRef.current = clampedZoom;
     setZoom(clampedZoom);
     markLayoutDirty();
@@ -4293,8 +4293,8 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
 
       event.preventDefault();
       const zoomDirection = event.deltaY > 0 ? -1 : 1;
-      const zoomStep = event.ctrlKey || event.metaKey ? 0.18 : 0.1;
-      changeZoom(zoomRef.current + zoomDirection * zoomStep);
+      const zoomFactor = Math.exp(-event.deltaY * (event.ctrlKey || event.metaKey ? 0.003 : 0.0015));
+      changeZoom(zoomRef.current * zoomFactor);
     };
 
     const handleTouchStart = (event: TouchEvent) => {
@@ -4314,9 +4314,9 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
       if (event.touches.length === 2 && pinchDistanceRef.current !== null) {
         event.preventDefault();
         const nextDistance = distanceBetweenTouches(event.touches);
-        const zoomDelta = (nextDistance - pinchDistanceRef.current) / 220;
+        const previousDistance = Math.max(1, pinchDistanceRef.current);
         pinchDistanceRef.current = nextDistance;
-        changeZoom(zoomRef.current + zoomDelta);
+        changeZoom(zoomRef.current * (nextDistance / previousDistance));
       } else if (event.touches.length === 1 && touchPanPositionRef.current) {
         event.preventDefault();
         const touch = event.touches.item(0);
@@ -6237,19 +6237,19 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
                       </button>
                     </div>
                     <div className="zoom-controls">
-                      <button type="button" onClick={() => changeZoom(zoom - 0.1)} disabled={zoom <= 0.25} title="Zoom out">
+                      <button type="button" onClick={() => changeZoom(zoom / 1.2)} disabled={zoom <= 0.25} title="Zoom out">
                         <ZoomOut size={17} />
                       </button>
                       <input
                         type="range"
                         min="0.25"
-                        max="4"
+                        max="10"
                         step="0.05"
                         value={zoom}
                         onChange={(event) => changeZoom(Number(event.target.value))}
                         aria-label="Preview zoom"
                       />
-                      <button type="button" onClick={() => changeZoom(zoom + 0.1)} disabled={zoom >= 4} title="Zoom in">
+                      <button type="button" onClick={() => changeZoom(zoom * 1.2)} disabled={zoom >= 10} title="Zoom in">
                         <ZoomIn size={17} />
                       </button>
                     </div>
