@@ -32,7 +32,6 @@ const skeletonResponses = [];
 const skeletonRequestFailures = [];
 page.on('pageerror', error => pageErrors.push(String(error)));
 page.on('requestfailed', request => {
-<<<<<<< HEAD
   if (/youbeier_1\.png(?:[?#]|$)/i.test(request.url())) {
     textureRequestFailures.push({url:request.url(),error:request.failure()?.errorText || 'unknown'});
   }
@@ -80,19 +79,12 @@ page.on('response', response => {
 
 page.on('requestfailed', request => {
   if (/\/(?:B507201|20938824)\.(?:skel\.json|atlas(?:\.txt)?\.spine(?:37|43))(?:[?#]|$)/i.test(request.url())) {
-=======
-  if (/\/(?:B507201|20938824)\.(?:skel\.json|atlas(?:\.txt)?\.spine37)(?:[?#]|$)/i.test(request.url())) {
->>>>>>> a183262 (test: verify Spine 3.5 Actor_3 production playback)
     conversionRequestFailures.push({url:request.url(),error:request.failure()?.errorText || 'unknown'});
   }
 });
 page.on('response', response => {
   const url = response.url();
-<<<<<<< HEAD
   if (!/\/(?:B507201|20938824)\.(?:skel\.json|atlas(?:\.txt)?\.spine(?:37|43))(?:[?#]|$)/i.test(url)) return;
-=======
-  if (!/\/(?:B507201|20938824)\.(?:skel\.json|atlas(?:\.txt)?\.spine37)(?:[?#]|$)/i.test(url)) return;
->>>>>>> a183262 (test: verify Spine 3.5 Actor_3 production playback)
   conversionResponses.push((async () => {
     const headers = await response.allHeaders();
     let body = '';
@@ -174,11 +166,7 @@ try {
   assert.match(binaryState.jsonUrl, /B507201\.skel\.json/);
   assert.match(binaryState.jsonUrl, /spine37-binary-convert-v2/,
     'the preview must request a fresh conversion cache key');
-<<<<<<< HEAD
   assert.match(binaryState.atlasUrl, /B507201\.atlas\.txt\.spine(?:37|43)/);
-=======
-  assert.match(binaryState.atlasUrl, /B507201\.atlas\.txt\.spine37/);
->>>>>>> a183262 (test: verify Spine 3.5 Actor_3 production playback)
   let responses = await Promise.all(conversionResponses);
   console.log('SPINE37_CONVERSION_ASSET_RESPONSES', JSON.stringify(responses));
   console.log('SPINE37_CONVERSION_REQUEST_FAILURES', JSON.stringify(conversionRequestFailures));
