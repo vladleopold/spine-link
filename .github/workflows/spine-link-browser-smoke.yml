@@ -269,6 +269,22 @@ jobs:
               // Initial animation measurement may run briefly after the player reports ready.
               // Let the startup fit finish before measuring pointer-anchor invariants.
               await page.waitForTimeout(1100);
+              // The player can report dataset ready just before the first
+              // animation-fit RAF has populated baseViewport. Wait for the
+              // actual in-scope state instead of racing a fixed sleep.
+              await page.waitForFunction(() => {
+                try {
+                  return Boolean(
+                    playerReady &&
+                    player &&
+                    playerElement &&
+                    player.currentViewport &&
+                    baseViewport.value
+                  );
+                } catch {
+                  return false;
+                }
+              }, null, { timeout: 20000 });
               // Exercise the real production zoom handlers against the live Spine runtime.
               // This page is read-only; metrics are intercepted and no upload/publish action runs.
               const zoomInteraction = await page.evaluate(async () => {
