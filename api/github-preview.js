@@ -104,7 +104,7 @@ function extractVersion(v) {
 }
 
 function spineBinaryInfoFromBase64(base64 = '') {
-  const sourceBytes = Buffer.from(String(base64).replace(/\\s/g, ''), 'base64');
+  const sourceBytes = Buffer.from(String(base64).replace(/\s/g, ''), 'base64');
   const normalized = normalizeSpineBinaryEncoding(sourceBytes, { allowTruncatedTail: true });
   const bytes = normalized.buffer;
   let version = '';
