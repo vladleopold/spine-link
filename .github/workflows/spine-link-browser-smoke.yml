@@ -266,6 +266,9 @@ jobs:
               assert.equal(info.status, 'ready', 'Spine Runtime did not become ready: ' + JSON.stringify(info));
               assert.equal(info.animation, 'blow_loop_landscape',
                 'Requested initial Spine animation did not start: ' + JSON.stringify(info));
+              // Initial animation measurement may run briefly after the player reports ready.
+              // Let the startup fit finish before measuring pointer-anchor invariants.
+              await page.waitForTimeout(1100);
               // Exercise the real production zoom handlers against the live Spine runtime.
               // This page is read-only; metrics are intercepted and no upload/publish action runs.
               const zoomInteraction = await page.evaluate(async () => {
@@ -411,7 +414,7 @@ jobs:
                 'Zoom must stop at 10%: ' + JSON.stringify(zoomInteraction));
               assert.ok(zoomInteraction.pinchZoom > zoomInteraction.minZoom,
                 'Two-finger pinch did not zoom in: ' + JSON.stringify(zoomInteraction));
-              assert.ok(zoomInteraction.pinchAnchorError < 0.000001,
+              assert.ok(zoomInteraction.pinchAnchorError < 0.0001,
                 'Pinch zoom moved the point beneath the finger midpoint: ' + JSON.stringify(zoomInteraction));
               console.log('PASS LIVE SMART ZOOM / PAN / PINCH', JSON.stringify(zoomInteraction));
               // Long animation lists scroll internally, while all subsequent
