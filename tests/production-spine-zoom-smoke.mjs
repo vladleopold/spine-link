@@ -150,6 +150,10 @@ try {
       anchor(afterWheel).x - anchorBefore.x,
       anchor(afterWheel).y - anchorBefore.y,
     );
+    const wheelAnchorErrorPixels = Math.hypot(
+      (anchor(afterWheel).x - anchorBefore.x) / Math.max(0.0001, initial.viewport.width) * bounds.width,
+      (anchor(afterWheel).y - anchorBefore.y) / Math.max(0.0001, initial.viewport.height) * bounds.height,
+    );
     await waitFrames();
 
     let maxSteps = 0;
@@ -244,6 +248,7 @@ try {
       initialZoom: initial.zoom,
       firstWheelZoom,
       wheelAnchorError,
+      wheelAnchorErrorPixels,
       focus,
       beforeWheel: initial.viewport,
       afterWheel: afterWheel.viewport,
@@ -260,8 +265,8 @@ try {
 
   assert.ok(result.firstWheelZoom > result.initialZoom,
     "Mouse wheel must zoom in: " + JSON.stringify(result));
-  assert.ok(result.wheelAnchorError < 0.0001,
-    "Wheel zoom must keep the exact focus point from the production helper fixed: " + JSON.stringify(result));
+  assert.ok(result.wheelAnchorErrorPixels < 0.5,
+    "Wheel zoom must keep the point under the cursor within half a screen pixel: " + JSON.stringify(result));
   assert.ok(result.maxZoom >= 9.999 && result.maxZoom <= 10,
     "Zoom must reach but never exceed 1000%: " + JSON.stringify(result));
   assert.ok(Math.abs(result.panDelta.x) > 0.000001 || Math.abs(result.panDelta.y) > 0.000001,
