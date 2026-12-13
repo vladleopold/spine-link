@@ -211,10 +211,9 @@ try {
       x: (touchStart[0].x + touchStart[1].x) / 2,
       y: (touchStart[0].y + touchStart[1].y) / 2,
     };
-    const pinchFocus = {
-      x: (midpoint.x - bounds.left) / Math.max(1, bounds.width),
-      y: (midpoint.y - bounds.top) / Math.max(1, bounds.height),
-    };
+    // Match the production player's canvas-relative focus mapping; the outer
+    // #player wrapper can include padding and is not the viewport coordinate space.
+    const pinchFocus = window.__spineZoomSmoke.focusAt(midpoint.x, midpoint.y);
     const beforePinch = readState().viewport;
     const pinchAnchorBefore = {
       x: beforePinch.x + beforePinch.width * pinchFocus.x,
