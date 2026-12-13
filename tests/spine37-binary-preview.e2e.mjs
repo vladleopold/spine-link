@@ -335,8 +335,8 @@ try {
   console.log('SPINE35_ACTOR3_STATE', JSON.stringify(actorState));
   assert.equal(actorState.version, '3.5.43', 'Actor_3 must retain its Spine 3.5.43 source version');
   assert.equal(actorState.runtimeOverride, '3.7', 'Spine 3.5 JSON must use the converted Spine 3.7 runtime');
-  assert.match(actorState.jsonUrl, /Actor_3\\.json\\.spine37/);
-  assert.match(actorState.atlasUrl, /Actor_3\\.atlas\\.spine37/);
+  assert.match(actorState.jsonUrl, /Actor_3\.json\.spine37/);
+  assert.match(actorState.atlasUrl, /Actor_3\.atlas\.spine37/);
   assert.equal(actorState.status, 'ready', 'converted Spine 3.5 Actor_3 preview must initialize');
   assert.ok(actorState.boneCount > 0, 'Actor_3 runtime must load its skeleton bones');
   assert.equal(actorState.animationCount, 12, 'Actor_3 must retain all 12 source animations');
