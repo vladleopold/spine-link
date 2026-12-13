@@ -4246,17 +4246,33 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
         updateCanvasSize();
         return;
       }
-      playerCanvasSizeRef.current = {
+
+      const nextSize = {
         width: entry.contentRect.width || playerCanvasSizeRef.current.width || 1,
         height: entry.contentRect.height || playerCanvasSizeRef.current.height || 1,
       };
+      const previousSize = playerCanvasSizeRef.current;
+      const hasMeaningfulResize =
+        Math.abs(nextSize.width - previousSize.width) > 2 ||
+        Math.abs(nextSize.height - previousSize.height) > 2;
+      playerCanvasSizeRef.current = nextSize;
+
+      // The runtime recalculates its viewport when the host changes size.
+      // Rebuild our unzoomed reference viewport from the selected animation,
+      // then re-apply the user's zoom so 500%/1000% stays consistent.
+      const player = playerRef.current;
+      const animationName = activeAnimationRef.current;
+      if (hasMeaningfulResize && player && animationName && refitSpinePlayerToAnimation(player, animationName)) {
+        rememberCurrentViewport();
+        applyZoomToPlayer(zoomRef.current, false, zoomFocusRef.current);
+      }
     });
     resizeObserver.observe(host);
 
     return () => {
       resizeObserver.disconnect();
     };
-  }, [preparedSpine]);
+  }, [applyZoomToPlayer, preparedSpine, rememberCurrentViewport]);
 
   const selectAnimation = (animationName: string) => {
     if (!playAnimationWithLoopMode(playerRef.current, animationName, loopEnabledRef.current, () => loopEnabledRef.current)) {
@@ -4267,7 +4283,15 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
 
     setActiveAnimation(animationName);
     setError("");
-    applyZoomToPlayer(zoomRef.current, false);
+    // Each clip can have different world-space bounds. Re-fit first, then
+    // restore the existing zoom level instead of carrying a stale viewport
+    // from the previously selected animation.
+    if (refitSpinePlayerToAnimation(playerRef.current, animationName)) {
+      rememberCurrentViewport();
+      applyZoomToPlayer(zoomRef.current, false, zoomFocusRef.current);
+    } else {
+      applyZoomToPlayer(zoomRef.current, false, zoomFocusRef.current);
+    }
     window.setTimeout(() => {
       const canvas = (playerRef.current as unknown as { canvas?: HTMLCanvasElement | null } | null)?.canvas;
       if (!canvas) return;
