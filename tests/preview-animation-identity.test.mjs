@@ -444,3 +444,13 @@ test('per-animation WebM frame counts follow the archive motion-acceptance contr
   assert.match(workflow, /allAnimPreviews\[animName\]\.previewFrameCount/);
   assert.match(app, /allAnimationPreviews\?: Record<string, \{[\s\S]*previewFrameCount\?: number/);
 });
+
+
+test('binary Spine previews select the first populated runtime skin when the index has no skin', () => {
+  const success = section(preview, 'success: (loadedPlayer) =>', 'error: (_player, reason)');
+  assert.match(success, /const runtimeSkins = loadedPlayer\?\.skeleton\?\.data\?\.skins/);
+  assert.match(success, /activeSet\.value\?\.skin/);
+  assert.match(success, /skin\.attachments/);
+  assert.match(success, /loadedPlayer\.skeleton\.setSkin\(visibleSkin\)/);
+  assert.match(success, /loadedPlayer\.skeleton\.setSlotsToSetupPose\(\)/);
+});
