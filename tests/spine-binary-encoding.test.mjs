@@ -42,8 +42,9 @@ test('leaves an already valid Spine binary byte-for-byte unchanged', () => {
 });
 
 test('recognizes a repaired Spine binary from a truncated HTTP Range prefix', () => {
-  const stored = encodeBinaryBytesAsUtf8Latin1(makeSpine42Header());
-  const prefix = stored.subarray(0, 24);
+  const original = Buffer.concat([makeSpine42Header(), Buffer.from([0xd3])]);
+  const stored = encodeBinaryBytesAsUtf8Latin1(original);
+  const prefix = stored.subarray(0, stored.length - 1);
 
   const result = normalizeSpineBinaryEncoding(prefix, { allowTruncatedTail: true });
 
