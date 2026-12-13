@@ -32,8 +32,10 @@ await page.route('**/api/github-upload', async route => {
 });
 
 try {
+  // Exercise the user's original share URL exactly as opened: no animation
+  // query parameter. The library entry must now provide idle2 as its default.
   const response = await page.goto(
-    site + '/p/' + projectId + '?animation=__SPINE_AUTO__',
+    site + '/p/' + projectId,
     { waitUntil: 'domcontentloaded', timeout: 60000 },
   );
   assert.equal(response?.status(), 200, 'target Spine preview must return HTTP 200');
@@ -64,7 +66,8 @@ try {
     'the player must replace the empty default skin with a populated runtime skin: ' + JSON.stringify(state));
   assert.ok(state.runtimeSkin, 'the selected runtime skin must have a name');
   assert.ok(state.animationCount > 0, 'the binary runtime must expose its animation tracks');
-  assert.ok(state.animation, 'the automatic selection must start a real animation');
+  assert.equal(state.animation, 'idle2',
+    'the original no-query share URL must start the configured idle2 default animation: ' + JSON.stringify(state));
   assert.ok(state.canvasCount > 0, 'the Spine player must render a canvas');
 
   const canvas = page.locator('#player canvas').first();
