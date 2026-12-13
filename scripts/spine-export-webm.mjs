@@ -749,7 +749,7 @@ html, body { width: 100%; height: 100%; background: #050607; overflow: hidden; }
       window.__startRecording = function () {
         try {
           if (!player || !player.canvas) return 'no-canvas';
-          var stream = player.canvas.captureStream(30);
+          var stream = player.canvas.captureStream(60);
           var recorder = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp9' });
           var chunks = [];
           recorder.ondataavailable = function(e) { if (e.data.size > 0) chunks.push(e.data); };
@@ -1097,9 +1097,9 @@ try {
     // deadline=good он часть просто отбрасывает, и анимация идёт рывками.
     // lag-in-frames 0 убирает задержку между кадрами на выходе.
     const vp9 = (dim, bitrate, out) =>
-      `ffmpeg -y -i "${videoPath}" -r 30 -s ${dim} -c:v libvpx-vp9 -b:v ${bitrate} ` +
+      `ffmpeg -y -i "${videoPath}" -r 60 -s ${dim} -c:v libvpx-vp9 -b:v ${bitrate} ` +
       `-pix_fmt yuv420p -deadline realtime -cpu-used 8 -lag-in-frames 0 ` +
-      `-auto-alt-ref 0 -row-mt 1 -g 30 -threads 4 "${out}"`;
+      `-auto-alt-ref 0 -row-mt 1 -g 60 -threads 4 "${out}"`;
 
     // High Quality
     execSync(vp9(dimHigh, bitrates.high, outPaths.webmHigh), { stdio: 'inherit' });
