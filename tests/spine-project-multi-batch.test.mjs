@@ -73,6 +73,10 @@ test('homepage stages the project until the explicit upload button is pressed', 
     'adding the first texture batch must not start an incomplete upload');
   assert.match(main, /window\.__spineLinkCommitProjectSelection = \(\) => \{/,
     'upload must be committed through a separate explicit action');
+  assert.match(main, /id="spine-project-upload-button"/,
+    'the server-rendered homepage must expose the explicit upload action');
+  assert.match(main, /addEventListener\("click",[\s\S]*?__spineLinkCommitProjectSelection/,
+    'the static homepage action must invoke the staged upload callback');
   assert.match(app, /id="spine-project-upload-button"/,
-    'the homepage must expose the explicit upload action');
+    'the mounted React app must retain the explicit upload action');
 });
