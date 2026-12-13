@@ -75,6 +75,13 @@ test('newest collection cache-miss retry uses the authoritative GitHub Contents 
   );
 });
 
+test('existing preview index entries use a cache-busted raw read so metadata updates become visible', () => {
+  const source = readFileSync(new URL('../api/github-preview.js', import.meta.url), 'utf8');
+  const lookup = source.slice(source.indexOf('const lookupPath = previewIndexPath(basePath, id)'), source.indexOf('if (!indexText && basePath === \'library_01\')'));
+  assert.match(lookup, /preferRaw:\s*true/);
+  assert.match(lookup, /cacheBust:\s*true/);
+});
+
 test('authoritative refresh applies to live collections after the speculative next shard', () => {
   assert.equal(shouldRefreshPreviewIndexOnMiss('library_04'), true);
   assert.equal(shouldRefreshPreviewIndexOnMiss('library_03'), true);
