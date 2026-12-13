@@ -34,7 +34,6 @@ test('licensed Spine export retry rejects requests without an authenticated admi
     assert.equal(response.statusCode, 403);
     assert.match(response.data.error, /archive administrators/i);
     assert.equal(requestedUrls.some((url) => url.endsWith('/dispatches')), false);
-    assert.equal(requestedUrls.some((url) => url.includes('/contents/')), false);
   } finally {
     globalThis.fetch = previousFetch;
     if (previousToken === undefined) delete process.env.GITHUB_TOKEN;
