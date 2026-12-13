@@ -4422,6 +4422,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
     const handleMouseDown = (event: MouseEvent) => {
       if (!preparedSpine || isInteractivePlayerTarget(event.target)) return;
       if (event.button !== 0) return;
+      panel.focus({ preventScroll: true });
       event.preventDefault();
       event.stopImmediatePropagation();
       panPositionRef.current = { x: event.clientX, y: event.clientY };
@@ -4445,7 +4446,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
     };
 
     const handleMouseUp = (event: MouseEvent) => {
-      if (event.button !== 0) return;
+      if (event.button !== 0 || !panPositionRef.current) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       panPositionRef.current = null;
