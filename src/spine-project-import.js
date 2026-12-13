@@ -22,6 +22,17 @@ export function isSpineZipArchive(file) {
   return /\.zip$/i.test(String(file?.name || ''));
 }
 
+export function shouldUseSpineProjectSourceImport(files, hasPendingProject = false, hasPendingImages = false) {
+  const selected = Array.from(files || []);
+  if (hasPendingProject || selected.some(isSpineProjectFile)) return true;
+  // A runtime skeleton/atlas pair owns its adjacent images/ tree. Do not send
+  // it into the source-project flow, which requires a proprietary .spine file.
+  const hasRuntimeDescriptor = selected.some(file => /\.(json|skel|atlas(?:\.txt|\.docx)?)$/i.test(String(file?.name || '')));
+  if (hasRuntimeDescriptor) return false;
+  return Boolean(hasPendingImages) || selected.some(file => isSpineImageFile(file) &&
+    /(^|\/)images\//i.test(projectFilePath(file).replace(/\\/g, '/')));
+}
+
 export function isSpineImageFile(file) {
   return /\.(png|jpe?g|webp|dds)$/i.test(String(file?.name || ''));
 }

@@ -76,3 +76,32 @@ test("expands ZIP archives containing Spine .atlas.docx files", async () => {
   assert.equal((await inspectSpineRuntimeBundle(expanded)).status, "ready");
 });
 
+
+test('selects the atlas-matched Spine skeleton and ignores adjacent ZIP metadata JSON files', async () => {
+  const json=file('skeleton.json','{"skeleton":{"spine":"4.3.26"},"bones":[{"name":"root"}]}');
+  const manifest=file('manifest.json','{"project":"synthetic","version":1}');
+  const animation=file('project.animation.json','{"name":"clip","duration":2}');
+  const layerMap=file('source-layer-map.json','{"layers":[]}');
+  const a=file('skeleton.atlas',atlas.replace('page.png','page.png'));
+  const png=file('page.png','fake-png');
+  const result=await inspectSpineRuntimeBundle([json,manifest,animation,layerMap,a,png]);
+  assert.equal(result.status,'ready');
+  assert.deepEqual(result.skeletons,['skeleton.json']);
+});
+
+test('validates an Android ZIP with a skeleton, atlas, texture and adjacent metadata JSON files', async () => {
+  const { default: JSZip } = await import('jszip');
+  const { expandSpineZipArchives } = await import('../src/spine-project-import.js');
+  const zip = new JSZip();
+  zip.file('Export/skeleton.json', '{"skeleton":{"spine":"4.3.26"},"bones":[{"name":"root"}]}');
+  zip.file('Export/skeleton.atlas', atlas.replace('page.png', 'page.png'));
+  zip.file('Export/images/page.png', 'fake-png');
+  zip.file('Export/manifest.json', '{"project":"synthetic","version":1}');
+  zip.file('Export/project.animation.json', '{"name":"clip","duration":2}');
+  zip.file('Export/source-layer-map.json', '{"layers":[]}');
+  const bytes = await zip.generateAsync({ type: 'uint8array' });
+  const expanded = await expandSpineZipArchives([new File([bytes], 'android-export.zip')]);
+  const result = await inspectSpineRuntimeBundle(expanded);
+  assert.equal(result.status, 'ready');
+  assert.deepEqual(result.skeletons, ['skeleton.json']);
+});
