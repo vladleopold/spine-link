@@ -2715,7 +2715,7 @@ export default async function handler(request, response) {
         throw unauthorized('Only archive administrators can retry licensed Spine exports', 403);
       }
       const uploadId = String(body?.uploadId || '').trim();
-      if (!uploadId || uploadId.length > 220 || /[<>"'\\/\\0]/.test(uploadId)) {
+      if (!uploadId || uploadId.length > 220 || /[<>"'\\/\0]/.test(uploadId)) {
         return response.status(400).json({ error: 'Invalid upload ID' });
       }
       const collections = await libraryCollectionIndexes(settings);
