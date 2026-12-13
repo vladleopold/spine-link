@@ -77,6 +77,8 @@ test('homepage stages the project until the explicit upload button is pressed', 
     'the server-rendered homepage must expose the explicit upload action');
   assert.match(main, /addEventListener\("click",[\s\S]*?__spineLinkCommitProjectSelection/,
     'the static homepage action must invoke the staged upload callback');
+  assert.match(main, /window\.setTimeout\(\(\) => \{[\s\S]*?projectSelectionStatus\(/,
+    'staged files restored from a static page must stay visible after React mounts');
   assert.match(app, /id="spine-project-upload-button"/,
     'the mounted React app must retain the explicit upload action');
 });
