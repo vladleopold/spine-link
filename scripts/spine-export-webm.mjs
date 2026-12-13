@@ -581,7 +581,7 @@ async function warmUpAnimations() {
       if (page.isClosed()) break;
       try {
         const state = await page.evaluate(() => ({
-          animations: window.__warmup?.skeletonData?.animations?.map((animation) => animation.name).filter(Boolean) || [],
+          animations: window.__warmup?.skeleton?.data?.animations?.map((animation) => animation.name).filter(Boolean) || [],
           error: String(window.__warmupError || ''),
         }));
         if (state.animations.length > 0) {
@@ -709,14 +709,14 @@ html, body { width: 100%; height: 100%; background: #050607; overflow: hidden; }
       // Binary .skel files expose their skins only after the pinned runtime parses them.
       window.__skinNames = function () {
         try {
-          return (player && player.skeletonData && Array.isArray(player.skeletonData.skins)
-            ? player.skeletonData.skins
+          return (player && player.skeleton && player.skeleton.data && Array.isArray(player.skeleton.data.skins)
+            ? player.skeleton.data.skins
             : []).map(function (skin) { return skin && skin.name ? skin.name : ''; }).filter(Boolean);
         } catch (e) { return []; }
       };
       window.__selectSkin = function (name) {
         try {
-          var data = player && player.skeletonData;
+          var data = player && player.skeleton && player.skeleton.data;
           var skeleton = player && player.skeleton;
           var skin = data && Array.isArray(data.skins)
             ? data.skins.find(function (candidate) { return candidate && candidate.name === name; })
@@ -889,7 +889,7 @@ try {
     try {
       await page.waitForFunction((wanted) => {
         const p = window.__player;
-        const names = p?.skeletonData?.animations?.map((a) => a.name).filter(Boolean) || [];
+        const names = p?.skeleton?.data?.animations?.map((a) => a.name).filter(Boolean) || [];
         const track = p?.animationState?.getCurrent(0);
         return names.includes(wanted) && track?.animation?.name === wanted;
       }, captureAnimation, { timeout: 10000, polling: 100 });
