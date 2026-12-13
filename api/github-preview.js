@@ -14,6 +14,7 @@ import { choosePreviewAnimation } from '../scripts/preview-animation-choice.mjs'
 import { addSpineAtlasPathAliases } from '../lib/spine-atlas-path-aliases.js';
 import { spineUnityTextAssetVersionFromBase64 } from '../lib/spine-unity-textasset.js';
 import { inspectSpine37RuntimeControlState, isConvertedSpine37BinaryPreview } from '../lib/spine37-runtime-control.js';
+import { sharedDownloadOptions } from '../lib/spine-download-options.js';
 
 const defaultOwner = 'vladleopold';
 const defaultRepo = 'spine';
@@ -1132,10 +1133,18 @@ function animationDownloadBlock(entry, origin) {
     return '';
   };
 
-  // Only offer a format when at least one animation actually carries that file,
-  // so the control never sends the user to an empty download.
-  const availableFormats = DOWNLOAD_FORMATS.filter((format) =>
-    animations.some((name) => pick(name, downloadKeysFor(format.id, '')) || pick(name, downloadKeysFor(format.id, 'Medium')) || pick(name, downloadKeysFor(format.id, 'Low'))));
+  // The shared picker promises an all-animation download. Only expose formats
+  // and qualities that exist for every animation in this preview.
+  const optionFiles = animations.reduce((acc, name) => {
+    acc[name] = {};
+    for (const format of DOWNLOAD_FORMATS) for (const quality of DOWNLOAD_QUALITIES) {
+      const url = pick(name, downloadKeysFor(format.id, quality.suffix));
+      if (url) acc[name][`${format.id}-${quality.id}`] = url;
+    }
+    return acc;
+  }, {});
+  const sharedOptions = sharedDownloadOptions(optionFiles, DOWNLOAD_FORMATS, DOWNLOAD_QUALITIES);
+  const availableFormats = DOWNLOAD_FORMATS.filter((format) => sharedOptions[format.id]?.length);
 
   if (!availableFormats.length) return '';
 
@@ -1199,6 +1208,7 @@ function animationDownloadBlock(entry, origin) {
     <script type="application/json" data-dl-config>${escapedJson({
       origin,
       animations,
+      sharedOptions,
       widths,
       files: animations.reduce((acc, name) => {
         acc[name] = {};
@@ -2785,6 +2795,7 @@ playerElement.addEventListener("touchstart", (event) => {
         var config = {};
         try { config = JSON.parse(configNode ? configNode.textContent : "{}") || {}; } catch (error) { config = {}; }
         var files = config.files || {};
+        var sharedOptions = config.sharedOptions || {};
         var track = block.querySelector(".dl-track");
         var steps = Array.prototype.slice.call(block.querySelectorAll(".dl-step"));
         var statusText = block.querySelector("[data-dl-status-text]");
@@ -2881,6 +2892,12 @@ playerElement.addEventListener("touchstart", (event) => {
         block.querySelectorAll("[data-dl-format]").forEach(function (chip) {
           chip.addEventListener("click", function () {
             chosen.format = chip.dataset.dlFormat || "";
+            block.querySelectorAll("[data-dl-quality]").forEach(function (qualityChip) {
+              qualityChip.hidden = (sharedOptions[chosen.format] || []).indexOf(qualityChip.dataset.dlQuality || "") === -1;
+              qualityChip.style.display = qualityChip.hidden ? "none" : "";
+              qualityChip.classList.remove("is-picked");
+            });
+            chosen.size = "";
             block.classList.add("has-format");
             block.querySelectorAll("[data-dl-format]").forEach(function (other) {
               other.classList.toggle("is-picked", other === chip);
