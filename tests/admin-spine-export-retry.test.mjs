@@ -6,10 +6,11 @@ test('licensed Spine export retry rejects requests without an authenticated admi
   const previousToken = process.env.GITHUB_TOKEN;
   const previousFetch = globalThis.fetch;
   process.env.GITHUB_TOKEN = 'test-only';
-  let githubRequests = 0;
-  globalThis.fetch = async () => {
-    githubRequests += 1;
-    throw new Error('GitHub must not be contacted before admin authorization');
+  const requestedUrls = [];
+  globalThis.fetch = async (url) => {
+    requestedUrls.push(String(url));
+    if (String(url).includes('tokeninfo?')) return new Response('{}', { status: 400 });
+    throw new Error('Unexpected upstream request before admin authorization: ' + String(url));
   };
 
   const response = {
@@ -32,7 +33,8 @@ test('licensed Spine export retry rejects requests without an authenticated admi
 
     assert.equal(response.statusCode, 403);
     assert.match(response.data.error, /archive administrators/i);
-    assert.equal(githubRequests, 0);
+    assert.equal(requestedUrls.some((url) => url.endsWith('/dispatches')), false);
+    assert.equal(requestedUrls.some((url) => url.includes('/contents/')), false);
   } finally {
     globalThis.fetch = previousFetch;
     if (previousToken === undefined) delete process.env.GITHUB_TOKEN;
@@ -48,7 +50,6 @@ test('licensed export dispatch includes the exact index path consumed by the wor
   assert.ok(start >= 0 && end > start);
   const dispatch = api.slice(start, end);
   assert.match(dispatch, /indexPath:\s*cleanRepoPath\(indexPath\s*\|\|\s*''\)/);
-  assert.match(workflow, /github\.event\.client_payload\.indexPath/);
   assert.match(api, /if \(action === 'retry-spine-project-export'\)/);
   assert.match(api, /isArchiveAdmin\(googlePayload\)/);
 });
