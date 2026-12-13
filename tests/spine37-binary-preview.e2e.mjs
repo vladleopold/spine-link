@@ -187,7 +187,7 @@ try {
   }));
   assert.ok(atlasResponse, 'converted 3.7 atlas response must be observed: ' + JSON.stringify(responses));
   assert.equal(skeletonResponse.status, 200, 'converted 3.7 skeleton HTTP response: ' + JSON.stringify(skeletonResponse));
-  assert.equal(skeletonResponse.conversionPolicy, 'spine37-identity-runtime-control-v3',
+  assert.equal(skeletonResponse.conversionPolicy, 'spine35-atlas-aware-loss-checked-v2',
     'production must serve the current explicit conversion policy: ' + JSON.stringify(skeletonResponse));
   assert.ok(skeletonResponse.contentType.includes('application/json'),
     'converted 3.7 skeleton must be served as JSON: ' + JSON.stringify(skeletonResponse));
