@@ -1,4 +1,5 @@
 import { sanitizeSkeletonJson } from '../lib/spine-json-sanitize.js';
+import { normalizeSpineBinaryEncoding } from '../lib/spine-binary-encoding.js';
 import { isSupportedSpinePlayerSource, runtimeVersionOverrideForSpineSkeleton, selectSpineRuntimeSkeleton } from '../lib/spine-runtime-file-selection.js';
 import { canReadPublicSpineWithoutToken } from '../lib/github-read-access.js';
 import { isValidSpineAtlasHeader } from '../lib/spine-atlas-integrity.js';
@@ -102,24 +103,35 @@ function extractVersion(v) {
   return m ? m[1] : '';
 }
 
-function spineBinaryVersionFromBase64(base64 = '') {
-  const bytes = Buffer.from(String(base64).replace(/\s/g, ''), 'base64');
+function spineBinaryInfoFromBase64(base64 = '') {
+  const sourceBytes = Buffer.from(String(base64).replace(/\s/g, ''), 'base64');
+  const normalized = normalizeSpineBinaryEncoding(sourceBytes, { allowTruncatedTail: true });
+  const bytes = normalized.buffer;
+  let version = '';
+
   const legacyCursor = new SpineBinaryCursor(bytes);
   try {
     legacyCursor.readString();
-    const version = extractVersion(legacyCursor.readString());
-    if (version) return version;
+    version = extractVersion(legacyCursor.readString());
   } catch {
-    // Try newer binary header below.
+    // Try the 4.x fixed-hash header below.
   }
 
-  const cursor = new SpineBinaryCursor(bytes);
-  try {
-    cursor.skip(8);
-    return extractVersion(cursor.readString()) || '';
-  } catch {
-    return '';
+  if (!version) {
+    const cursor = new SpineBinaryCursor(bytes);
+    try {
+      cursor.skip(8);
+      version = extractVersion(cursor.readString()) || '';
+    } catch {
+      version = '';
+    }
   }
+
+  return { version, repaired: normalized.repaired };
+}
+
+function spineBinaryVersionFromBase64(base64 = '') {
+  return spineBinaryInfoFromBase64(base64).version;
 }
 
 function escapedJson(value) {
@@ -3149,6 +3161,7 @@ async function createDynamicPreview(settings, uploadPath, origin, knownEntryReco
     let skeletonVersion = '';
     let skeletonIsBinary = /\.(?:skel|bytes)$/i.test(skeleton.name);
     let skeletonIsUnityTextAsset = false;
+    let skeletonBinaryEncodingRepair = false;
     const atlasText = await githubText(settings, atlas.path);
     // This is a text atlas, never binary; do not interpret control bytes as
     // texture filenames and leak corrupted URLs into the browser.
@@ -3166,11 +3179,14 @@ async function createDynamicPreview(settings, uploadPath, origin, knownEntryReco
         // wrappers with a .json suffix. Detect the actual payload before routing.
         const skeletonHead = await githubFileHead(settings, skeleton.path, 256);
         const unityVersion = spineUnityTextAssetVersionFromBase64(skeletonHead);
-        const binaryVersion = unityVersion || spineBinaryVersionFromBase64(skeletonHead);
-        if (binaryVersion) {
-          skeletonVersion = binaryVersion;
+        const binaryInfo = unityVersion
+          ? { version: unityVersion, repaired: false }
+          : spineBinaryInfoFromBase64(skeletonHead);
+        if (binaryInfo.version) {
+          skeletonVersion = binaryInfo.version;
           skeletonIsUnityTextAsset = Boolean(unityVersion);
           skeletonIsBinary = !unityVersion;
+          skeletonBinaryEncodingRepair = !unityVersion && binaryInfo.repaired;
         }
       }
     } else if (skeletonIsBinary) {
@@ -3181,7 +3197,9 @@ async function createDynamicPreview(settings, uploadPath, origin, knownEntryReco
         skeletonIsUnityTextAsset = true;
         skeletonIsBinary = false;
       } else {
-        skeletonVersion = spineBinaryVersionFromBase64(skeletonHead);
+        const binaryInfo = spineBinaryInfoFromBase64(skeletonHead);
+        skeletonVersion = binaryInfo.version;
+        skeletonBinaryEncodingRepair = binaryInfo.repaired;
       }
     }
 
@@ -3221,6 +3239,7 @@ async function createDynamicPreview(settings, uploadPath, origin, knownEntryReco
       ...(/^3\.5(?:\.|$)/.test(skeletonVersion) && runtimeVersionOverride === '3.7' ? ['spine35-json-to-37-v2'] : runtimeVersionOverride === '4.3' ? ['spine37-binary-convert-v2'] : []),
       ...(!skeletonIsBinary && /^2\.1(?:\.|$)/.test(skeletonVersion) ? ['spine21-json-adapter-v1'] : []),
       ...(skeletonIsUnityTextAsset ? ['unity-textasset-extract-v1'] : []),
+      ...(skeletonBinaryEncodingRepair ? ['spine-binary-utf8-latin1-repair-v1'] : []),
     ].filter(Boolean).join('-');
 
     // Version the skeleton JSON/binary as well as atlas pages and textures.

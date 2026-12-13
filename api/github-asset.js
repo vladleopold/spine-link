@@ -8,6 +8,7 @@ import { canReadPublicSpineWithoutToken } from '../lib/github-read-access.js';
 import { convertLegacySpineAsset } from '../lib/spine-binary-conversion.js';
 import { extractSpineJsonFromUnityTextAsset } from '../lib/spine-unity-textasset.js';
 import { convertSpine21JsonTo38 } from '../lib/spine-21-json-converter.js';
+import { normalizeSpineBinaryEncoding } from '../lib/spine-binary-encoding.js';
 
 const memoryCache = globalThis.__spineLinkAssetMemoryCache || {
   entries: new Map(),
@@ -664,6 +665,14 @@ export default async function handler(request, response) {
       if (largeImageRedirect) return largeImageRedirect;
     }
     let buffer = await contentBufferFromGitHubContent(data, token);
+    if (/\.(?:skel|bytes)$/i.test(assetPath)) {
+      const normalizedBinary = normalizeSpineBinaryEncoding(buffer);
+      if (normalizedBinary.repaired) {
+        buffer = normalizedBinary.buffer;
+        response.setHeader('X-Spine-Link-Binary-Repair', normalizedBinary.encoding);
+        response.setHeader('X-Spine-Link-Binary-Original-Length', String(data.size || ''));
+      }
+    }
     if (!buffer.length) return response.status(404).send('Asset is empty');
     if (convertedSpine21Json) {
       buffer = convertSpine21JsonBuffer(buffer);

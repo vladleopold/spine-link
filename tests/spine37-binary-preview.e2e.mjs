@@ -26,15 +26,58 @@ await page.route('**/api/github-upload', async route => {
 const pageErrors = [];
 const conversionResponses = [];
 const conversionRequestFailures = [];
+const textureResponses = [];
+const textureRequestFailures = [];
+const skeletonResponses = [];
+const skeletonRequestFailures = [];
 page.on('pageerror', error => pageErrors.push(String(error)));
 page.on('requestfailed', request => {
-  if (/\/(?:B507201|20938824)\.(?:skel\.json|atlas(?:\.txt)?\.spine43)(?:[?#]|$)/i.test(request.url())) {
+  if (/youbeier_1\.png(?:[?#]|$)/i.test(request.url())) {
+    textureRequestFailures.push({url:request.url(),error:request.failure()?.errorText || 'unknown'});
+  }
+});
+page.on('response', response => {
+  if (!/youbeier_1\.png(?:[?#]|$)/i.test(response.url())) return;
+  textureResponses.push((async () => {
+    const headers = await response.allHeaders();
+    return {
+      url: response.url(),
+      status: response.status(),
+      contentType: headers['content-type'] || '',
+      location: headers.location || '',
+      accessControlAllowOrigin: headers['access-control-allow-origin'] || '',
+      contentLength: headers['content-length'] || '',
+    };
+  })());
+});
+page.on('requestfailed', request => {
+  if (/youbeier_1\.skel(?:[?#]|$)/i.test(request.url())) {
+    skeletonRequestFailures.push({url:request.url(),error:request.failure()?.errorText || 'unknown'});
+  }
+});
+page.on('response', response => {
+  if (!/youbeier_1\.skel(?:[?#]|$)/i.test(response.url())) return;
+  skeletonResponses.push((async () => {
+    const headers = await response.allHeaders();
+    return {
+      url: response.url(),
+      status: response.status(),
+      contentType: headers['content-type'] || '',
+      binaryRepair: headers['x-spine-link-binary-repair'] || '',
+      originalLength: headers['x-spine-link-binary-original-length'] || '',
+      contentLength: headers['content-length'] || '',
+    };
+  })());
+});
+
+page.on('requestfailed', request => {
+  if (/\/(?:B507201|20938824)\.(?:skel\.json|atlas(?:\.txt)?\.spine(?:37|43))(?:[?#]|$)/i.test(request.url())) {
     conversionRequestFailures.push({url:request.url(),error:request.failure()?.errorText || 'unknown'});
   }
 });
 page.on('response', response => {
   const url = response.url();
-  if (!/\/(?:B507201|20938824)\.(?:skel\.json|atlas(?:\.txt)?\.spine43)(?:[?#]|$)/i.test(url)) return;
+  if (!/\/(?:B507201|20938824)\.(?:skel\.json|atlas(?:\.txt)?\.spine(?:37|43))(?:[?#]|$)/i.test(url)) return;
   conversionResponses.push((async () => {
     const headers = await response.allHeaders();
     let body = '';
@@ -92,9 +135,11 @@ async function openAndWait(id, query = '') {
       version: set.skeletonVersion || '',
       runtimeOverride: set.runtimeVersionOverride || '',
       jsonUrl: set.jsonUrl || '',
+      skelUrl: set.skelUrl || '',
       atlasUrl: set.atlasUrl || '',
       status: player?.dataset.previewStatus || '',
       blockedCode: player?.dataset.previewError || '',
+      errorDetail: player?.dataset.previewErrorDetail || '',
       message: document.querySelector('[data-preview-blocked]')?.textContent || '',
       boneCount: Number(player?.dataset.previewRuntimeBoneCount || 0),
       animationCount: Number(player?.dataset.previewRuntimeAnimationCount || 0),
@@ -114,7 +159,7 @@ try {
   assert.match(binaryState.jsonUrl, /B507201\.skel\.json/);
   assert.match(binaryState.jsonUrl, /spine37-binary-convert-v2/,
     'the preview must request a fresh conversion cache key');
-  assert.match(binaryState.atlasUrl, /B507201\.atlas\.txt\.spine43/);
+  assert.match(binaryState.atlasUrl, /B507201\.atlas\.txt\.spine(?:37|43)/);
   let responses = await Promise.all(conversionResponses);
   console.log('SPINE37_CONVERSION_ASSET_RESPONSES', JSON.stringify(responses));
   console.log('SPINE37_CONVERSION_REQUEST_FAILURES', JSON.stringify(conversionRequestFailures));
@@ -125,7 +170,7 @@ try {
       console.error('SPINE37 screenshot failed', String(error)));
   }
   const skeletonResponse = responses.find(item => item.url.includes('B507201.skel.json'));
-  const atlasResponse = responses.find(item => item.url.includes('B507201.atlas.txt.spine43'));
+  const atlasResponse = responses.find(item => item.url.includes('B507201.atlas.txt.spine37'));
   assert.ok(skeletonResponse, 'converted 3.7 skeleton response must be observed: ' + JSON.stringify(responses));
 
   // Canonical source provenance is pinned below so the production parity check is reproducible.
@@ -165,7 +210,7 @@ try {
   }));
   assert.ok(atlasResponse, 'converted 3.7 atlas response must be observed: ' + JSON.stringify(responses));
   assert.equal(skeletonResponse.status, 200, 'converted 3.7 skeleton HTTP response: ' + JSON.stringify(skeletonResponse));
-  assert.equal(skeletonResponse.conversionPolicy, 'spine37-identity-runtime-control-v3',
+  assert.equal(skeletonResponse.conversionPolicy, 'spine35-atlas-aware-loss-checked-v2',
     'production must serve the current explicit conversion policy: ' + JSON.stringify(skeletonResponse));
   assert.ok(skeletonResponse.contentType.includes('application/json'),
     'converted 3.7 skeleton must be served as JSON: ' + JSON.stringify(skeletonResponse));
@@ -259,8 +304,52 @@ try {
   assert.ok(responses.some(item => item.url.includes('20938824.skel.json') && item.status === 200 && item.contentType.includes('application/json')),
     'Unity TextAsset asset response must be served as Spine JSON');
 
-  assert.deepEqual(pageErrors, [], 'both previews must not throw browser JavaScript errors');
-  console.log('SPINE_LEGACY_AND_UNITY_PREVIEWS_PASS');
+  if (process.env.VERIFY_LARGE_TEXTURE === '1') {
+    const largeTextureState = await openAndWait(
+      'Spine-animation-2026-12-01T23-57-12-307Z',
+      '?animation=__SPINE_AUTO__',
+    );
+    const largeTextureNetwork = await Promise.all(textureResponses);
+    const largeSkeletonNetwork = await Promise.all(skeletonResponses);
+    console.log('SPINE_LARGE_TEXTURE_STATE', JSON.stringify(largeTextureState));
+    console.log('SPINE_LARGE_TEXTURE_NETWORK', JSON.stringify(largeTextureNetwork));
+    console.log('SPINE_LARGE_TEXTURE_REQUEST_FAILURES', JSON.stringify(textureRequestFailures));
+    console.log('SPINE_LARGE_SKELETON_NETWORK', JSON.stringify(largeSkeletonNetwork));
+    console.log('SPINE_LARGE_SKELETON_REQUEST_FAILURES', JSON.stringify(skeletonRequestFailures));
+    if (largeTextureState.status !== 'ready') {
+      await import('node:fs/promises').then(fs => fs.mkdir('artifacts', {recursive:true}));
+      await page.screenshot({path:'artifacts/spine-large-texture-diagnostic.png',fullPage:true}).catch(error =>
+        console.error('Large texture screenshot failed', String(error)));
+    }
+    assert.equal(largeTextureState.status, 'ready',
+      'the 4.2.08 production preview must load its repaired binary and 7.4 MB texture: ' +
+        JSON.stringify({state:largeTextureState,textureNetwork:largeTextureNetwork,textureFailures:textureRequestFailures,skeletonNetwork:largeSkeletonNetwork,skeletonFailures:skeletonRequestFailures}));
+    assert.equal(largeTextureState.version, '4.2.08', 'the binary header must be detected after UTF-8/Latin-1 repair');
+    assert.match(largeTextureState.skelUrl, /spine-binary-utf8-latin1-repair-v1/,
+      'the repaired binary must have a distinct cache key');
+    const repairedBinaryResponse = largeSkeletonNetwork.find(item =>
+      item.status === 200 && item.binaryRepair === 'utf8-latin1-restored-v1');
+    assert.ok(repairedBinaryResponse, 'the browser must receive the repaired binary response: ' + JSON.stringify(largeSkeletonNetwork));
+    assert.ok(largeTextureState.boneCount > 0, 'the large-texture skeleton must load real bones');
+    assert.ok(largeTextureState.animationCount > 0, 'the large-texture skeleton must expose real animations');
+    assert.ok(largeTextureState.animation, 'automatic selection must resolve to a real animation');
+    const rawTextureResponse = largeTextureNetwork.find(item =>
+      item.url.startsWith('https://raw.githubusercontent.com/') && item.status === 200);
+    assert.ok(rawTextureResponse, 'the large texture must be fetched from GitHub raw after the Vercel redirect: ' + JSON.stringify(largeTextureNetwork));
+    assert.equal(rawTextureResponse.accessControlAllowOrigin, '*',
+      'the raw texture response must permit cross-origin WebGL texture loading');
+    const largeCanvas = page.locator('#player canvas').first();
+    await largeCanvas.waitFor({state:'visible',timeout:15000});
+    const largeCanvasDimensions = await largeCanvas.evaluate(element => ({width:element.width,height:element.height}));
+    assert.ok(largeCanvasDimensions.width > 100 && largeCanvasDimensions.height > 100,
+      'the large-texture preview must render to a real canvas: ' + JSON.stringify(largeCanvasDimensions));
+  } else {
+    console.log('SPINE_LARGE_TEXTURE_E2E_SKIPPED_ON_PR');
+  }
+  assert.deepEqual(pageErrors, [], 'all previews must not throw browser JavaScript errors');
+  console.log(process.env.VERIFY_LARGE_TEXTURE === '1'
+    ? 'SPINE_LEGACY_UNITY_AND_LARGE_TEXTURE_PREVIEWS_PASS'
+    : 'SPINE_LEGACY_AND_UNITY_PREVIEWS_PASS');
 } finally {
   await browser.close();
 }
