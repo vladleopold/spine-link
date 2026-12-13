@@ -26,7 +26,28 @@ await page.route('**/api/github-upload', async route => {
 const pageErrors = [];
 const conversionResponses = [];
 const conversionRequestFailures = [];
+const textureResponses = [];
+const textureRequestFailures = [];
 page.on('pageerror', error => pageErrors.push(String(error)));
+page.on('requestfailed', request => {
+  if (/youbeier_1\\.png(?:[?#]|$)/i.test(request.url())) {
+    textureRequestFailures.push({url:request.url(),error:request.failure()?.errorText || 'unknown'});
+  }
+});
+page.on('response', response => {
+  if (!/youbeier_1\\.png(?:[?#]|$)/i.test(response.url())) return;
+  textureResponses.push((async () => {
+    const headers = await response.allHeaders();
+    return {
+      url: response.url(),
+      status: response.status(),
+      contentType: headers['content-type'] || '',
+      location: headers.location || '',
+      accessControlAllowOrigin: headers['access-control-allow-origin'] || '',
+      contentLength: headers['content-length'] || '',
+    };
+  })());
+});
 page.on('requestfailed', request => {
   if (/\/(?:B507201|20938824)\.(?:skel\.json|atlas(?:\.txt)?\.spine43)(?:[?#]|$)/i.test(request.url())) {
     conversionRequestFailures.push({url:request.url(),error:request.failure()?.errorText || 'unknown'});
@@ -95,6 +116,7 @@ async function openAndWait(id, query = '') {
       atlasUrl: set.atlasUrl || '',
       status: player?.dataset.previewStatus || '',
       blockedCode: player?.dataset.previewError || '',
+      errorDetail: player?.dataset.previewErrorDetail || '',
       message: document.querySelector('[data-preview-blocked]')?.textContent || '',
       boneCount: Number(player?.dataset.previewRuntimeBoneCount || 0),
       animationCount: Number(player?.dataset.previewRuntimeAnimationCount || 0),
@@ -259,8 +281,38 @@ try {
   assert.ok(responses.some(item => item.url.includes('20938824.skel.json') && item.status === 200 && item.contentType.includes('application/json')),
     'Unity TextAsset asset response must be served as Spine JSON');
 
-  assert.deepEqual(pageErrors, [], 'both previews must not throw browser JavaScript errors');
-  console.log('SPINE_LEGACY_AND_UNITY_PREVIEWS_PASS');
+  const largeTextureState = await openAndWait(
+    'Spine-animation-2026-12-01T23-57-12-307Z',
+    '?animation=__SPINE_AUTO__',
+  );
+  const largeTextureNetwork = await Promise.all(textureResponses);
+  console.log('SPINE_LARGE_TEXTURE_STATE', JSON.stringify(largeTextureState));
+  console.log('SPINE_LARGE_TEXTURE_NETWORK', JSON.stringify(largeTextureNetwork));
+  console.log('SPINE_LARGE_TEXTURE_REQUEST_FAILURES', JSON.stringify(textureRequestFailures));
+  if (largeTextureState.status !== 'ready') {
+    await import('node:fs/promises').then(fs => fs.mkdir('artifacts', {recursive:true}));
+    await page.screenshot({path:'artifacts/spine-large-texture-diagnostic.png',fullPage:true}).catch(error =>
+      console.error('Large texture screenshot failed', String(error)));
+  }
+  assert.equal(largeTextureState.status, 'ready',
+    'the 4.2.08 production preview must load its 7.4 MB texture: ' +
+      JSON.stringify({state:largeTextureState,network:largeTextureNetwork,failures:textureRequestFailures}));
+  assert.ok(largeTextureState.boneCount > 0, 'the large-texture skeleton must load real bones');
+  assert.ok(largeTextureState.animationCount > 0, 'the large-texture skeleton must expose real animations');
+  assert.ok(largeTextureState.animation, 'automatic selection must resolve to a real animation');
+  const rawTextureResponse = largeTextureNetwork.find(item =>
+    item.url.startsWith('https://raw.githubusercontent.com/') && item.status === 200);
+  assert.ok(rawTextureResponse, 'the large texture must be fetched from GitHub raw after the Vercel redirect: ' + JSON.stringify(largeTextureNetwork));
+  assert.equal(rawTextureResponse.accessControlAllowOrigin, '*',
+    'the raw texture response must permit cross-origin WebGL texture loading');
+  const largeCanvas = page.locator('#player canvas').first();
+  await largeCanvas.waitFor({state:'visible',timeout:15000});
+  const largeCanvasDimensions = await largeCanvas.evaluate(element => ({width:element.width,height:element.height}));
+  assert.ok(largeCanvasDimensions.width > 100 && largeCanvasDimensions.height > 100,
+    'the large-texture preview must render to a real canvas: ' + JSON.stringify(largeCanvasDimensions));
+
+  assert.deepEqual(pageErrors, [], 'all previews must not throw browser JavaScript errors');
+  console.log('SPINE_LEGACY_UNITY_AND_LARGE_TEXTURE_PREVIEWS_PASS');
 } finally {
   await browser.close();
 }
