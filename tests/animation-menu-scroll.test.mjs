@@ -26,17 +26,23 @@ test('first render still centers the URL-selected animation without scrolling th
 });
 
 const browserWorkflow = fs.readFileSync(new URL('../.github/workflows/spine-link-browser-smoke.yml', import.meta.url), 'utf8');
-test('live animation-menu scroll gate follows production deploys with a workflow-only diagnostic trigger', () => {
+test('live animation-menu scroll gate rejects PRs and path-filters any main push', () => {
   assert.ok(browserWorkflow.includes('  workflow_run:'));
   assert.ok(browserWorkflow.includes('workflows: ["Vercel Git Integration production verification"]'));
   assert.ok(!browserWorkflow.includes('  pull_request:'),
     'a PR must not run production browser checks against the old production deployment');
-  assert.ok(browserWorkflow.includes('  push:'),
-    'a workflow-only direct-push diagnostic trigger must remain available');
-  assert.ok(browserWorkflow.includes('branches: [main]'));
-  assert.ok(browserWorkflow.includes('paths:'));
-  assert.ok(browserWorkflow.includes('.github/workflows/spine-link-browser-smoke.yml'),
-    'direct push must be restricted to intentional smoke-workflow changes');
+  const pushStart = browserWorkflow.indexOf("\n  push:\n");
+  if (pushStart >= 0) {
+    const workflowRunStart = browserWorkflow.indexOf("\n  workflow_run:", pushStart);
+    const permissionsStart = browserWorkflow.indexOf("\n\npermissions:", pushStart);
+    const pushEnd = workflowRunStart >= 0 ? workflowRunStart : permissionsStart;
+    assert.ok(pushEnd > pushStart, 'the optional push trigger must have a bounded YAML block');
+    const pushBlock = browserWorkflow.slice(pushStart, pushEnd);
+    assert.ok(pushBlock.includes('branches: [main]'),
+      'the optional push trigger must be limited to main');
+    assert.ok(pushBlock.includes('      - .github/workflows/spine-link-browser-smoke.yml'),
+      'the optional push trigger may run only when this workflow changes');
+  }
   assert.ok(browserWorkflow.includes('release_gate:'));
   assert.ok(browserWorkflow.includes('Deploy to Vercel'));
   assert.ok(browserWorkflow.includes("needs.release_gate.outputs.deployed == 'true'"));
