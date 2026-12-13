@@ -20,7 +20,7 @@ test('3.3 MB Spine texture images redirect to the exact version-keyed public Git
   let fetchCalls = 0;
   globalThis.fetch = async (input) => {
     fetchCalls += 1;
-    assert.match(String(input), /api\.github\.com\/repos\/vladleopold\/spine\/contents\/library_03\/Spine-animation-2026-12-01T23-57-12-307Z\/youbeier_1\.png\?ref=main/);
+    assert.equal(String(input), `https://api.github.com/repos/vladleopold/spine/contents/${assetPath}?ref=main`);
     return {
       ok: true,
       status: 200,
