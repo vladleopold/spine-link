@@ -27,6 +27,7 @@ jobs:
       SITE: https://spine-link.vercel.app
       PREVIEW_PATH: /p/Spine-animation-2026-11-18T16-53-44-355Z
       PREVIEW_ANIMATION: __SPINE_AUTO__
+      # Trigger a fresh target-preview verification after cache-epoch fix.
       # Retest after restoring the exact third atlas page in the source repository.
     steps:
       - uses: actions/checkout@v7
