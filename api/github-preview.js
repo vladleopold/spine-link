@@ -1098,6 +1098,16 @@ function repairEntryAssetUrl(entry, url, origin) {
 function repairAnimationAssetUrl(entry, url, origin) {
   const raw = String(url || '').trim();
   if (!raw) return '';
+  // Absolute URLs outside this site may point to valid release assets. They
+  // cannot be repaired using previewPath, which only describes our own repo.
+  // Preserve them verbatim; only local/relative URLs follow collection rotation.
+  try {
+    const parsed = new URL(raw, origin);
+    const siteOrigin = new URL(origin).origin;
+    if ((/^[a-z][a-z\d+.-]*:/i.test(raw) || raw.startsWith('//')) && parsed.origin !== siteOrigin) return raw;
+  } catch {
+    return raw;
+  }
   const file = raw.split('?')[0].split('#')[0].split('/').filter(Boolean).pop() || '';
   if (!file) return raw;
   const previewPath = cleanRepoPath(entry?.previewPath || '');
