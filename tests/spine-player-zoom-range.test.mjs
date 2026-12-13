@@ -23,6 +23,8 @@ test('Spine player supports pointer-aware smart zoom from 10% through 1000%', ()
   assert.ok(app.includes('key === "f"'), 'F must fit the selected animation');
   assert.ok(app.includes('key === "arrowleft"'), 'arrow keys must pan the animation');
   assert.ok(app.includes('isInteractivePlayerTarget(event.target)'), 'interactive controls must not start a drag or be hijacked by shortcuts');
+  assert.ok(app.includes('panel.focus({ preventScroll: true })'), 'dragging the canvas must focus the preview for keyboard shortcuts');
+  assert.ok(app.includes('event.button !== 0 || !panPositionRef.current'), 'mouse up outside an active drag must not block unrelated controls');
   assert.ok(app.includes('refitSpinePlayerToAnimation(playerRef.current, activeAnimation)'), 'fit action must use the selected animation bounds');
   assert.ok(app.includes('refitSpinePlayerToAnimation(playerRef.current, animationName)'), 'changing animations must recalculate the animation viewport');
   assert.ok(app.includes('hasMeaningfulResize'), 'container resizing must trigger smart viewport recalculation');
