@@ -37,18 +37,10 @@ try {
     const html = await response.text();
     const marker = '    </script>\n    <script>window.SpineLinkMetricsConfig';
     assert.ok(html.includes(marker), "Could not locate the end of the public preview runtime script");
-    const probe = `      const __originalApplyZoomForSmoke = applyZoom;
-      window.__spineZoomSmokeLastZoom = null;
-      applyZoom = function(nextZoom, focus = {x:0.5,y:0.5}) {
-        const v = player?.currentViewport;
-        window.__spineZoomSmokeLastZoom = {
-          nextZoom,
-          focus: {x:focus.x,y:focus.y},
-          beforeViewport: v ? {x:v.x,y:v.y,width:v.width,height:v.height} : null,
-        };
-        return __originalApplyZoomForSmoke(nextZoom, focus);
-      };
-      window.__spineZoomSmoke = {
+    const probe = `      window.__spineZoomSmoke = {
+        focusAt(clientX, clientY) {
+          return zoomFocusAt(clientX, clientY);
+        },
         state() {
           const v = player?.currentViewport;
           const b = baseViewport.value;
@@ -58,7 +50,6 @@ try {
             zoom: currentZoom.value,
             viewport: v ? {x:v.x,y:v.y,width:v.width,height:v.height} : null,
             baseViewport: b ? {x:b.x,y:b.y,width:b.width,height:b.height} : null,
-            lastZoom: window.__spineZoomSmokeLastZoom,
           };
         }
       };
@@ -141,10 +132,7 @@ try {
     const bounds = playerElement.getBoundingClientRect();
     const clientX = bounds.left + bounds.width * 0.29;
     const clientY = bounds.top + bounds.height * 0.36;
-    const focus = {
-      x: (clientX - bounds.left) / Math.max(1, bounds.width),
-      y: (clientY - bounds.top) / Math.max(1, bounds.height),
-    };
+    const focus = window.__spineZoomSmoke.focusAt(clientX, clientY);
     const initial = readState();
     const anchor = state => ({
       x: state.viewport.x + state.viewport.width * focus.x,
@@ -156,26 +144,13 @@ try {
       deltaY: -80, deltaMode: WheelEvent.DOM_DELTA_PIXEL,
       clientX, clientY, bubbles: true, cancelable: true,
     }));
-    await waitFrames();
     const afterWheel = readState();
     const firstWheelZoom = afterWheel.zoom;
-    const handlerFocus = afterWheel.lastZoom?.focus || focus;
-    const handlerAnchorBefore = {
-      x: afterWheel.lastZoom.beforeViewport.x + afterWheel.lastZoom.beforeViewport.width * handlerFocus.x,
-      y: afterWheel.lastZoom.beforeViewport.y + afterWheel.lastZoom.beforeViewport.height * (1 - handlerFocus.y),
-    };
-    const handlerAnchorAfter = {
-      x: afterWheel.viewport.x + afterWheel.viewport.width * handlerFocus.x,
-      y: afterWheel.viewport.y + afterWheel.viewport.height * (1 - handlerFocus.y),
-    };
     const wheelAnchorError = Math.hypot(
       anchor(afterWheel).x - anchorBefore.x,
       anchor(afterWheel).y - anchorBefore.y,
     );
-    const handlerAnchorError = Math.hypot(
-      handlerAnchorAfter.x - handlerAnchorBefore.x,
-      handlerAnchorAfter.y - handlerAnchorBefore.y,
-    );
+    await waitFrames();
 
     let maxSteps = 0;
     while (readState().zoom < 9.999 && maxSteps < 20) {
@@ -263,10 +238,7 @@ try {
       initialZoom: initial.zoom,
       firstWheelZoom,
       wheelAnchorError,
-      handlerFocus,
-      handlerAnchorError,
-      handlerAnchorBefore,
-      handlerAnchorAfter,
+      focus,
       beforeWheel: initial.viewport,
       afterWheel: afterWheel.viewport,
       maxZoom,
@@ -281,8 +253,8 @@ try {
 
   assert.ok(result.firstWheelZoom > result.initialZoom,
     "Mouse wheel must zoom in: " + JSON.stringify(result));
-  assert.ok(result.handlerAnchorError < 0.0001,
-    "Wheel zoom must keep the handler's focus point fixed: " + JSON.stringify(result));
+  assert.ok(result.wheelAnchorError < 0.0001,
+    "Wheel zoom must keep the exact focus point from the production helper fixed: " + JSON.stringify(result));
   assert.ok(result.maxZoom >= 9.999 && result.maxZoom <= 10,
     "Zoom must reach but never exceed 1000%: " + JSON.stringify(result));
   assert.ok(Math.abs(result.panDelta.x) > 0.000001 || Math.abs(result.panDelta.y) > 0.000001,
