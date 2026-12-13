@@ -31,11 +31,16 @@ test('live animation-menu scroll gate rejects PRs and path-filters any main push
   assert.ok(browserWorkflow.includes('workflows: ["Vercel Git Integration production verification"]'));
   assert.ok(!browserWorkflow.includes('  pull_request:'),
     'a PR must not run production browser checks against the old production deployment');
-  const pushTrigger = browserWorkflow.match(/(?:^|\\n)  push:\\n([\\s\\S]*?)(?=\\n  [a-z_]+:|\\n\\npermissions:)/);
-  if (pushTrigger) {
-    assert.match(pushTrigger[1], /branches:\\s*\\[main\\]/,
+  const pushStart = browserWorkflow.indexOf("\n  push:\n");
+  if (pushStart >= 0) {
+    const workflowRunStart = browserWorkflow.indexOf("\n  workflow_run:", pushStart);
+    const permissionsStart = browserWorkflow.indexOf("\n\npermissions:", pushStart);
+    const pushEnd = workflowRunStart >= 0 ? workflowRunStart : permissionsStart;
+    assert.ok(pushEnd > pushStart, 'the optional push trigger must have a bounded YAML block');
+    const pushBlock = browserWorkflow.slice(pushStart, pushEnd);
+    assert.ok(pushBlock.includes('branches: [main]'),
       'the optional push trigger must be limited to main');
-    assert.match(pushTrigger[1], /paths:\\s*\\n\\s*- \.github\\/workflows\\/spine-link-browser-smoke\\.yml/,
+    assert.ok(pushBlock.includes('      - .github/workflows/spine-link-browser-smoke.yml'),
       'the optional push trigger may run only when this workflow changes');
   }
   assert.ok(browserWorkflow.includes('release_gate:'));
