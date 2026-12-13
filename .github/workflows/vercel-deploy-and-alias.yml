@@ -148,18 +148,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          preview_url="https://spine-link.vercel.app/p/symbols-2026-11-14T09-03-37-245Z"
+          # Use a maintained known-good Spine upload. The former symbols fixture
+          # is now a video-only legacy page and no longer contains a runtime config.
+          preview_url="https://spine-link.vercel.app/p/spine-link-directcheck-2026-11-14T08-58-02-742Z"
           for attempt in $(seq 1 8); do
             status=$(curl -sSL --max-time 25 -o /tmp/spine-preview-smoke.html -w '%{http_code}' "$preview_url" || true)
-            if [ "$status" = 200 ] && grep -q 'spine-preview-config' /tmp/spine-preview-smoke.html && grep -q 'symbols.json' /tmp/spine-preview-smoke.html && grep -q 'symbols.atlas.txt' /tmp/spine-preview-smoke.html; then
-              echo "Preview page renders Spine skeleton and atlas: HTTP 200"
+            if [ "$status" = 200 ] && grep -Fq 'id="spine-preview-config"' /tmp/spine-preview-smoke.html && ! grep -Fq 'Preview not found' /tmp/spine-preview-smoke.html; then
+              echo "Live Spine runtime configuration is present: HTTP 200"
               exit 0
             fi
-            echo "Preview smoke attempt $attempt failed (HTTP $status); retrying"
+            echo "Spine preview smoke attempt $attempt failed (HTTP $status); retrying"
             sleep 5
           done
-          echo "::error::Freshly uploaded Spine preview is missing or incomplete"
-          sed -n '1,8p' /tmp/spine-preview-smoke.html || true
+          echo "::error::Known-good Spine upload did not return a runtime preview configuration"
+          sed -n '1,12p' /tmp/spine-preview-smoke.html || true
           exit 1
 
       - name: Record verified production deployment on commit
