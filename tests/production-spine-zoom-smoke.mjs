@@ -129,7 +129,8 @@ try {
     const playerElement = document.querySelector("#player");
     if (!playerElement) throw new Error("Spine player element is unavailable");
 
-    const bounds = playerElement.getBoundingClientRect();
+    const canvasElement = playerElement.querySelector("canvas");
+    const bounds = (canvasElement || playerElement).getBoundingClientRect();
     const clientX = bounds.left + bounds.width * 0.29;
     const clientY = bounds.top + bounds.height * 0.36;
     const focus = window.__spineZoomSmoke.focusAt(clientX, clientY);
