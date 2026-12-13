@@ -117,6 +117,7 @@ try {
       deltaY: -80, deltaMode: WheelEvent.DOM_DELTA_PIXEL,
       clientX, clientY, bubbles: true, cancelable: true,
     }));
+    await waitFrames();
     const afterWheel = readState();
     const firstWheelZoom = afterWheel.zoom;
     const handlerFocus = afterWheel.lastZoom?.focus || focus;
@@ -136,7 +137,6 @@ try {
       handlerAnchorAfter.x - handlerAnchorBefore.x,
       handlerAnchorAfter.y - handlerAnchorBefore.y,
     );
-    await waitFrames();
 
     let maxSteps = 0;
     while (readState().zoom < 9.999 && maxSteps < 20) {
@@ -144,6 +144,7 @@ try {
         deltaY: -240, deltaMode: WheelEvent.DOM_DELTA_PIXEL,
         clientX, clientY, bubbles: true, cancelable: true,
       }));
+      await waitFrames();
       maxSteps += 1;
     }
     const maxZoom = readState().zoom;
@@ -158,8 +159,8 @@ try {
     window.dispatchEvent(new MouseEvent("mouseup", {
       button: 0, clientX: clientX + 48, clientY: clientY + 27, bubbles: true, cancelable: true,
     }));
-    const afterPan = readState().viewport;
     await waitFrames();
+    const afterPan = readState().viewport;
 
     let minSteps = 0;
     while (readState().zoom > 0.1001 && minSteps < 30) {
@@ -167,6 +168,7 @@ try {
         deltaY: 240, deltaMode: WheelEvent.DOM_DELTA_PIXEL,
         clientX, clientY, bubbles: true, cancelable: true,
       }));
+      await waitFrames();
       minSteps += 1;
     }
     const minZoom = readState().zoom;
@@ -206,6 +208,7 @@ try {
     };
     dispatchTouches("touchstart", touchStart);
     dispatchTouches("touchmove", touchEnd);
+    await waitFrames();
     const afterPinch = readState();
     const pinchAnchorAfter = {
       x: afterPinch.viewport.x + afterPinch.viewport.width * pinchFocus.x,
