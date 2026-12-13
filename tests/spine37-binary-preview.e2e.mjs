@@ -30,12 +30,12 @@ const textureResponses = [];
 const textureRequestFailures = [];
 page.on('pageerror', error => pageErrors.push(String(error)));
 page.on('requestfailed', request => {
-  if (/youbeier_1\\.png(?:[?#]|$)/i.test(request.url())) {
+  if (/youbeier_1\.png(?:[?#]|$)/i.test(request.url())) {
     textureRequestFailures.push({url:request.url(),error:request.failure()?.errorText || 'unknown'});
   }
 });
 page.on('response', response => {
-  if (!/youbeier_1\\.png(?:[?#]|$)/i.test(response.url())) return;
+  if (!/youbeier_1\.png(?:[?#]|$)/i.test(response.url())) return;
   textureResponses.push((async () => {
     const headers = await response.allHeaders();
     return {
