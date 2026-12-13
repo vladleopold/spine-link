@@ -60,5 +60,10 @@ test('Spine player supports pointer-aware smart zoom from 10% through 1000%', ()
   assert.ok(preview.includes('const aspect = canvasWidth > 0 && canvasHeight > 0'), 'public preview must preserve the real canvas aspect ratio');
   assert.ok(preview.includes('const margin = 1.16'), 'public preview must keep a small safety margin around animation content');
   assert.ok(preview.includes('const tooSmall = contentCoverage < 0.46'), 'public preview must refit small content even when it is not clipped');
+  assert.ok(preview.includes('const blend = MixBlend.setup ?? 0'), 'public preview bounds sampling must use the Spine 3.8 setup blend enum');
+  assert.ok(preview.includes('const direction = MixDirection.mixIn ?? 0'), 'public preview bounds sampling must use the Spine 3.8 mix-in direction enum');
+  assert.ok(preview.includes('skeleton.setToSetupPose()'), 'public preview bounds sampling must reset the skeleton pose for each frame');
+  assert.ok(preview.includes('skeleton.getBounds(offset, size, scratch)'), 'public preview bounds sampling must use the Spine 3.8 getBounds signature');
+  assert.ok(!preview.includes('typeof p.setViewport !== "function"'), 'public auto-fit must not depend on a setViewport method that SpinePlayer 3.8 does not expose');
   assert.ok(!preview.includes('Math.max(0.6, Number(nextZoom))'), 'runtime must not retain the old 60% minimum');
 });
