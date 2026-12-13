@@ -456,7 +456,6 @@ test('binary Spine previews select the first populated runtime skin when the ind
 });
 
 
-const browserWorkflow = fs.readFileSync(new URL('../.github/workflows/spine-link-browser-smoke.yml', import.meta.url), 'utf8');
 test('production Chromium smoke exercises the exact Spine 4.1.11 binary skin-fallback project', () => {
   assert.match(browserWorkflow, /label:'Spine 4\.1\.11 binary populated-skin fallback', id:'Spine-animation-2026-11-18T16-53-44-355Z'/);
   assert.match(browserWorkflow, /sample\.expectPopulatedSkin/);
