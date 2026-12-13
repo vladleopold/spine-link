@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { clampSpineZoom, zoomFromSlider, sliderFromZoom } from '../lib/spine-zoom.js';
+import { clampSpineZoom, zoomFromSlider, sliderFromZoom } from '../lib/spine-zoom.mjs';
 
 const app = readFileSync(new URL('../src/SpineApp.tsx', import.meta.url), 'utf8');
 const preview = readFileSync(new URL('../api/github-preview.js', import.meta.url), 'utf8');
