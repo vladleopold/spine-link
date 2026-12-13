@@ -51,6 +51,42 @@ export function normalizeProjectPath(file, relativePath = projectFilePath(file))
   return normalized;
 }
 
+/**
+ * Merge a multi-step source-project selection. Mobile pickers often cannot
+ * select a directory, so textures must remain staged until the user commits
+ * the complete bundle explicitly.
+ */
+export function mergeSpineProjectSelection(currentProject, currentImages, incomingFiles) {
+  const projects = Array.from(incomingFiles || []).filter(isSpineProjectFile);
+  if (projects.length > 1) {
+    return { projectFile: currentProject || null, images: currentImages || [], ready: false,
+      error: "Choose just one .spine project" };
+  }
+
+  const nextProject = projects[0] || currentProject || null;
+  const resetImages = Boolean(projects.length && currentProject && projects[0] !== currentProject);
+  const merged = new Map();
+  for (const image of resetImages ? [] : (currentImages || [])) {
+    merged.set(projectFilePath(image).replace(/\\\\/g, "/").toLowerCase(), image);
+  }
+  for (const image of Array.from(incomingFiles || []).filter(isSpineImageFile)) {
+    const key = projectFilePath(image).replace(/\\\\/g, "/").toLowerCase();
+    if (merged.has(key)) {
+      return { projectFile: nextProject, images: [...merged.values()], ready: false,
+        error: "Duplicate texture path: " + normalizeProjectPath(image) };
+    }
+    merged.set(key, image);
+  }
+
+  const images = [...merged.values()];
+  let error = "";
+  if (nextProject && images.length) {
+    try { validateProjectSelection([nextProject, ...images]); }
+    catch (cause) { error = cause instanceof Error ? cause.message : "Invalid images folder"; }
+  }
+  return { projectFile: nextProject, images, ready: Boolean(nextProject && images.length && !error), error };
+}
+
 export function validateProjectSelection(files) {
   const projectFiles = files.filter(isSpineProjectFile);
   const images = files.filter(isSpineImageFile);
