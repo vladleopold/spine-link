@@ -10,6 +10,10 @@ test('Spine player supports pointer-aware smart zoom from 10% through 1000%', ()
   assert.ok(app.includes('max="1000"'), 'logarithmic slider must reach 1000%');
   assert.ok(app.includes('0.1 * Math.pow(100, Number(event.target.value) / 1000)'), 'slider must map logarithmically to the 10%–1000% range');
   assert.ok(app.includes('zoomFocusRef.current = focus ?? { x: 0.5, y: 0.5 }'), 'wheel zoom must retain the pointer focus');
+  assert.ok(app.includes('const zoomFocusAt = (clientX: number, clientY: number)'), 'pointer focus must be calculated by a shared helper');
+  assert.ok(app.includes('canvas?.getBoundingClientRect()'), 'zoom focus must use the actual Spine canvas bounds');
+  assert.ok(app.includes('zoomFocusAt(event.clientX, event.clientY)'), 'wheel zoom must anchor to the pointer position on the canvas');
+  assert.ok(app.includes('zoomFocusAt(\n              (firstTouch.clientX + secondTouch.clientX) / 2'), 'pinch zoom must anchor to the midpoint on the canvas');
   assert.ok(app.includes('const fitPlayerToAnimation = useCallback'), 'player must expose a one-click fit-to-animation action');
   assert.ok(app.includes('const fitViewportRef = useRef<PlayerViewport | null>(null)'), 'player must retain an unpanned fitted viewport');
   assert.ok(app.includes('const centerPlayerView = useCallback'), 'player must expose recenter without resetting zoom');
