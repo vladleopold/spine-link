@@ -3748,20 +3748,28 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
     togglePlayerPlayback(playerRef.current, playActiveAnimationFromStart);
   }, [playActiveAnimationFromStart]);
 
-  const applyZoomToPlayer = useCallback((nextZoom: number, animate = true) => {
+  const applyZoomToPlayer = useCallback((
+    nextZoom: number,
+    animate = true,
+    focus: { x: number; y: number } = { x: 0.5, y: 0.5 },
+  ) => {
     const player = playerRef.current as unknown as PlayerWithViewport | null;
     const baseViewport = baseViewportRef.current;
+    const currentViewport = player?.currentViewport;
 
-    if (!player?.currentViewport || !baseViewport) return;
+    if (!currentViewport || !baseViewport) return;
 
-    const centerX = baseViewport.x + baseViewport.width / 2;
-    const centerY = baseViewport.y + baseViewport.height / 2;
+    const focusX = Math.min(1, Math.max(0, focus.x));
+    const focusY = Math.min(1, Math.max(0, focus.y));
+    // Keep the world point beneath the pointer stationary while zooming.
+    const anchorX = currentViewport.x + currentViewport.width * focusX;
+    const anchorY = currentViewport.y + currentViewport.height * (1 - focusY);
     const width = baseViewport.width / nextZoom;
     const height = baseViewport.height / nextZoom;
 
     const nextViewport = {
-      x: centerX - width / 2,
-      y: centerY - height / 2,
+      x: anchorX - width * focusX,
+      y: anchorY - height * (1 - focusY),
       width,
       height,
       padLeft: baseViewport.padLeft / nextZoom,
@@ -3770,7 +3778,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
       padBottom: baseViewport.padBottom / nextZoom,
     };
 
-    player.previousViewport = animate ? player.currentViewport : { ...nextViewport };
+    player.previousViewport = animate ? currentViewport : { ...nextViewport };
     player.currentViewport = nextViewport;
     player.viewportTransitionStart = performance.now();
   }, []);
@@ -4277,12 +4285,13 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
     }
   };
 
-  const changeZoom = useCallback((nextZoom: number) => {
-    const clampedZoom = Math.min(4, Math.max(0.25, nextZoom));
+  const changeZoom = useCallback((nextZoom: number, focus?: { x: number; y: number }) => {
+    const clampedZoom = Math.min(10, Math.max(0.1, nextZoom));
     zoomRef.current = clampedZoom;
     setZoom(clampedZoom);
+    if (focus) applyZoomToPlayer(clampedZoom, true, focus);
     markLayoutDirty();
-  }, [markLayoutDirty]);
+  }, [applyZoomToPlayer, markLayoutDirty]);
 
   useEffect(() => {
     const panel = previewPanelRef.current;
@@ -4292,9 +4301,14 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
       if (!preparedSpine) return;
 
       event.preventDefault();
-      const zoomDirection = event.deltaY > 0 ? -1 : 1;
-      const zoomStep = event.ctrlKey || event.metaKey ? 0.18 : 0.1;
-      changeZoom(zoomRef.current + zoomDirection * zoomStep);
+      const bounds = panel.getBoundingClientRect();
+      const focus = {
+        x: (event.clientX - bounds.left) / Math.max(1, bounds.width),
+        y: (event.clientY - bounds.top) / Math.max(1, bounds.height),
+      };
+      const sensitivity = event.ctrlKey || event.metaKey ? 0.0025 : 0.0015;
+      const factor = Math.exp(-event.deltaY * sensitivity);
+      changeZoom(zoomRef.current * factor, focus);
     };
 
     const handleTouchStart = (event: TouchEvent) => {
@@ -4314,9 +4328,16 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
       if (event.touches.length === 2 && pinchDistanceRef.current !== null) {
         event.preventDefault();
         const nextDistance = distanceBetweenTouches(event.touches);
-        const zoomDelta = (nextDistance - pinchDistanceRef.current) / 220;
+        const zoomFactor = nextDistance / Math.max(1, pinchDistanceRef.current);
         pinchDistanceRef.current = nextDistance;
-        changeZoom(zoomRef.current + zoomDelta);
+        const panelBounds = panel.getBoundingClientRect();
+        const firstTouch = event.touches.item(0);
+        const secondTouch = event.touches.item(1);
+        const focus = firstTouch && secondTouch ? {
+          x: ((firstTouch.clientX + secondTouch.clientX) / 2 - panelBounds.left) / Math.max(1, panelBounds.width),
+          y: ((firstTouch.clientY + secondTouch.clientY) / 2 - panelBounds.top) / Math.max(1, panelBounds.height),
+        } : undefined;
+        changeZoom(zoomRef.current * zoomFactor, focus);
       } else if (event.touches.length === 1 && touchPanPositionRef.current) {
         event.preventDefault();
         const touch = event.touches.item(0);
@@ -6237,19 +6258,20 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
                       </button>
                     </div>
                     <div className="zoom-controls">
-                      <button type="button" onClick={() => changeZoom(zoom - 0.1)} disabled={zoom <= 0.25} title="Zoom out">
+                      <button type="button" onClick={() => changeZoom(zoom / 1.15)} disabled={zoom <= 0.1} title="Zoom out">
                         <ZoomOut size={17} />
                       </button>
                       <input
                         type="range"
-                        min="0.25"
-                        max="4"
+                        min="0.1"
+                        max="10"
                         step="0.05"
                         value={zoom}
                         onChange={(event) => changeZoom(Number(event.target.value))}
                         aria-label="Preview zoom"
                       />
-                      <button type="button" onClick={() => changeZoom(zoom + 0.1)} disabled={zoom >= 4} title="Zoom in">
+                      <output className="zoom-value" aria-live="polite">{Math.round(zoom * 100)}%</output>
+                      <button type="button" onClick={() => changeZoom(zoom * 1.15)} disabled={zoom >= 10} title="Zoom in">
                         <ZoomIn size={17} />
                       </button>
                     </div>
