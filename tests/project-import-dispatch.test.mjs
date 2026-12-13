@@ -97,6 +97,7 @@ test('update-index routes proprietary .spine projects to the licensed editor exp
     assert.deepEqual(dispatches[0].client_payload, {
       uploadId: 'project-dispatch-test',
       uploadPath: 'library_02/project-dispatch-test',
+      indexPath: 'library_02/index.json',
       projectFile: 'hero.spine',
       imagesRoot: 'images',
       editorVersion: '4.3.26',
