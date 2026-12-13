@@ -28,6 +28,8 @@ const conversionResponses = [];
 const conversionRequestFailures = [];
 const textureResponses = [];
 const textureRequestFailures = [];
+const skeletonResponses = [];
+const skeletonRequestFailures = [];
 page.on('pageerror', error => pageErrors.push(String(error)));
 page.on('requestfailed', request => {
   if (/youbeier_1\.png(?:[?#]|$)/i.test(request.url())) {
@@ -48,6 +50,26 @@ page.on('response', response => {
     };
   })());
 });
+page.on('requestfailed', request => {
+  if (/youbeier_1\\.skel(?:[?#]|$)/i.test(request.url())) {
+    skeletonRequestFailures.push({url:request.url(),error:request.failure()?.errorText || 'unknown'});
+  }
+});
+page.on('response', response => {
+  if (!/youbeier_1\\.skel(?:[?#]|$)/i.test(response.url())) return;
+  skeletonResponses.push((async () => {
+    const headers = await response.allHeaders();
+    return {
+      url: response.url(),
+      status: response.status(),
+      contentType: headers['content-type'] || '',
+      binaryRepair: headers['x-spine-link-binary-repair'] || '',
+      originalLength: headers['x-spine-link-binary-original-length'] || '',
+      contentLength: headers['content-length'] || '',
+    };
+  })());
+});
+
 page.on('requestfailed', request => {
   if (/\/(?:B507201|20938824)\.(?:skel\.json|atlas(?:\.txt)?\.spine(?:37|43))(?:[?#]|$)/i.test(request.url())) {
     conversionRequestFailures.push({url:request.url(),error:request.failure()?.errorText || 'unknown'});
@@ -113,6 +135,7 @@ async function openAndWait(id, query = '') {
       version: set.skeletonVersion || '',
       runtimeOverride: set.runtimeVersionOverride || '',
       jsonUrl: set.jsonUrl || '',
+      skelUrl: set.skelUrl || '',
       atlasUrl: set.atlasUrl || '',
       status: player?.dataset.previewStatus || '',
       blockedCode: player?.dataset.previewError || '',
@@ -286,17 +309,26 @@ try {
     '?animation=__SPINE_AUTO__',
   );
   const largeTextureNetwork = await Promise.all(textureResponses);
+  const largeSkeletonNetwork = await Promise.all(skeletonResponses);
   console.log('SPINE_LARGE_TEXTURE_STATE', JSON.stringify(largeTextureState));
   console.log('SPINE_LARGE_TEXTURE_NETWORK', JSON.stringify(largeTextureNetwork));
   console.log('SPINE_LARGE_TEXTURE_REQUEST_FAILURES', JSON.stringify(textureRequestFailures));
+  console.log('SPINE_LARGE_SKELETON_NETWORK', JSON.stringify(largeSkeletonNetwork));
+  console.log('SPINE_LARGE_SKELETON_REQUEST_FAILURES', JSON.stringify(skeletonRequestFailures));
   if (largeTextureState.status !== 'ready') {
     await import('node:fs/promises').then(fs => fs.mkdir('artifacts', {recursive:true}));
     await page.screenshot({path:'artifacts/spine-large-texture-diagnostic.png',fullPage:true}).catch(error =>
       console.error('Large texture screenshot failed', String(error)));
   }
   assert.equal(largeTextureState.status, 'ready',
-    'the 4.2.08 production preview must load its 7.4 MB texture: ' +
-      JSON.stringify({state:largeTextureState,network:largeTextureNetwork,failures:textureRequestFailures}));
+    'the 4.2.08 production preview must load its repaired binary and 7.4 MB texture: ' +
+      JSON.stringify({state:largeTextureState,textureNetwork:largeTextureNetwork,textureFailures:textureRequestFailures,skeletonNetwork:largeSkeletonNetwork,skeletonFailures:skeletonRequestFailures}));
+  assert.equal(largeTextureState.version, '4.2.08', 'the binary header must be detected after UTF-8/Latin-1 repair');
+  assert.match(largeTextureState.skelUrl, /spine-binary-utf8-latin1-repair-v1/,
+    'the repaired binary must have a distinct cache key');
+  const repairedBinaryResponse = largeSkeletonNetwork.find(item =>
+    item.status === 200 && item.binaryRepair === 'utf8-latin1-restored-v1');
+  assert.ok(repairedBinaryResponse, 'the browser must receive the repaired binary response: ' + JSON.stringify(largeSkeletonNetwork));
   assert.ok(largeTextureState.boneCount > 0, 'the large-texture skeleton must load real bones');
   assert.ok(largeTextureState.animationCount > 0, 'the large-texture skeleton must expose real animations');
   assert.ok(largeTextureState.animation, 'automatic selection must resolve to a real animation');
