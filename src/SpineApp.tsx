@@ -2970,6 +2970,9 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
   const [censorshipOwnerDraft, setCensorshipOwnerDraft] = useState("");
   const [censorshipAllowDraft, setCensorshipAllowDraft] = useState("");
   const [isCensorshipSaved, setIsCensorshipSaved] = useState(false);
+  const [exportRetryUploadId, setExportRetryUploadId] = useState("bass_machine-2026-12-12T03-07-02-144Z");
+  const [exportRetryStatus, setExportRetryStatus] = useState("");
+  const [isRetryingProjectExport, setIsRetryingProjectExport] = useState(false);
 
   useEffect(() => {
     if (!isAdminPage) return;
@@ -6324,6 +6327,51 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
                       }}
                     />
                   </label>
+
+                  <div className="admin-setting-block">
+                    <div className="section-title">Licensed Spine project export</div>
+                    <p className="admin-setting-hint">
+                      Retry a failed or pending .spine conversion. This action is restricted to archive administrators.
+                    </p>
+                    <label className="admin-setting-column">
+                      <span>Upload ID</span>
+                      <input
+                        className="admin-censorship-textarea"
+                        value={exportRetryUploadId}
+                        onChange={(event) => setExportRetryUploadId(event.target.value)}
+                        spellCheck={false}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="admin-setting-button"
+                      disabled={isRetryingProjectExport || !exportRetryUploadId.trim()}
+                      onClick={async () => {
+                        setIsRetryingProjectExport(true);
+                        setExportRetryStatus("");
+                        try {
+                          const response = await fetch("/api/github-upload", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                              action: "retry-spine-project-export",
+                              uploadId: exportRetryUploadId.trim(),
+                            }),
+                          });
+                          const result = await response.json().catch(() => ({}));
+                          if (!response.ok) throw new Error(result.error || "Export retry failed");
+                          setExportRetryStatus("Export workflow dispatched. Check conversion status before opening preview.");
+                        } catch (error) {
+                          setExportRetryStatus(error instanceof Error ? error.message : "Export retry failed");
+                        } finally {
+                          setIsRetryingProjectExport(false);
+                        }
+                      }}
+                    >
+                      {isRetryingProjectExport ? "Dispatching…" : "Retry licensed export"}
+                    </button>
+                    {exportRetryStatus ? <span className="admin-setting-status">{exportRetryStatus}</span> : null}
+                  </div>
 
                   <div className="admin-setting-block">
                     <div className="section-title">Censored accounts</div>
