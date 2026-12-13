@@ -2840,6 +2840,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
   const publishedKeysRef = useRef<Set<string>>(new Set());
   const isPublishingRef = useRef(false);
   const zoomRef = useRef(1);
+  const zoomFocusRef = useRef({ x: 0.5, y: 0.5 });
   const loopEnabledRef = useRef(true);
   const activeAnimationRef = useRef("");
   const animationsRef = useRef<string[]>([]);
@@ -4221,7 +4222,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
   }, [applyZoomToPlayer, configuredSpine, googleIdToken, googleUser, playActiveAnimationFromStart, rememberCurrentViewport, resetPlayer, toggleLoopEnabled]);
 
   useEffect(() => {
-    applyZoomToPlayer(zoom);
+    applyZoomToPlayer(zoom, true, zoomFocusRef.current);
   }, [applyZoomToPlayer, zoom]);
 
   useEffect(() => {
@@ -4289,7 +4290,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
     const clampedZoom = Math.min(10, Math.max(0.1, nextZoom));
     zoomRef.current = clampedZoom;
     setZoom(clampedZoom);
-    if (focus) applyZoomToPlayer(clampedZoom, true, focus);
+    zoomFocusRef.current = focus ?? { x: 0.5, y: 0.5 };
     markLayoutDirty();
   }, [applyZoomToPlayer, markLayoutDirty]);
 
@@ -4426,6 +4427,8 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
     resetPlayer();
     setAnimations([]);
     setActiveAnimation("");
+    zoomRef.current = 1;
+    zoomFocusRef.current = { x: 0.5, y: 0.5 };
     setZoom(1);
     setPreparedSpine(nextSpine);
     setStatus("Switching Spine set...");
