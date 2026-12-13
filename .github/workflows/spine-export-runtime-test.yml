@@ -1,0 +1,19 @@
+name: Spine binary runtime regression
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/spine-export-webm.mjs'
+      - 'tests/spine-export-runtime-discovery.test.mjs'
+      - '.github/workflows/spine-export-runtime-test.yml'
+
+jobs:
+  runtime-discovery:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test binary Spine runtime discovery
+        run: node --test tests/spine-export-runtime-discovery.test.mjs
