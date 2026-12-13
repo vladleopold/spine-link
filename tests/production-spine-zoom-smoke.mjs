@@ -3,8 +3,10 @@ import { chromium } from "playwright";
 import { createProductionSmokeMetricsResponse } from "../scripts/lib/production-smoke-metrics.mjs";
 
 const site = process.env.SITE || "https://spine-link.vercel.app";
-const previewPath = "/p/wolf-2026-11-20T05-12-56-813Z";
-const previewUrl = site + previewPath + "?animation=blow_loop_landscape";
+const previewPath = process.env.PREVIEW_PATH || "/p/wolf-2026-11-20T05-12-56-813Z";
+const requestedAnimation = process.env.PREVIEW_ANIMATION || "blow_loop_landscape";
+const previewUrl = site + previewPath + "?animation=" + encodeURIComponent(requestedAnimation);
+const expectsAutoSkin = requestedAnimation === "__SPINE_AUTO__";
 const browser = await chromium.launch({
   headless: true,
   args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-webgl"],
@@ -83,14 +85,43 @@ try {
       setCount: config.sets?.length || 0,
       status: element?.dataset.previewStatus || "",
       animation: element?.dataset.previewAnimation || "",
+      runtimeAnimationCount: Number(element?.dataset.previewRuntimeAnimationCount || 0),
+      runtimeSkin: element?.dataset.previewRuntimeSkin || "",
+      skinFallback: element?.dataset.previewSkinFallback || "",
       canvasCount: document.querySelectorAll("#player canvas").length,
       error: element?.dataset.previewError || "",
     };
   });
   assert.ok(info.setCount > 0, "Preview must contain a Spine skeleton set");
   assert.equal(info.status, "ready", "Spine Runtime must initialize: " + JSON.stringify(info));
-  assert.equal(info.animation, "blow_loop_landscape", "Requested animation must start");
+  if (expectsAutoSkin) {
+    assert.ok(info.animation, "Binary preview must auto-select a real runtime animation: " + JSON.stringify(info));
+    assert.ok(info.runtimeAnimationCount > 0, "Binary preview must expose runtime animations: " + JSON.stringify(info));
+    assert.equal(info.skinFallback, "populated-runtime-skin",
+      "Binary preview must select a populated runtime skin: " + JSON.stringify(info));
+    assert.ok(info.runtimeSkin, "Binary preview must expose the chosen runtime skin: " + JSON.stringify(info));
+  } else {
+    assert.equal(info.animation, requestedAnimation, "Requested animation must start");
+  }
   assert.ok(info.canvasCount > 0, "Spine canvas must be present");
+
+  const framing = await page.evaluate(() => {
+    const viewport = player?.currentViewport;
+    const bounds = measuredAnimationBounds(player);
+    if (!viewport || !bounds || !(viewport.width > 0) || !(viewport.height > 0)) return null;
+    return {
+      viewport:{width:viewport.width,height:viewport.height},
+      bounds:{width:bounds.width,height:bounds.height},
+      coverage:Math.max(
+        bounds.width / Math.max(0.0001, viewport.width),
+        bounds.height / Math.max(0.0001, viewport.height)
+      ),
+    };
+  });
+  if (expectsAutoSkin) {
+    assert.ok(framing && framing.coverage >= 0.72 && framing.coverage <= 0.97,
+      "Spine 4.1.11 binary animation must be auto-fitted without clipping: " + JSON.stringify(framing));
+  }
 
   const result = await page.evaluate(async () => {
     const waitFrames = () => new Promise(resolve =>
