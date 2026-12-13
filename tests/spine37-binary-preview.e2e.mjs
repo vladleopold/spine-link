@@ -59,6 +59,11 @@ page.on('response', response => {
   if (!/youbeier_1\.skel(?:[?#]|$)/i.test(response.url())) return;
   skeletonResponses.push((async () => {
     const headers = await response.allHeaders();
+    const body = await response.body();
+    const versionByteCount = body.length > 8 ? body[8] : 0;
+    const binaryVersion = versionByteCount >= 2
+      ? body.subarray(9, 9 + versionByteCount - 1).toString('utf8')
+      : '';
     return {
       url: response.url(),
       status: response.status(),
@@ -66,6 +71,8 @@ page.on('response', response => {
       binaryRepair: headers['x-spine-link-binary-repair'] || '',
       originalLength: headers['x-spine-link-binary-original-length'] || '',
       contentLength: headers['content-length'] || '',
+      binaryVersion,
+      byteLength: body.length,
     };
   })());
 });
@@ -328,13 +335,17 @@ try {
     assert.match(largeTextureState.skelUrl, /spine-binary-utf8-latin1-repair-v1/,
       'the repaired binary must have a distinct cache key');
     const repairedBinaryResponse = largeSkeletonNetwork.find(item =>
-      item.status === 200 && item.binaryRepair === 'utf8-latin1-restored-v1');
-    assert.ok(repairedBinaryResponse, 'the browser must receive the repaired binary response: ' + JSON.stringify(largeSkeletonNetwork));
+      item.status === 200 && item.binaryVersion === '4.2.08' &&
+      item.byteLength > 1_000_000 && item.byteLength < 2_098_337);
+    assert.ok(repairedBinaryResponse,
+      'the browser must receive the restored 4.2.08 binary bytes, not the larger UTF-8 re-encoded file: ' +
+        JSON.stringify(largeSkeletonNetwork));
     assert.ok(largeTextureState.boneCount > 0, 'the large-texture skeleton must load real bones');
     assert.ok(largeTextureState.animationCount > 0, 'the large-texture skeleton must expose real animations');
     assert.ok(largeTextureState.animation, 'automatic selection must resolve to a real animation');
     const rawTextureResponse = largeTextureNetwork.find(item =>
-      item.url.startsWith('https://raw.githubusercontent.com/') && item.status === 200);
+      (item.url.startsWith('https://raw.githubusercontent.com/') ||
+        item.location.startsWith('https://raw.githubusercontent.com/')) && item.status === 200);
     assert.ok(rawTextureResponse, 'the large texture must be fetched from GitHub raw after the Vercel redirect: ' + JSON.stringify(largeTextureNetwork));
     assert.equal(rawTextureResponse.accessControlAllowOrigin, '*',
       'the raw texture response must permit cross-origin WebGL texture loading');
