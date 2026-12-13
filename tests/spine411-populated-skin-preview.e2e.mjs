@@ -15,7 +15,7 @@ const missingAssets = [];
 
 page.on('pageerror', error => pageErrors.push(String(error)));
 page.on('response', response => {
-  if (response.status() >= 400 && /\\.(?:atlas|json|png|webp|skel)(?:[?#]|$)/i.test(response.url())) {
+  if (response.status() >= 400 && /\.(?:atlas|json|png|webp|skel)(?:[?#]|$)/i.test(response.url())) {
     missingAssets.push(response.status() + ' ' + response.url());
   }
 });
