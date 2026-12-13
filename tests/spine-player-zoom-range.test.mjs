@@ -48,5 +48,9 @@ test('Spine player supports pointer-aware smart zoom from 10% through 1000%', ()
   assert.ok(preview.includes('x: anchorX - width * focusX'), 'public preview must keep the cursor anchor fixed while zooming');
   assert.ok(preview.includes('zoomFocusAt(event.clientX, event.clientY)'), 'mouse-wheel zoom must focus on the cursor');
   assert.ok(preview.includes('const firstTouch = event.touches.item(0)'), 'pinch zoom must use the midpoint between fingers');
+  assert.ok(preview.includes('function fitViewportToMeasuredBounds(targetPlayer, bounds)'), 'public preview must fit the viewport to measured animation bounds');
+  assert.ok(preview.includes('const aspect = canvasWidth > 0 && canvasHeight > 0'), 'public preview must preserve the real canvas aspect ratio');
+  assert.ok(preview.includes('const margin = 1.16'), 'public preview must keep a small safety margin around animation content');
+  assert.ok(preview.includes('const tooSmall = contentCoverage < 0.46'), 'public preview must refit small content even when it is not clipped');
   assert.ok(!preview.includes('Math.max(0.6, Number(nextZoom))'), 'runtime must not retain the old 60% minimum');
 });
