@@ -953,6 +953,15 @@ async function mountApp(initialFiles: File[] = [], options: { openLibrary?: bool
       }),
     ),
   );
+  // A pending .spine selection may have been restored from a static-page
+  // drop-handoff just before React replaces the lightweight homepage shell.
+  // Reapply staged status to the newly mounted React button after its commit.
+  window.setTimeout(() => {
+    if (!pendingProjectFile) return;
+    projectSelectionStatus(pendingProjectImages.length
+      ? "Staged " + pendingProjectImages.length + " texture files. Add more batches if needed, then upload the complete project."
+      : "Project staged. Add its images/ textures in one or more batches.");
+  }, 0);
 }
 
 const bootSearchParams = new URLSearchParams(window.location.search);
