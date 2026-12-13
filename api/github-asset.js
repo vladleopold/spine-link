@@ -665,7 +665,7 @@ export default async function handler(request, response) {
       if (largeImageRedirect) return largeImageRedirect;
     }
     let buffer = await contentBufferFromGitHubContent(data, token);
-    if (/\\.(?:skel|bytes)$/i.test(assetPath)) {
+    if (/\.(?:skel|bytes)$/i.test(assetPath)) {
       const normalizedBinary = normalizeSpineBinaryEncoding(buffer);
       if (normalizedBinary.repaired) {
         buffer = normalizedBinary.buffer;
