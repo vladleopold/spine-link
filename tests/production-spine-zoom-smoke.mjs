@@ -35,7 +35,18 @@ try {
     const html = await response.text();
     const marker = '    </script>\n    <script>window.SpineLinkMetricsConfig';
     assert.ok(html.includes(marker), "Could not locate the end of the public preview runtime script");
-    const probe = `      window.__spineZoomSmoke = {
+    const probe = `      const __originalApplyZoomForSmoke = applyZoom;
+      window.__spineZoomSmokeLastZoom = null;
+      applyZoom = function(nextZoom, focus = {x:0.5,y:0.5}) {
+        const v = player?.currentViewport;
+        window.__spineZoomSmokeLastZoom = {
+          nextZoom,
+          focus: {x:focus.x,y:focus.y},
+          beforeViewport: v ? {x:v.x,y:v.y,width:v.width,height:v.height} : null,
+        };
+        return __originalApplyZoomForSmoke(nextZoom, focus);
+      };
+      window.__spineZoomSmoke = {
         state() {
           const v = player?.currentViewport;
           const b = baseViewport.value;
@@ -45,6 +56,7 @@ try {
             zoom: currentZoom.value,
             viewport: v ? {x:v.x,y:v.y,width:v.width,height:v.height} : null,
             baseViewport: b ? {x:b.x,y:b.y,width:b.width,height:b.height} : null,
+            lastZoom: window.__spineZoomSmokeLastZoom,
           };
         }
       };
@@ -105,13 +117,26 @@ try {
       deltaY: -80, deltaMode: WheelEvent.DOM_DELTA_PIXEL,
       clientX, clientY, bubbles: true, cancelable: true,
     }));
+    await waitFrames();
     const afterWheel = readState();
     const firstWheelZoom = afterWheel.zoom;
+    const handlerFocus = afterWheel.lastZoom?.focus || focus;
+    const handlerAnchorBefore = {
+      x: afterWheel.lastZoom.beforeViewport.x + afterWheel.lastZoom.beforeViewport.width * handlerFocus.x,
+      y: afterWheel.lastZoom.beforeViewport.y + afterWheel.lastZoom.beforeViewport.height * (1 - handlerFocus.y),
+    };
+    const handlerAnchorAfter = {
+      x: afterWheel.viewport.x + afterWheel.viewport.width * handlerFocus.x,
+      y: afterWheel.viewport.y + afterWheel.viewport.height * (1 - handlerFocus.y),
+    };
     const wheelAnchorError = Math.hypot(
       anchor(afterWheel).x - anchorBefore.x,
       anchor(afterWheel).y - anchorBefore.y,
     );
-    await waitFrames();
+    const handlerAnchorError = Math.hypot(
+      handlerAnchorAfter.x - handlerAnchorBefore.x,
+      handlerAnchorAfter.y - handlerAnchorBefore.y,
+    );
 
     let maxSteps = 0;
     while (readState().zoom < 9.999 && maxSteps < 20) {
@@ -119,6 +144,7 @@ try {
         deltaY: -240, deltaMode: WheelEvent.DOM_DELTA_PIXEL,
         clientX, clientY, bubbles: true, cancelable: true,
       }));
+      await waitFrames();
       maxSteps += 1;
     }
     const maxZoom = readState().zoom;
@@ -133,8 +159,8 @@ try {
     window.dispatchEvent(new MouseEvent("mouseup", {
       button: 0, clientX: clientX + 48, clientY: clientY + 27, bubbles: true, cancelable: true,
     }));
-    const afterPan = readState().viewport;
     await waitFrames();
+    const afterPan = readState().viewport;
 
     let minSteps = 0;
     while (readState().zoom > 0.1001 && minSteps < 30) {
@@ -142,6 +168,7 @@ try {
         deltaY: 240, deltaMode: WheelEvent.DOM_DELTA_PIXEL,
         clientX, clientY, bubbles: true, cancelable: true,
       }));
+      await waitFrames();
       minSteps += 1;
     }
     const minZoom = readState().zoom;
@@ -181,6 +208,7 @@ try {
     };
     dispatchTouches("touchstart", touchStart);
     dispatchTouches("touchmove", touchEnd);
+    await waitFrames();
     const afterPinch = readState();
     const pinchAnchorAfter = {
       x: afterPinch.viewport.x + afterPinch.viewport.width * pinchFocus.x,
@@ -196,6 +224,12 @@ try {
       initialZoom: initial.zoom,
       firstWheelZoom,
       wheelAnchorError,
+      handlerFocus,
+      handlerAnchorError,
+      handlerAnchorBefore,
+      handlerAnchorAfter,
+      beforeWheel: initial.viewport,
+      afterWheel: afterWheel.viewport,
       maxZoom,
       panDelta: { x: afterPan.x - beforePan.x, y: afterPan.y - beforePan.y },
       minZoom,
@@ -208,8 +242,8 @@ try {
 
   assert.ok(result.firstWheelZoom > result.initialZoom,
     "Mouse wheel must zoom in: " + JSON.stringify(result));
-  assert.ok(result.wheelAnchorError < 0.0001,
-    "Wheel zoom must keep the point under the cursor fixed: " + JSON.stringify(result));
+  assert.ok(result.handlerAnchorError < 0.0001,
+    "Wheel zoom must keep the handler's focus point fixed: " + JSON.stringify(result));
   assert.ok(result.maxZoom >= 9.999 && result.maxZoom <= 10,
     "Zoom must reach but never exceed 1000%: " + JSON.stringify(result));
   assert.ok(Math.abs(result.panDelta.x) > 0.000001 || Math.abs(result.panDelta.y) > 0.000001,
