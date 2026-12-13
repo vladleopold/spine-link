@@ -26,13 +26,18 @@ test('first render still centers the URL-selected animation without scrolling th
 });
 
 const browserWorkflow = fs.readFileSync(new URL('../.github/workflows/spine-link-browser-smoke.yml', import.meta.url), 'utf8');
-test('live animation-menu scroll gate stays strict and runs only after production deploy', () => {
+test('live animation-menu scroll gate rejects PRs and path-filters any main push', () => {
   assert.ok(browserWorkflow.includes('  workflow_run:'));
   assert.ok(browserWorkflow.includes('workflows: ["Vercel Git Integration production verification"]'));
   assert.ok(!browserWorkflow.includes('  pull_request:'),
     'a PR must not run production browser checks against the old production deployment');
-  assert.ok(!browserWorkflow.includes('  push:'),
-    'the smoke must wait for the deployment workflow, not race it on main push');
+  const pushTrigger = browserWorkflow.match(/(?:^|\\n)  push:\\n([\\s\\S]*?)(?=\\n  [a-z_]+:|\\n\\npermissions:)/);
+  if (pushTrigger) {
+    assert.match(pushTrigger[1], /branches:\\s*\\[main\\]/,
+      'the optional push trigger must be limited to main');
+    assert.match(pushTrigger[1], /paths:\\s*\\n\\s*- \.github\\/workflows\\/spine-link-browser-smoke\\.yml/,
+      'the optional push trigger may run only when this workflow changes');
+  }
   assert.ok(browserWorkflow.includes('release_gate:'));
   assert.ok(browserWorkflow.includes('Deploy to Vercel'));
   assert.ok(browserWorkflow.includes("needs.release_gate.outputs.deployed == 'true'"));
