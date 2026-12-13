@@ -138,7 +138,7 @@ test('legacy indexed skeleton/atlas/texture fields bypass a throttled directory 
 });
 
 
-test('new work in a non-first collection is found after a stale cached index miss', async () => {
+test('new work in a non-first collection is found by the first cache-busted index read', async () => {
   const freshEntry = { id: 'fresh-library-03-work', previewPath: 'library_03/fresh-library-03-work' };
   const reads = new Map();
   const resolveFresh = new Function(
@@ -166,7 +166,8 @@ test('new work in a non-first collection is found after a stale cached index mis
   const found = await resolveFresh({ basePath: 'library' }, freshEntry.id);
   assert.equal(found?.entry.id, freshEntry.id);
   assert.equal(found?.basePath, 'library_03');
-  assert.equal(reads.get('library_03/index.json'), 2);
+  assert.equal(reads.get('library_03/index.json'), 1,
+    'the first cache-busted index read must already see the newly published work');
 });
 
 
