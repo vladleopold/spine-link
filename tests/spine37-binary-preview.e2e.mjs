@@ -51,12 +51,12 @@ page.on('response', response => {
   })());
 });
 page.on('requestfailed', request => {
-  if (/youbeier_1\\.skel(?:[?#]|$)/i.test(request.url())) {
+  if (/youbeier_1\.skel(?:[?#]|$)/i.test(request.url())) {
     skeletonRequestFailures.push({url:request.url(),error:request.failure()?.errorText || 'unknown'});
   }
 });
 page.on('response', response => {
-  if (!/youbeier_1\\.skel(?:[?#]|$)/i.test(response.url())) return;
+  if (!/youbeier_1\.skel(?:[?#]|$)/i.test(response.url())) return;
   skeletonResponses.push((async () => {
     const headers = await response.allHeaders();
     return {
