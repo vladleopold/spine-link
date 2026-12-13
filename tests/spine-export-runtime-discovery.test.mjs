@@ -19,3 +19,12 @@ test('export metadata records the exact chosen animation and workflow persists i
   assert.match(workflow, /previewAnimation: videoMeta\.animation/);
   assert.match(workflow, /previewStatus: 'ready'/);
 });
+
+
+test('binary preview recovers a visible named skin from the loaded runtime before blocking', () => {
+  assert.match(exporter, /window\.__skinNames = function/);
+  assert.match(exporter, /window\.__selectSkin = function/);
+  assert.match(exporter, /availableSkinNames/);
+  assert.match(exporter, /chosenSkin = candidateSkin/);
+  assert.doesNotMatch(exporter, /const skinCandidates = \[null\];[\s\S]{0,1200}if \(framePeak < FRAME_PEAK_MIN\)[\s\S]{0,180}break;/);
+});
