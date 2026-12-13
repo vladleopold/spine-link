@@ -32,4 +32,5 @@ jobs:
       - name: Verify live production zoom, focus anchoring, panning and pinch
         run: node tests/production-spine-zoom-smoke.mjs
       - name: Diagnose the requested Spine animation's asset loading (read-only)
+        if: always()
         run: node tests/production-target-preview-diagnostic.mjs
