@@ -47,10 +47,20 @@ test('rejects duplicate relative texture paths across separate batches', () => {
   const project = file('hero.spine');
   const one = rememberProjectFilePath(file('body.png'), 'images/body.png');
   const first = mergeSpineProjectSelection(null, [], [project, one]);
-  const duplicate = rememberProjectFilePath(file('body-copy.png'), 'images/body.png');
+  const duplicate = rememberProjectFilePath(file('body-copy.png'), 'body.png');
   const second = mergeSpineProjectSelection(first.projectFile, first.images, [duplicate]);
   assert.match(second.error, /Duplicate texture path/);
   assert.equal(second.ready, false);
+});
+
+
+test('repeated input and change events for the same texture batch are idempotent', () => {
+  const project = file('hero.spine');
+  const texture = rememberProjectFilePath(file('body.png'), 'images/body.png');
+  const first = mergeSpineProjectSelection(null, [], [project, texture]);
+  const repeated = mergeSpineProjectSelection(first.projectFile, first.images, [texture]);
+  assert.equal(repeated.ready, true);
+  assert.equal(repeated.images.length, 1);
 });
 
 test('homepage stages the project until the explicit upload button is pressed', async () => {
