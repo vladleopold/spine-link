@@ -454,3 +454,11 @@ test('binary Spine previews select the first populated runtime skin when the ind
   assert.match(success, /loadedPlayer\.skeleton\.setSkin\(visibleSkin\)/);
   assert.match(success, /loadedPlayer\.skeleton\.setSlotsToSetupPose\?\.\(\)/);
 });
+
+
+test('production Chromium smoke exercises the exact Spine 4.1.11 binary skin-fallback project', () => {
+  assert.match(browserWorkflow, /label:'Spine 4\.1\.11 binary populated-skin fallback', id:'Spine-animation-2026-11-18T16-53-44-355Z'/);
+  assert.match(browserWorkflow, /sample\.expectPopulatedSkin/);
+  assert.match(browserWorkflow, /previewSkinFallback/);
+  assert.match(browserWorkflow, /sample\.animation === '__SPINE_AUTO__'/);
+});
