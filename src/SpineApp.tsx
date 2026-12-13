@@ -4382,7 +4382,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
       // Normalize Firefox line/page wheel modes and avoid a one-event jump
       // from a full-page delta; trackpad pixel deltas keep their native feel.
       const normalizedDeltaY = Math.min(240, Math.max(-240, rawDeltaY));
-      const sensitivity = event.ctrlKey || event.metaKey ? 0.0025 : 0.0015;
+      const sensitivity = event.ctrlKey || event.metaKey ? 0.0035 : 0.0025;
       const factor = Math.exp(-normalizedDeltaY * sensitivity);
       changeZoom(zoomRef.current * factor, focus);
     };
@@ -4475,10 +4475,10 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
       const key = event.key.toLowerCase();
       if (key === "+" || key === "=") {
         event.preventDefault();
-        changeZoom(zoomRef.current * 1.15);
+        changeZoom(zoomRef.current * 1.2);
       } else if (key === "-" || key === "_") {
         event.preventDefault();
-        changeZoom(zoomRef.current / 1.15);
+        changeZoom(zoomRef.current / 1.2);
       } else if (key === "0" || key === "c") {
         event.preventDefault();
         centerPlayerView();
@@ -6395,7 +6395,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
                       />
                       <span className="zoom-range-bound">1000%</span>
                       <output className="zoom-value" aria-live="polite">{Math.round(zoom * 100)}%</output>
-                      <button type="button" onClick={() => changeZoom(zoom * 1.15)} disabled={zoom >= 10} title="Zoom in">
+                      <button type="button" onClick={() => changeZoom(zoom * 1.2)} disabled={zoom >= 10} title="Zoom in">
                         <ZoomIn size={17} />
                       </button>
                     </div>

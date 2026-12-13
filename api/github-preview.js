@@ -2837,7 +2837,7 @@ const pinchDistance = { value: null };
             ? event.deltaY * Math.max(1, playerElement.clientHeight)
             : event.deltaY;
         const normalizedDeltaY = Math.min(240, Math.max(-240, rawDeltaY));
-        const factor = Math.exp(-normalizedDeltaY * (event.ctrlKey || event.metaKey ? 0.0025 : 0.0015));
+        const factor = Math.exp(-normalizedDeltaY * (event.ctrlKey || event.metaKey ? 0.0035 : 0.0025));
         applyZoom(currentZoom.value * factor, zoomFocusAt(event.clientX, event.clientY));
       }, { passive: false });
 playerElement.addEventListener("touchstart", (event) => {
