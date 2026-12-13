@@ -1,10 +1,6 @@
 name: Spine Export WebM
 
 on:
-  # Temporary one-shot rerender for the blocked binary upload; remove after this run.
-  push:
-    paths:
-      - '.github/workflows/spine-export-webm.yml'
   repository_dispatch:
     types: [spine-export-webm]
   workflow_dispatch:
@@ -43,8 +39,8 @@ jobs:
       - name: Validate upload and animation before starting export
         id: validate
         env:
-          UPLOAD_ID: ${{ github.event.client_payload.uploadId || inputs.upload_id || (github.event_name == 'push' && 'Spine-animation-2026-11-18T16-53-44-355Z') || '' }}
-          ANIMATION: ${{ github.event.client_payload.animation || inputs.animation || (github.event_name == 'push' && '__SPINE_AUTO__') || '' }}
+          UPLOAD_ID: ${{ github.event.client_payload.uploadId || inputs.upload_id || '' }}
+          ANIMATION: ${{ github.event.client_payload.animation || inputs.animation || '' }}
         run: node scripts/validate-webm-dispatch.mjs
 
       - name: Setup Python
@@ -94,8 +90,8 @@ jobs:
         if: steps.validate.outputs.found == 'true'
         id: duration
         env:
-          UPLOAD_ID: ${{ github.event.client_payload.uploadId || inputs.upload_id || (github.event_name == 'push' && 'Spine-animation-2026-11-18T16-53-44-355Z') || '' }}
-          ANIMATION: ${{ github.event.client_payload.animation || inputs.animation || (github.event_name == 'push' && '__SPINE_AUTO__') || '' }}
+          UPLOAD_ID: ${{ github.event.client_payload.uploadId || inputs.upload_id || '' }}
+          ANIMATION: ${{ github.event.client_payload.animation || inputs.animation || '' }}
           BASE_PATH: ${{ steps.basepath.outputs.basePath }}
         run: |
           set -euo pipefail
@@ -146,15 +142,15 @@ jobs:
       - name: Reconstruct atlas for JSON+PNG uploads
         if: steps.validate.outputs.found == 'true'
         env:
-          UPLOAD_ID: ${{ github.event.client_payload.uploadId || inputs.upload_id || (github.event_name == 'push' && 'Spine-animation-2026-11-18T16-53-44-355Z') || '' }}
+          UPLOAD_ID: ${{ github.event.client_payload.uploadId || inputs.upload_id || '' }}
         run: node scripts/reconstruct-missing-atlas-for-export.mjs --upload-id="$UPLOAD_ID"
 
       - name: Export WebM preview
         if: steps.validate.outputs.found == 'true'
         id: export
         env:
-          UPLOAD_ID: ${{ github.event.client_payload.uploadId || inputs.upload_id || (github.event_name == 'push' && 'Spine-animation-2026-11-18T16-53-44-355Z') || '' }}
-          ANIMATION: ${{ github.event.client_payload.animation || inputs.animation || (github.event_name == 'push' && '__SPINE_AUTO__') || '' }}
+          UPLOAD_ID: ${{ github.event.client_payload.uploadId || inputs.upload_id || '' }}
+          ANIMATION: ${{ github.event.client_payload.animation || inputs.animation || '' }}
           ORIGIN: ${{ github.event.client_payload.origin || inputs.origin || 'https://spine-link.vercel.app' }}
           OWNER: ${{ github.event.client_payload.owner || inputs.owner || 'vladleopold' }}
           REPO: ${{ github.event.client_payload.repo || inputs.repo || 'spine' }}
@@ -183,7 +179,7 @@ jobs:
         if: steps.validate.outputs.found == 'true'
         id: commit
         env:
-          UPLOAD_ID: ${{ github.event.client_payload.uploadId || inputs.upload_id || (github.event_name == 'push' && 'Spine-animation-2026-11-18T16-53-44-355Z') || '' }}
+          UPLOAD_ID: ${{ github.event.client_payload.uploadId || inputs.upload_id || '' }}
           ORIGIN: ${{ github.event.client_payload.origin || inputs.origin || 'https://spine-link.vercel.app' }}
           BASE_PATH: ${{ steps.basepath.outputs.basePath }}
         run: |
@@ -331,7 +327,7 @@ jobs:
       - name: Trigger full animation export (background)
         if: steps.validate.outputs.found == 'true' && steps.commit.outputs.published == 'true'
         env:
-          UPLOAD_ID: ${{ github.event.client_payload.uploadId || inputs.upload_id || (github.event_name == 'push' && 'Spine-animation-2026-11-18T16-53-44-355Z') || '' }}
+          UPLOAD_ID: ${{ github.event.client_payload.uploadId || inputs.upload_id || '' }}
           ORIGIN: ${{ github.event.client_payload.origin || inputs.origin || 'https://spine-link.vercel.app' }}
           OWNER: ${{ github.event.client_payload.owner || inputs.owner || 'vladleopold' }}
           REPO: ${{ github.event.client_payload.repo || inputs.repo || 'spine' }}
