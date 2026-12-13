@@ -4,6 +4,12 @@ name: Spine-Link Chromium production verification
 # Manual dispatch remains available for diagnostics; PRs must not test stale production.
 on:
   workflow_dispatch:
+  # Allow the production browser suite to be run by a small, intentional
+  # change to this workflow file, without waiting for another Vercel event.
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/spine-link-browser-smoke.yml
   workflow_run:
     workflows: ["Vercel Git Integration production verification"]
     types: [completed]
