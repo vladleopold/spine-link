@@ -376,6 +376,40 @@ function setAssetResponseHeaders(request, response, { path, assetVersion, etag }
   return null;
 }
 
+const largeImageRedirectMinBytes = 4 * 1024 * 1024;
+
+function isImagePath(path) {
+  return /\\.(?:png|gif|jpe?g|webp)$/i.test(String(path || ''));
+}
+
+function redirectLargeImageAsset(request, response, { owner, repo, path, assetVersion, data, etag }) {
+  if (request.method !== 'GET' || !isImagePath(path) ||
+      githubContentSize(data) < largeImageRedirectMinBytes) return null;
+
+  // GitHub's Contents API supplies a raw URL for each exact file. Validate its
+  // origin and repository prefix before redirecting; never accept an arbitrary
+  // URL from asset metadata as a redirect target.
+  let redirectUrl;
+  try {
+    const parsed = new URL(String(data?.download_url || ''));
+    const expectedPrefix = `/${owner}/${repo}/`;
+    if (parsed.protocol !== 'https:' ||
+        parsed.hostname !== 'raw.githubusercontent.com' ||
+        !parsed.pathname.startsWith(expectedPrefix)) return null;
+    if (assetVersion) parsed.searchParams.set('v', assetVersion);
+    redirectUrl = parsed.toString();
+  } catch {
+    return null;
+  }
+
+  const earlyResponse = setAssetResponseHeaders(request, response, { path, assetVersion, etag });
+  if (earlyResponse) return earlyResponse;
+  response.setHeader('Location', redirectUrl);
+  response.setHeader('X-Spine-Link-Asset-Delivery', 'raw-github-redirect');
+  response.setHeader('Content-Length', '0');
+  return response.status(302).end();
+}
+
 function sendAssetHeadFromMetadata(request, response, { path, assetVersion, data, etag }) {
   if (request.method !== 'HEAD') return null;
   const earlyResponse = setAssetResponseHeaders(request, response, { path, assetVersion, etag });
@@ -624,6 +658,10 @@ export default async function handler(request, response) {
       if (headResponse) return headResponse;
       const rangeResponse = await sendGitHubRangeAsset(request, response, { path: assetPath, assetVersion, data, token, etag });
       if (rangeResponse) return rangeResponse;
+      const largeImageRedirect = redirectLargeImageAsset(request, response, {
+        owner, repo, path: assetPath, assetVersion, data, etag,
+      });
+      if (largeImageRedirect) return largeImageRedirect;
     }
     let buffer = await contentBufferFromGitHubContent(data, token);
     if (!buffer.length) return response.status(404).send('Asset is empty');
