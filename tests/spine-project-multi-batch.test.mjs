@@ -57,11 +57,11 @@ test('homepage stages the project until the explicit upload button is pressed', 
   const fs = await import('node:fs/promises');
   const main = await fs.readFile(new URL('../src/main.tsx', import.meta.url), 'utf8');
   const app = await fs.readFile(new URL('../src/SpineApp.tsx', import.meta.url), 'utf8');
-  const staging = main.match(/function addProjectSelection\\(files: File\\[\\]\\) \\{[\\s\\S]*?\\n\\}/);
+  const staging = main.match(/function addProjectSelection\(files: File\[\]\) \{[\s\S]*?\n\}/);
   assert.ok(staging, 'multi-batch staging handler must exist');
-  assert.doesNotMatch(staging[0], /startBackgroundUpload\\(/,
+  assert.doesNotMatch(staging[0], /startBackgroundUpload\(/,
     'adding the first texture batch must not start an incomplete upload');
-  assert.match(main, /window\\.__spineLinkCommitProjectSelection = \\(\\) => \\{/,
+  assert.match(main, /window\.__spineLinkCommitProjectSelection = \(\) => \{/,
     'upload must be committed through a separate explicit action');
   assert.match(app, /id="spine-project-upload-button"/,
     'the homepage must expose the explicit upload action');
