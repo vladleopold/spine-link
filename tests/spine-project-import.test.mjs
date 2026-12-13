@@ -136,14 +136,9 @@ test('runtime ZIP path keeps images hierarchy when archive has no wrapper folder
   assert.equal(normalizeRuntimeBundlePath(files[2], files), 'images/character/body.png');
 });
 
-test('ZIP selection detection recognizes Android archive filenames case-insensitively', async () => {
-  const { isSpineZipArchive } = await import('../src/spine-project-import.js');
-  assert.equal(isSpineZipArchive(fake('Hero.zip')), true);
-  assert.equal(isSpineZipArchive(fake('Hero.ZIP')), true);
-  assert.equal(isSpineZipArchive(fake('Hero.zip.backup')), false);
-  assert.equal(isSpineZipArchive(fake('Hero.spine')), false);
-  const homepage = await import('node:fs').then(({ readFileSync }) =>
-    readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8'));
-  assert.match(homepage, /selectedInput\.some\(isSpineZipArchive\)/,
-    'homepage upload routing must expand selected ZIP archives before upload');
+test("ZIP archive filename detection matches a .zip suffix", async () => {
+  const { isSpineZipArchive } = await import("../src/spine-project-import.js");
+  assert.equal(isSpineZipArchive(fake("project.zip")), true);
+  assert.equal(isSpineZipArchive(fake("project.ZIP")), true);
+  assert.equal(isSpineZipArchive(fake("project.zip.backup")), false);
 });

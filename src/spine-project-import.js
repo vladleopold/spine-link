@@ -14,12 +14,12 @@ export function projectFilePath(file) {
   return relativePaths.get(file) || String(file?.webkitRelativePath || file?.name || '');
 }
 
-export function isSpineProjectFile(file) {
-  return /\.spine$/i.test(String(file?.name || ''));
-}
-
 export function isSpineZipArchive(file) {
   return /\.zip$/i.test(String(file?.name || ''));
+}
+
+export function isSpineProjectFile(file) {
+  return /\.spine$/i.test(String(file?.name || ''));
 }
 
 export function isSpineImageFile(file) {
@@ -120,7 +120,7 @@ export async function expandSpineZipArchives(selectedFiles) {
   const JSZip = (await import('jszip')).default;
   const output = [];
   for (const selected of Array.from(selectedFiles || [])) {
-    if (!isSpineZipArchive(selected)) {
+    if (!/\.zip$/i.test(String(selected?.name || ''))) {
       output.push(selected);
       continue;
     }
