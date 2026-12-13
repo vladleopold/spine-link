@@ -3715,6 +3715,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
     playerRef.current?.dispose?.();
     playerRef.current = null;
     baseViewportRef.current = null;
+    fitViewportRef.current = null;
     playerCanvasSizeRef.current = { width: 1, height: 1 };
     if (playerHostRef.current) playerHostRef.current.innerHTML = "";
   }, []);
