@@ -2250,7 +2250,21 @@ const pinchDistance = { value: null };
       }
       function togglePlayback() { if (!playerReady || !player || !activeAnimation.name) return; if (player.paused === false) { player.pause(); return; } playActiveAnimationFromStart(); }
       function installLoopButton() { const buttons = player?.dom?.querySelector(".spine-player-buttons"); const playButton = buttons?.querySelector(".spine-player-button"); if (!buttons || !playButton) return; playButton.onclick = (event) => { event.preventDefault(); event.stopPropagation(); togglePlayback(); }; if (buttons.querySelector(".spine-link-loop-button")) return; const button = document.createElement("button"); button.type = "button"; button.className = "spine-player-button spine-link-loop-button"; updateLoopButtonState(button); button.onclick = (event) => { event.preventDefault(); event.stopPropagation(); loopEnabled.value = !loopEnabled.value; setTrackLoop(); updateLoopButtonState(button); }; playButton.insertAdjacentElement("afterend", button); }
-      function panByPixels(deltaX, deltaY) { const v = player?.currentViewport, b = baseViewport.value, canvas = player?.canvas; if (!v || !b || !canvas) return; const totalWidth = v.width + v.padLeft + v.padRight, totalHeight = v.height + v.padTop + v.padBottom; const worldDeltaX = deltaX / Math.max(1, canvas.clientWidth) * totalWidth, worldDeltaY = deltaY / Math.max(1, canvas.clientHeight) * totalHeight; v.x -= worldDeltaX; v.y += worldDeltaY; b.x -= worldDeltaX * currentZoom.value; b.y += worldDeltaY * currentZoom.value; player.previousViewport = { ...v }; player.viewportTransitionStart = performance.now(); }
+      function panByPixels(deltaX, deltaY) {
+        const v = player?.currentViewport, b = baseViewport.value, canvas = player?.canvas;
+        if (!v || !b || !canvas) return;
+        if (deltaX !== 0 || deltaY !== 0) viewportManuallyAdjusted = true;
+        const totalWidth = v.width + v.padLeft + v.padRight;
+        const totalHeight = v.height + v.padTop + v.padBottom;
+        const worldDeltaX = deltaX / Math.max(1, canvas.clientWidth) * totalWidth;
+        const worldDeltaY = deltaY / Math.max(1, canvas.clientHeight) * totalHeight;
+        v.x -= worldDeltaX;
+        v.y += worldDeltaY;
+        b.x -= worldDeltaX * currentZoom.value;
+        b.y += worldDeltaY * currentZoom.value;
+        player.previousViewport = { ...v };
+        player.viewportTransitionStart = performance.now();
+      }
 
       // The exported skeleton header (skeleton.x/y/width/height) describes the
       // REST pose only. When an animation moves a bone/slot outside that box --
@@ -2281,20 +2295,15 @@ const pinchDistance = { value: null };
         // An explicitly saved author viewport is intentional and must remain
         // untouched; every other preview is fitted to the active animation.
         if (activeSet.value?.viewport?.__locked) return false;
-        if (!p?.skeleton?.data || typeof p.setViewport !== "function") return false;
+        if (!p?.skeleton?.data) return false;
         const names = p.skeleton.data.animations.map((a) => a.name);
         const active = typeof activeAnimation.name === 'string' ? activeAnimation.name : '';
         if (!active || !names.includes(active)) return false;
-        try {
-          p.setViewport(active);
-        } catch (e) {
-          return false;
-        }
-        // Spine's viewport helper can return a frame that contains the full
-        // animation but leaves small characters/effects tiny in a large stage.
-        // Use the sampled animated bounds to make an actual content-first fit.
+        // Do not call SpinePlayer.setViewport here: the official legacy 3.8
+        // player does not expose that method. Measure the active animation
+        // directly and apply the viewport to the runtime's public viewport state.
         const bounds = measuredAnimationBounds(p);
-        if (bounds) fitViewportToMeasuredBounds(p, bounds);
+        if (!bounds || !fitViewportToMeasuredBounds(p, bounds)) return false;
         rememberBaseViewport();
         applyZoom(currentZoom.value);
         return true;
@@ -2317,8 +2326,17 @@ const pinchDistance = { value: null };
         const animation = skeleton.data.findAnimation(animationName);
         if (!animation) return null;
         const ns = window.spine || {};
-        const MixFrom = ns.MixFrom || p.constructor?.MixFrom;
-        const Physics = ns.Physics || { update: 0 };
+        const MixBlend = ns.MixBlend || {};
+        const MixDirection = ns.MixDirection || {};
+        const blend = MixBlend.setup ?? 0;
+        const direction = MixDirection.mixIn ?? 0;
+        const makeVector = () => {
+          const vector = ns.Vector2 ? new ns.Vector2() : { x: 0, y: 0 };
+          if (typeof vector.set !== "function") {
+            vector.set = function (x, y) { this.x = x; this.y = y; };
+          }
+          return vector;
+        };
         const duration = Number(animation.duration) || 0;
         const stepTime = duration > 0 ? duration / steps : 0;
         let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -2326,12 +2344,16 @@ const pinchDistance = { value: null };
         for (let i = 0; i <= steps; i++) {
           const time = i * stepTime;
           try {
-            animation.apply(skeleton, time, time, false, [], 1, MixFrom?.setup, false, false, false);
-            skeleton.updateWorldTransform(Physics.update);
-            const offset = new (ns.Vector2 || function () { this.x = 0; this.y = 0; })();
-            const size = new (ns.Vector2 || function () { this.x = 0; this.y = 0; })();
-            const clipping = p.sceneRenderer?.skeletonRenderer?.getSkeletonClipping?.();
-            skeleton.getBounds(offset, size, scratch, clipping);
+            // Reset every sample to the same setup pose so bounds are
+            // deterministic and do not accumulate transforms from prior samples.
+            skeleton.setToSetupPose();
+            animation.apply(skeleton, time, time, false, [], 1, blend, direction);
+            skeleton.updateWorldTransform();
+            const offset = makeVector();
+            const size = makeVector();
+            // Spine 3.8 Skeleton.getBounds accepts (offset, size, temp).
+            // The runtime includes visible region and mesh attachments.
+            skeleton.getBounds(offset, size, scratch);
             if (Number.isFinite(offset.x) && Number.isFinite(offset.y) && Number.isFinite(size.x) && Number.isFinite(size.y)) {
               minX = Math.min(minX, offset.x);
               maxX = Math.max(maxX, offset.x + size.x);
@@ -2342,8 +2364,20 @@ const pinchDistance = { value: null };
             // One bad sample should not abort the whole measurement.
           }
         }
+        // Restore the live animation pose after sampling. Otherwise the last
+        // measurement frame can briefly replace the frame currently playing.
+        try {
+          skeleton.setToSetupPose();
+          p.animationState?.apply?.(skeleton);
+          skeleton.updateWorldTransform();
+        } catch (e) {
+          // Measurement is best-effort; keep the animation player alive.
+        }
         if (!Number.isFinite(minX) || !Number.isFinite(minY)) return null;
-        return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+        const width = maxX - minX;
+        const height = maxY - minY;
+        if (!(width > 0) || !(height > 0)) return null;
+        return { x: minX, y: minY, width, height };
       }
 
       // Build a fitted world-space viewport from the true animated bounds while
@@ -2389,8 +2423,11 @@ const pinchDistance = { value: null };
       // times after load and after every clip switch, so a bad framing heals
       // itself instead of leaving the user staring at a cropped animation.
       let healAttempts = 0;
+      let viewportManuallyAdjusted = false;
       function ensureVisibleContent() {
-        if (healAttempts >= 3) return;
+        // Once the user takes control, delayed self-healing must not reframe
+        // the scene underneath an intentional zoom or pan gesture.
+        if (viewportManuallyAdjusted || healAttempts >= 3) return;
         const p = player;
         const viewport = p?.currentViewport;
         if (!viewport || !Number.isFinite(viewport.width) || viewport.width <= 0) return;
@@ -2418,7 +2455,7 @@ const pinchDistance = { value: null };
         healAttempts++;
         refitToContent(p);
       }
-      function resetHealAttempts() { healAttempts = 0; }
+      function resetHealAttempts() { healAttempts = 0; viewportManuallyAdjusted = false; }
 
       // На медленной сети текстура едет секундами: канвас существует, но пуст, и
       // пользователь видит тёмный бокс вместо работы. Показываем выгрузку того же
@@ -2838,6 +2875,7 @@ const pinchDistance = { value: null };
             : event.deltaY;
         const normalizedDeltaY = Math.min(240, Math.max(-240, rawDeltaY));
         const factor = Math.exp(-normalizedDeltaY * (event.ctrlKey || event.metaKey ? 0.0035 : 0.0025));
+        viewportManuallyAdjusted = true;
         applyZoom(currentZoom.value * factor, zoomFocusAt(event.clientX, event.clientY));
       }, { passive: false });
 playerElement.addEventListener("touchstart", (event) => {
@@ -2864,6 +2902,7 @@ playerElement.addEventListener("touchstart", (event) => {
                  (firstTouch.clientY + secondTouch.clientY) / 2
                )
              : { x: 0.5, y: 0.5 };
+           viewportManuallyAdjusted = true;
            applyZoom(currentZoom.value * (nextDistance / Math.max(1, pinchDistance.value)), focus);
            pinchDistance.value = nextDistance;
          } else if (event.touches.length === 1 && touchPanPosition.value) {

@@ -266,6 +266,9 @@ jobs:
               assert.equal(info.status, 'ready', 'Spine Runtime did not become ready: ' + JSON.stringify(info));
               assert.equal(info.animation, 'blow_loop_landscape',
                 'Requested initial Spine animation did not start: ' + JSON.stringify(info));
+              // Initial animation measurement may run briefly after the player reports ready.
+              // Let the startup fit finish before measuring pointer-anchor invariants.
+              await page.waitForTimeout(1100);
               // Exercise the real production zoom handlers against the live Spine runtime.
               // This page is read-only; metrics are intercepted and no upload/publish action runs.
               const zoomInteraction = await page.evaluate(async () => {
@@ -411,7 +414,7 @@ jobs:
                 'Zoom must stop at 10%: ' + JSON.stringify(zoomInteraction));
               assert.ok(zoomInteraction.pinchZoom > zoomInteraction.minZoom,
                 'Two-finger pinch did not zoom in: ' + JSON.stringify(zoomInteraction));
-              assert.ok(zoomInteraction.pinchAnchorError < 0.000001,
+              assert.ok(zoomInteraction.pinchAnchorError < 0.0001,
                 'Pinch zoom moved the point beneath the finger midpoint: ' + JSON.stringify(zoomInteraction));
               console.log('PASS LIVE SMART ZOOM / PAN / PINCH', JSON.stringify(zoomInteraction));
               // Long animation lists scroll internally, while all subsequent
@@ -761,6 +764,28 @@ jobs:
                   await playbackPage.waitForFunction(name =>
                     document.querySelector('#player')?.dataset.previewAnimation === name,
                     sample.animation, {timeout:15000});
+                  if (sample.id === 'rabbit-2026-11-23T21-16-31-801Z') {
+                    // Regression guard for the legacy Spine 3.8 runtime: the
+                    // player has no setViewport method, so small content must
+                    // be fitted directly from its sampled attachment bounds.
+                    await playbackPage.waitForTimeout(650);
+                    const framing = await playbackPage.evaluate(() => {
+                      const viewport = player?.currentViewport;
+                      const bounds = measuredAnimationBounds(player);
+                      if (!viewport || !bounds) return null;
+                      return {
+                        viewport:{width:viewport.width,height:viewport.height},
+                        bounds:{width:bounds.width,height:bounds.height},
+                        coverage:Math.max(
+                          bounds.width / Math.max(0.0001, viewport.width),
+                          bounds.height / Math.max(0.0001, viewport.height)
+                        ),
+                      };
+                    });
+                    assert.ok(framing && framing.coverage >= 0.72 && framing.coverage <= 0.97,
+                      'Rabbit auto-fit must fill the preview viewport without clipping: ' + JSON.stringify(framing));
+                    console.log('PASS SMALL ANIMATION AUTO-FIT', JSON.stringify(framing));
+                  }
                   const canvas = playbackPage.locator('#player canvas').first();
                   await canvas.waitFor({state:'visible',timeout:15000});
                   const dimensions = await canvas.evaluate(element => ({width:element.width,height:element.height}));

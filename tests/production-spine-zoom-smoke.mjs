@@ -100,9 +100,11 @@ try {
       bubbles: true,
       cancelable: true,
     }));
-    await waitFrames();
+    // The handler updates currentViewport synchronously. Measure its anchor
+    // before Spine's next animation frame can auto-refit moving animation bounds.
     const afterWheel = readViewport();
     const firstWheelZoom = currentZoom.value;
+    await waitFrames();
     const anchorAfter = {
       x: afterWheel.x + afterWheel.width * focus.x,
       y: afterWheel.y + afterWheel.height * (1 - focus.y),
@@ -195,8 +197,9 @@ try {
     };
     dispatchTouches("touchstart", touchStart);
     dispatchTouches("touchmove", touchEnd);
-    await waitFrames();
+    // As with wheel zoom, sample the synchronous viewport update before drawFrame.
     const afterPinch = readViewport();
+    await waitFrames();
     const pinchAnchorAfter = {
       x: afterPinch.x + afterPinch.width * pinchFocus.x,
       y: afterPinch.y + afterPinch.height * (1 - pinchFocus.y),
