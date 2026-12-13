@@ -33,3 +33,15 @@ test('public Spine runtime accepts 25%–1000% zoom', () => {
   assert.ok(preview.includes('Math.min(10, Math.max(0.25, Number(nextZoom) || 1))'), 'runtime clamps to 25%–1000%');
   assert.ok(!preview.includes('Math.min(4, Math.max(0.25, Number(nextZoom)))'), 'runtime does not retain the 400% cap');
 });
+
+test('zoom safely falls back to 100% for non-finite values', () => {
+  assert.equal(clampSpineZoom(Number.NaN), 1);
+  assert.equal(clampSpineZoom(Number.POSITIVE_INFINITY), 1);
+  assert.equal(clampSpineZoom(Number.NEGATIVE_INFINITY), 1);
+});
+
+test('slider input remains bounded when values are outside its range', () => {
+  assert.equal(zoomFromSlider(-10), 0.25);
+  assert.equal(zoomFromSlider(110), 10);
+  assert.equal(zoomFromSlider(Number.NaN), 0.25);
+});
