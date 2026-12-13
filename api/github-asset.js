@@ -377,7 +377,7 @@ function setAssetResponseHeaders(request, response, { path, assetVersion, etag }
   return null;
 }
 
-const largeImageRedirectMinBytes = 4 * 1024 * 1024;
+const largeImageRedirectMinBytes = 3 * 1024 * 1024;
 
 function isImagePath(path) {
   return /\.(?:png|gif|jpe?g|webp)$/i.test(String(path || ''));
