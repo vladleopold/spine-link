@@ -22,6 +22,16 @@ test('entry asset URLs use a new cache epoch to invalidate stale CDN and service
   );
 });
 
+test('raw atlas texture SHA values also receive the current cache epoch', () => {
+  const url = appendAssetVersion(
+    'https://spine-link.vercel.app/assets/library_02/texture.png',
+    '6683ba0faaefb24b43a5b0b78351050fd95230dd',
+  );
+  const version = new URL(url).searchParams.get('v') || '';
+  assert.match(version, /^spine-assets-v2-/);
+  assert.match(version, /6683ba0faaefb24b43a5b0b78351050fd95230dd/);
+});
+
 test('asset URLs preserve existing version parameters and unrelated query parameters', () => {
   const version = assetVersionForEntry({ uploadedAt: '2026-12-13T03:00:00.000Z' });
 
