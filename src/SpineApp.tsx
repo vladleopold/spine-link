@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import "./styles.css";
-import { clampSpineZoom, sliderFromZoom, zoomFromSlider } from "../lib/spine-zoom.js";
+import { clampSpineZoom, sliderFromZoom, zoomFromSlider } from "../lib/spine-zoom.mjs";
 import { createPublicUploaderEvidence } from "../lib/source-proof-privacy.js";
 import { hasUsableGoogleSession } from "../lib/google-session.js";
 import {
