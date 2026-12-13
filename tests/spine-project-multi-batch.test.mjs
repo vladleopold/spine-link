@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   mergeSpineProjectSelection,
+  normalizeProjectPath,
   rememberProjectFilePath,
 } from '../src/spine-project-import.js';
 
@@ -27,7 +28,7 @@ test('stages a .spine source and accepts texture batches without committing earl
   ];
   const third = mergeSpineProjectSelection(second.projectFile, second.images, batchTwo);
   assert.equal(third.ready, true);
-  assert.deepEqual(third.images.map(item => item.webkitRelativePath || item.name), [
+  assert.deepEqual(third.images.map(item => normalizeProjectPath(item)), [
     'images/body.png', 'images/face/eyes.png', 'images/effects/fx.png',
   ]);
 });
