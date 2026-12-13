@@ -225,6 +225,10 @@ jobs:
               document.dispatchEvent(evt);
             });
             await staticPage.waitForURL(/restored=1/,{timeout:15000});
+            const restoredUpload=staticPage.locator('#spine-project-upload-button');
+            await restoredUpload.waitFor({state:'visible'});
+            assert.equal(handoffPaths.length,0,'static-page handoff must remain staged until explicit upload');
+            await restoredUpload.click();
             for(let retry=0;retry<60 && handoffPaths.length<3;retry++)
               await staticPage.waitForTimeout(250);
             assert.ok(handoffPaths.some(p=>p.endsWith('/hero.spine')),JSON.stringify(handoffPaths));
