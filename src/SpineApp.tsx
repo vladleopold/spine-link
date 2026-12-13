@@ -6250,6 +6250,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
                         value={sliderFromZoom(zoom)}
                         onChange={(event) => changeZoom(zoomFromSlider(Number(event.target.value)))}
                         aria-label="Preview zoom"
+                        aria-valuetext={`${Math.round(zoom * 100)}%`}
                       />
                       <button type="button" onClick={() => changeZoom(zoom * 1.12)} disabled={zoom >= 10} title="Zoom in">
                         <ZoomIn size={17} />
