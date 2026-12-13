@@ -155,10 +155,6 @@ try {
       (anchor(afterWheel).x - anchorBefore.x) / Math.max(0.0001, initial.viewport.width) * bounds.width,
       (anchor(afterWheel).y - anchorBefore.y) / Math.max(0.0001, initial.viewport.height) * bounds.height,
     );
-    const wheelAnchorErrorPixels = Math.hypot(
-      (anchor(afterWheel).x - anchorBefore.x) / Math.max(0.0001, initial.viewport.width) * bounds.width,
-      (anchor(afterWheel).y - anchorBefore.y) / Math.max(0.0001, initial.viewport.height) * bounds.height,
-    );
     await waitFrames();
 
     let maxSteps = 0;
