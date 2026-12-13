@@ -207,6 +207,11 @@ jobs:
                   }});
                   document.querySelector('#home-drop-zone').dispatchEvent(event);
                 });
+                const commitUpload = page.locator('#spine-project-upload-button');
+                await commitUpload.waitFor({ state: 'visible', timeout: 15000 });
+                assert.equal(stagePaths.length, 0,
+                  'Production must stage source and textures until explicit confirmation');
+                await commitUpload.click();
                 for (let retry = 0; retry < 48 && stagePaths.length < 2; retry++) {
                   await page.waitForTimeout(250);
                 }
