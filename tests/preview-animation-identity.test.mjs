@@ -462,3 +462,9 @@ test('production Chromium smoke exercises the exact Spine 4.1.11 binary skin-fal
   assert.match(browserWorkflow, /previewSkinFallback/);
   assert.match(browserWorkflow, /sample\.animation === '__SPINE_AUTO__'/);
 });
+
+
+test('production Chromium independently runs the blocked Spine 4.1.11 binary skin-fallback check', () => {
+  assert.ok(browserWorkflow.includes('Verify blocked Spine 4.1.11 binary skin fallback'));
+  assert.ok(browserWorkflow.includes('node tests/spine411-populated-skin-preview.e2e.mjs'));
+});
