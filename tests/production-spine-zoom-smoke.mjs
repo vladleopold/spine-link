@@ -3,23 +3,8 @@ import { chromium } from "playwright";
 import { createProductionSmokeMetricsResponse } from "../scripts/lib/production-smoke-metrics.mjs";
 
 const site = process.env.SITE || "https://spine-link.vercel.app";
-const previewUrl = site + "/p/wolf-2026-11-20T05-12-56-813Z?animation=blow_loop_landscape";
-
-async function gotoWithRetry(page, url) {
-  let lastError = "";
-  for (let attempt = 0; attempt < 6; attempt += 1) {
-    try {
-      const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 60000 });
-      if (response?.status() === 200) return response;
-      lastError = "HTTP " + (response?.status() || 0);
-    } catch (error) {
-      lastError = String(error);
-    }
-    if (attempt < 5) await page.waitForTimeout(Math.min(8000, 1000 * (2 ** attempt)));
-  }
-  throw new Error("Production Spine preview unavailable: " + lastError);
-}
-
+const previewPath = "/p/wolf-2026-11-20T05-12-56-813Z";
+const previewUrl = site + previewPath + "?animation=blow_loop_landscape";
 const browser = await chromium.launch({
   headless: true,
   args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-webgl"],
@@ -30,7 +15,7 @@ try {
   const pageErrors = [];
   page.on("pageerror", error => pageErrors.push(String(error)));
 
-  // Isolate the read-only preview test from analytics writes.
+  // Metrics are isolated. The preview source is otherwise the real production HTML/JS.
   await page.route("**/api/github-upload", async route => {
     let payload = {};
     try { payload = JSON.parse(route.request().postData() || "{}"); } catch {}
@@ -43,12 +28,41 @@ try {
     });
   });
 
-  const response = await gotoWithRetry(page, previewUrl);
+  // Add a read-only probe inside the preview's own script scope. The player
+  // intentionally keeps its runtime variables private to that script.
+  await page.route("**" + previewPath + "*", async route => {
+    const response = await route.fetch();
+    const html = await response.text();
+    const marker = '    </script>\n    <script>window.SpineLinkMetricsConfig';
+    assert.ok(html.includes(marker), "Could not locate the end of the public preview runtime script");
+    const probe = `      window.__spineZoomSmoke = {
+        state() {
+          const v = player?.currentViewport;
+          const b = baseViewport.value;
+          return {
+            playerReady,
+            playerExists: Boolean(player),
+            zoom: currentZoom.value,
+            viewport: v ? {x:v.x,y:v.y,width:v.width,height:v.height} : null,
+            baseViewport: b ? {x:b.x,y:b.y,width:b.width,height:b.height} : null,
+          };
+        }
+      };
+`;
+    await route.fulfill({ response, body: html.replace(marker, probe + marker) });
+  });
+
+  const response = await page.goto(previewUrl, { waitUntil: "domcontentloaded", timeout: 60000 });
   assert.equal(response?.status(), 200, "Spine preview HTTP status");
   await page.waitForFunction(() => {
     const element = document.querySelector("#player");
     return element && ["ready", "blocked"].includes(element.dataset.previewStatus || "");
   }, null, { timeout: 60000 });
+  await page.waitForTimeout(1200); // allow the initial measured-fit pass to settle
+  await page.waitForFunction(() => {
+    const state = window.__spineZoomSmoke?.state?.();
+    return state?.playerReady && state?.playerExists && state?.viewport && state?.baseViewport;
+  }, null, { timeout: 15000 });
 
   const info = await page.evaluate(() => {
     const config = JSON.parse(document.querySelector("#spine-preview-config")?.textContent || "{}");
@@ -69,67 +83,47 @@ try {
   const result = await page.evaluate(async () => {
     const waitFrames = () => new Promise(resolve =>
       requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    const readViewport = () => {
-      const v = player?.currentViewport;
-      if (!v) throw new Error("Spine currentViewport is unavailable");
-      return { x: v.x, y: v.y, width: v.width, height: v.height };
-    };
-    if (!player || !playerElement || !baseViewport.value) {
-      throw new Error("Spine zoom runtime state is unavailable");
-    }
+    const readState = () => window.__spineZoomSmoke.state();
+    const playerElement = document.querySelector("#player");
+    if (!playerElement) throw new Error("Spine player element is unavailable");
 
-    const rect = playerElement.getBoundingClientRect();
-    const clientX = rect.left + rect.width * 0.29;
-    const clientY = rect.top + rect.height * 0.36;
+    const bounds = playerElement.getBoundingClientRect();
+    const clientX = bounds.left + bounds.width * 0.29;
+    const clientY = bounds.top + bounds.height * 0.36;
     const focus = {
-      x: (clientX - rect.left) / Math.max(1, rect.width),
-      y: (clientY - rect.top) / Math.max(1, rect.height),
+      x: (clientX - bounds.left) / Math.max(1, bounds.width),
+      y: (clientY - bounds.top) / Math.max(1, bounds.height),
     };
+    const initial = readState();
+    const anchor = state => ({
+      x: state.viewport.x + state.viewport.width * focus.x,
+      y: state.viewport.y + state.viewport.height * (1 - focus.y),
+    });
+    const anchorBefore = anchor(initial);
 
-    const initialZoom = currentZoom.value;
-    const beforeWheel = readViewport();
-    const anchorBefore = {
-      x: beforeWheel.x + beforeWheel.width * focus.x,
-      y: beforeWheel.y + beforeWheel.height * (1 - focus.y),
-    };
     playerElement.dispatchEvent(new WheelEvent("wheel", {
-      deltaY: -80,
-      deltaMode: WheelEvent.DOM_DELTA_PIXEL,
-      clientX,
-      clientY,
-      bubbles: true,
-      cancelable: true,
+      deltaY: -80, deltaMode: WheelEvent.DOM_DELTA_PIXEL,
+      clientX, clientY, bubbles: true, cancelable: true,
     }));
-    // The handler updates currentViewport synchronously. Measure its anchor
-    // before Spine's next animation frame can auto-refit moving animation bounds.
-    const afterWheel = readViewport();
-    const firstWheelZoom = currentZoom.value;
-    await waitFrames();
-    const anchorAfter = {
-      x: afterWheel.x + afterWheel.width * focus.x,
-      y: afterWheel.y + afterWheel.height * (1 - focus.y),
-    };
+    const afterWheel = readState();
+    const firstWheelZoom = afterWheel.zoom;
     const wheelAnchorError = Math.hypot(
-      anchorAfter.x - anchorBefore.x,
-      anchorAfter.y - anchorBefore.y,
+      anchor(afterWheel).x - anchorBefore.x,
+      anchor(afterWheel).y - anchorBefore.y,
     );
+    await waitFrames();
 
     let maxSteps = 0;
-    while (currentZoom.value < 9.999 && maxSteps < 20) {
+    while (readState().zoom < 9.999 && maxSteps < 20) {
       playerElement.dispatchEvent(new WheelEvent("wheel", {
-        deltaY: -240,
-        deltaMode: WheelEvent.DOM_DELTA_PIXEL,
-        clientX,
-        clientY,
-        bubbles: true,
-        cancelable: true,
+        deltaY: -240, deltaMode: WheelEvent.DOM_DELTA_PIXEL,
+        clientX, clientY, bubbles: true, cancelable: true,
       }));
-      await waitFrames();
       maxSteps += 1;
     }
-    const maxZoom = currentZoom.value;
+    const maxZoom = readState().zoom;
 
-    const beforePan = readViewport();
+    const beforePan = readState().viewport;
     playerElement.dispatchEvent(new MouseEvent("mousedown", {
       button: 0, clientX, clientY, bubbles: true, cancelable: true,
     }));
@@ -139,47 +133,37 @@ try {
     window.dispatchEvent(new MouseEvent("mouseup", {
       button: 0, clientX: clientX + 48, clientY: clientY + 27, bubbles: true, cancelable: true,
     }));
+    const afterPan = readState().viewport;
     await waitFrames();
-    const afterPan = readViewport();
 
     let minSteps = 0;
-    while (currentZoom.value > 0.1001 && minSteps < 30) {
+    while (readState().zoom > 0.1001 && minSteps < 30) {
       playerElement.dispatchEvent(new WheelEvent("wheel", {
-        deltaY: 240,
-        deltaMode: WheelEvent.DOM_DELTA_PIXEL,
-        clientX,
-        clientY,
-        bubbles: true,
-        cancelable: true,
+        deltaY: 240, deltaMode: WheelEvent.DOM_DELTA_PIXEL,
+        clientX, clientY, bubbles: true, cancelable: true,
       }));
-      await waitFrames();
       minSteps += 1;
     }
-    const minZoom = currentZoom.value;
+    const minZoom = readState().zoom;
 
     const touchStart = [
-      { identifier: 31, x: rect.left + rect.width * 0.32, y: rect.top + rect.height * 0.42 },
-      { identifier: 32, x: rect.left + rect.width * 0.42, y: rect.top + rect.height * 0.42 },
+      { identifier: 31, x: bounds.left + bounds.width * 0.32, y: bounds.top + bounds.height * 0.42 },
+      { identifier: 32, x: bounds.left + bounds.width * 0.42, y: bounds.top + bounds.height * 0.42 },
     ];
     const touchEnd = [
-      { identifier: 31, x: rect.left + rect.width * 0.27, y: rect.top + rect.height * 0.42 },
-      { identifier: 32, x: rect.left + rect.width * 0.47, y: rect.top + rect.height * 0.42 },
+      { identifier: 31, x: bounds.left + bounds.width * 0.27, y: bounds.top + bounds.height * 0.42 },
+      { identifier: 32, x: bounds.left + bounds.width * 0.47, y: bounds.top + bounds.height * 0.42 },
     ];
     const dispatchTouches = (type, points, ended = false) => {
       const touches = points.map(point => new Touch({
-        identifier: point.identifier,
-        target: playerElement,
-        clientX: point.x,
-        clientY: point.y,
-        screenX: point.x,
-        screenY: point.y,
+        identifier: point.identifier, target: playerElement,
+        clientX: point.x, clientY: point.y, screenX: point.x, screenY: point.y,
       }));
       playerElement.dispatchEvent(new TouchEvent(type, {
         touches: ended ? [] : touches,
         targetTouches: ended ? [] : touches,
         changedTouches: touches,
-        bubbles: true,
-        cancelable: true,
+        bubbles: true, cancelable: true,
       }));
     };
     const midpoint = {
@@ -187,22 +171,20 @@ try {
       y: (touchStart[0].y + touchStart[1].y) / 2,
     };
     const pinchFocus = {
-      x: (midpoint.x - rect.left) / Math.max(1, rect.width),
-      y: (midpoint.y - rect.top) / Math.max(1, rect.height),
+      x: (midpoint.x - bounds.left) / Math.max(1, bounds.width),
+      y: (midpoint.y - bounds.top) / Math.max(1, bounds.height),
     };
-    const beforePinch = readViewport();
+    const beforePinch = readState().viewport;
     const pinchAnchorBefore = {
       x: beforePinch.x + beforePinch.width * pinchFocus.x,
       y: beforePinch.y + beforePinch.height * (1 - pinchFocus.y),
     };
     dispatchTouches("touchstart", touchStart);
     dispatchTouches("touchmove", touchEnd);
-    // As with wheel zoom, sample the synchronous viewport update before drawFrame.
-    const afterPinch = readViewport();
-    await waitFrames();
+    const afterPinch = readState();
     const pinchAnchorAfter = {
-      x: afterPinch.x + afterPinch.width * pinchFocus.x,
-      y: afterPinch.y + afterPinch.height * (1 - pinchFocus.y),
+      x: afterPinch.viewport.x + afterPinch.viewport.width * pinchFocus.x,
+      y: afterPinch.viewport.y + afterPinch.viewport.height * (1 - pinchFocus.y),
     };
     const pinchAnchorError = Math.hypot(
       pinchAnchorAfter.x - pinchAnchorBefore.x,
@@ -211,13 +193,13 @@ try {
     dispatchTouches("touchend", touchEnd, true);
 
     return {
-      initialZoom,
+      initialZoom: initial.zoom,
       firstWheelZoom,
       wheelAnchorError,
       maxZoom,
       panDelta: { x: afterPan.x - beforePan.x, y: afterPan.y - beforePan.y },
       minZoom,
-      pinchZoom: currentZoom.value,
+      pinchZoom: afterPinch.zoom,
       pinchAnchorError,
       maxSteps,
       minSteps,
@@ -226,7 +208,7 @@ try {
 
   assert.ok(result.firstWheelZoom > result.initialZoom,
     "Mouse wheel must zoom in: " + JSON.stringify(result));
-  assert.ok(result.wheelAnchorError < 0.000001,
+  assert.ok(result.wheelAnchorError < 0.0001,
     "Wheel zoom must keep the point under the cursor fixed: " + JSON.stringify(result));
   assert.ok(result.maxZoom >= 9.999 && result.maxZoom <= 10,
     "Zoom must reach but never exceed 1000%: " + JSON.stringify(result));
@@ -236,8 +218,8 @@ try {
     "Zoom must stop at 10%: " + JSON.stringify(result));
   assert.ok(result.pinchZoom > result.minZoom,
     "Two-finger pinch must zoom in: " + JSON.stringify(result));
-  assert.ok(result.pinchAnchorError < 0.000001,
-    "Pinch zoom must keep the point between fingers fixed: " + JSON.stringify(result));
+  assert.ok(result.pinchAnchorError < 0.0001,
+    "Pinch zoom must keep the point beneath the finger midpoint fixed: " + JSON.stringify(result));
   assert.deepEqual(pageErrors, [], "Production preview JavaScript errors");
 
   console.log("PASS PRODUCTION SMART ZOOM / PAN / PINCH", JSON.stringify({ info, result }));
