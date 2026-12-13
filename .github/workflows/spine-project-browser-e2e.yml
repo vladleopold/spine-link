@@ -9,6 +9,7 @@ on:
       - 'src/spine-project-import.css'
       - 'src/styles.css'
       - 'tests/spine-project-import.test.mjs'
+      - 'tests/spine-project-multi-batch.test.mjs'
       - '.github/workflows/spine-project-browser-e2e.yml'
   push:
     branches: [main]
@@ -20,6 +21,7 @@ on:
       - 'src/spine-project-import.css'
       - 'src/styles.css'
       - 'tests/spine-project-import.test.mjs'
+      - 'tests/spine-project-multi-batch.test.mjs'
       - '.github/workflows/spine-project-browser-e2e.yml'
   workflow_dispatch:
 permissions:
