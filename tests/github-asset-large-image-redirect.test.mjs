@@ -13,7 +13,7 @@ function response() {
   };
 }
 
-test('large Spine texture images redirect to the immutable public GitHub raw asset before Vercel buffers them', async () => {
+test('large Spine texture images redirect to the exact version-keyed public GitHub raw asset before Vercel buffers them', async () => {
   const originalFetch = globalThis.fetch;
   const assetPath = 'library_03/Spine-animation-2026-12-01T23-57-12-307Z/youbeier_1.png';
   const rawUrl = 'https://raw.githubusercontent.com/vladleopold/spine/main/' + assetPath;
@@ -43,7 +43,7 @@ test('large Spine texture images redirect to the immutable public GitHub raw ass
     }, res);
 
     assert.equal(res.code, 302, 'large texture must bypass the Vercel function response body');
-    assert.equal(res.headers.location, rawUrl, 'redirect must target the exact matching GitHub raw asset');
+    assert.equal(res.headers.location, rawUrl + '?v=large-texture-regression-v1', 'redirect must target the exact matching, cache-versioned GitHub raw asset');
     assert.equal(res.headers['x-spine-link-asset-delivery'], 'raw-github-redirect');
     assert.equal(res.headers['content-type'], 'image/png');
     assert.equal(res.body, null, 'the function must not buffer or return the large image bytes');
