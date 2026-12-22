@@ -97,6 +97,69 @@ try {
             min:at(0), median:at(0.5), p90:at(0.9), p95:at(0.95), max:at(1),
             largestFrames:sorted.slice(-5).reverse(),
           };
+        },
+        slotBounds() {
+          const p = player;
+          const skeleton = p?.skeleton;
+          if (!skeleton?.slots?.length) return { error: 'missing-runtime-slots' };
+          const original = skeleton.slots.map(slot => slot.attachment);
+          const rows = [];
+          const scratch = [0, 0];
+          const makeVector = () => {
+            const ns = window.spine || {};
+            const vector = ns.Vector2 ? new ns.Vector2() : { x: 0, y: 0 };
+            if (typeof vector.set !== 'function') vector.set = function (x, y) { this.x = x; this.y = y; };
+            return vector;
+          };
+          for (let i = 0; i < skeleton.slots.length; i++) {
+            const attachment = original[i];
+            if (!attachment) continue;
+            for (let j = 0; j < skeleton.slots.length; j++) skeleton.slots[j].attachment = j === i ? attachment : null;
+            try {
+              const offset = makeVector(), size = makeVector();
+              skeleton.getBounds(offset, size, scratch);
+              if ([offset.x, offset.y, size.x, size.y].every(Number.isFinite) && size.x > 0 && size.y > 0) {
+                const slot = skeleton.slots[i];
+                rows.push({
+                  slot: slot.data?.name || '',
+                  attachment: attachment.name || '',
+                  type: attachment.constructor?.name || '',
+                  bone: slot.bone?.data?.name || '',
+                  x: offset.x, y: offset.y, width: size.x, height: size.y,
+                  area: size.x * size.y,
+                  alpha: Number(slot.color?.a ?? 1),
+                  boneScaleX: Number(slot.bone?.worldScaleX ?? slot.bone?.scaleX ?? 1),
+                  boneScaleY: Number(slot.bone?.worldScaleY ?? slot.bone?.scaleY ?? 1),
+                });
+              }
+            } catch (error) {}
+          }
+          for (let i = 0; i < skeleton.slots.length; i++) skeleton.slots[i].attachment = original[i];
+          try {
+            p.animationState?.apply?.(skeleton);
+            skeleton.updateWorldTransform();
+          } catch (error) {}
+          const byArea = [...rows].sort((a, b) => b.area - a.area);
+          const byCenter = [...rows].sort((a, b) =>
+            Math.hypot(b.x + b.width / 2, b.y + b.height / 2) -
+            Math.hypot(a.x + a.width / 2, a.y + a.height / 2)
+          );
+          const root = skeleton.bones?.[0];
+          const minX = rows.length ? Math.min(...rows.map(row => row.x)) : null;
+          const minY = rows.length ? Math.min(...rows.map(row => row.y)) : null;
+          const maxX = rows.length ? Math.max(...rows.map(row => row.x + row.width)) : null;
+          const maxY = rows.length ? Math.max(...rows.map(row => row.y + row.height)) : null;
+          return {
+            skeletonScale: { x:skeleton.scaleX, y:skeleton.scaleY, xPos:skeleton.x, yPos:skeleton.y },
+            rootBone: root ? {
+              name:root.data?.name || '', x:root.x, y:root.y, worldX:root.worldX, worldY:root.worldY,
+              scaleX:root.scaleX, scaleY:root.scaleY, worldScaleX:root.worldScaleX, worldScaleY:root.worldScaleY
+            } : null,
+            attachedSlotCount: rows.length,
+            union: rows.length ? {x:minX,y:minY,width:maxX-minX,height:maxY-minY} : null,
+            largestAttachments: byArea.slice(0, 12),
+            farthestAttachments: byCenter.slice(0, 12),
+          };
         }
       };
 `;
@@ -171,6 +234,8 @@ try {
   if (expectsAutoSkin) {
     const distribution = await page.evaluate(() => window.__spineZoomSmoke.frameBounds());
     console.log("PRODUCTION_ZOOM_FRAME_BOUNDS", JSON.stringify(distribution));
+    const slots = await page.evaluate(() => window.__spineZoomSmoke.slotBounds());
+    console.log("PRODUCTION_ZOOM_SLOT_BOUNDS", JSON.stringify(slots));
   }
 
   const result = await page.evaluate(async () => {
