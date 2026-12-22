@@ -12,6 +12,7 @@ import { chooseSourceSkeleton } from './source-skeleton-choice.mjs';
 import { chooseAtlasForSkeleton } from './atlas-pages.mjs';
 import { atlasUsesPremultipliedAlpha } from './lib/atlas-pma.js';
 import { extractAtlasEffectRegions } from './lib/atlas-effect-regions.js';
+import { transparentizeAtlasEffectPixels } from './lib/atlas-effect-pixels.js';
 
 const args = {
   uploadId: '',
@@ -682,6 +683,7 @@ html, body { width: 100%; height: 100%; background: #050607; overflow: hidden; }
   var textureNames = ${JSON.stringify(textureFiles)};
   var pmaRegionsByTexture = ${JSON.stringify(pmaRegionsByTexture)};
   var pmaEnabled = ${premultipliedAlpha};
+  var transparentizeAtlasEffectPixels = (${transparentizeAtlasEffectPixels.toString()});
 
   // Match SpineApp's PMA preparation exactly: only atlas regions named as
   // glow/swish effects are processed, and only RGB values at or below 48 are
@@ -709,30 +711,12 @@ html, body { width: 100%; height: 100%; background: #050607; overflow: hidden; }
 
       context.drawImage(image, 0, 0);
       var imageData = context.getImageData(0, 0, canvas.width, canvas.height);
-      var data = imageData.data;
-      var changedPixels = 0;
-
-      for (var r = 0; r < regions.length; r += 1) {
-        var region = regions[r];
-        var startX = Math.max(0, region.x);
-        var startY = Math.max(0, region.y);
-        var endX = Math.min(canvas.width, region.x + region.width);
-        var endY = Math.min(canvas.height, region.y + region.height);
-
-        for (var y = startY; y < endY; y += 1) {
-          for (var x = startX; x < endX; x += 1) {
-            var pixel = (y * canvas.width + x) * 4;
-            var brightness = Math.max(data[pixel], data[pixel + 1], data[pixel + 2]);
-            if (brightness > 48) continue;
-            data[pixel] = 0;
-            data[pixel + 1] = 0;
-            data[pixel + 2] = 0;
-            data[pixel + 3] = 0;
-            changedPixels += 1;
-          }
-        }
-      }
-
+      var changedPixels = transparentizeAtlasEffectPixels(
+        imageData.data,
+        canvas.width,
+        canvas.height,
+        regions,
+      );
       if (changedPixels === 0) return url;
       context.putImageData(imageData, 0, 0);
       return canvas.toDataURL('image/png');
