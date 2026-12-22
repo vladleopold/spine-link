@@ -10,6 +10,7 @@ import { choosePreviewAnimation } from './preview-animation-choice.mjs';
 import { chooseSourceSet } from './lib/source-set-choice.mjs';
 import { chooseSourceSkeleton } from './source-skeleton-choice.mjs';
 import { chooseAtlasForSkeleton } from './atlas-pages.mjs';
+import { atlasUsesPremultipliedAlpha } from './lib/atlas-pma.js';
 
 const args = {
   uploadId: '',
@@ -125,10 +126,6 @@ try {
   process.exit(1);
 }
 const atlasFile = chooseAtlasForSkeleton(skeletonFile, setFiles);
-function atlasUsesPremultipliedAlpha(text) {
-  const match = String(text).match(/^\\s*pma\\s*:\\s*(true|false)\\s*$/im);
-  return match ? match[1].toLowerCase() === 'true' : false;
-}
 const textureFiles = setFiles.filter(f => /\.(png|jpg|jpeg|webp)$/i.test(f));
 
 if (!skeletonFile || !atlasFile || textureFiles.length === 0) {
