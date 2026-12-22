@@ -22,7 +22,7 @@ test('failed portfolio edit loads release the one-shot guard and expose a retry 
   const finallyStart = source.indexOf('} finally {', catchStart);
   const catchBlock = source.slice(catchStart, finallyStart);
   assert.notEqual(catchStart, -1, 'edit loader error handler exists');
-  assert.match(catchBlock, /editEntryLoadedRef\\.current = false;/, 'failed loads must allow a retry');
+  assert.match(catchBlock, /editEntryLoadedRef\.current = false;/, 'failed loads must allow a retry');
   assert.match(source, /Retry loading editable preview/, 'edit error state must expose a retry control');
   assert.match(source, /editLoadAttempt/, 'retry must trigger the loader effect again');
 });
