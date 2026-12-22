@@ -278,7 +278,7 @@ test('binary and Unity-wrapped skeletons use the matching JSON or binary runtime
 
 test('automatic animation sentinel resolves to a real runtime track after load', () => {
   const success = section(preview, 'success: (loadedPlayer) =>', 'error: (_player, reason)');
-  assert.match(success, /queryValue\("animation"\) === "__SPINE_AUTO__"/);
+  assert.match(success, /isAutomaticAnimationRequest\(queryValue\("animation"\)\)/);
   assert.match(success, /activeAnimation\.name = choosePreviewAnimation\(names, "__SPINE_AUTO__", activeSet\.value\?\.animation \|\| ""\)/);
 });
 
