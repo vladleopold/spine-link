@@ -3,6 +3,7 @@ import { cacheProfiles, setCacheHeaders, setNoStoreHeaders } from '../lib/cache-
 import { appendAssetVersion, assetVersionForEntry } from '../lib/asset-version.js';
 import { cachedGithubText } from '../lib/github-content-cache.js';
 import { libraryCollectionFromPreviewPath } from '../lib/github-metrics-collections.js';
+import { isPublicLibraryCardEligible } from '../lib/library-entry-visibility.js';
 
 const defaultOwner = 'vladleopold';
 const defaultRepo = 'spine';
@@ -1010,7 +1011,10 @@ export default async function handler(request, response) {
     const entries = isArchivePage
       ? allEntries
       : (Array.isArray(allEntries)
-          ? allEntries.filter((entry) => String(entry?.publicOwnerId || '') === publicOwnerId)
+          ? allEntries.filter((entry) =>
+              String(entry?.publicOwnerId || '') === publicOwnerId &&
+              isPublicLibraryCardEligible(entry)
+            )
           : []);
     // Never show somebody else's works when an owner's portfolio is empty.
     const entriesWithFallback = entries;
