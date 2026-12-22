@@ -245,7 +245,7 @@ try {
       excludedCount: fitState.fitExcludedCount,
       stats: fitState.fitOutlierStats,
     }));
-    if (projectId === "Spine-animation-2026-11-18T16-53-44-355Z") {
+    if ((process.env.PREVIEW_PATH || "").includes("Spine-animation-2026-11-18T16-53-44-355Z")) {
       assert.ok(fitState.fitExcludedSlots.some(name => name.startsWith("ID2_BG_front")),
         "the oversized ID2_BG_front mesh must be excluded from viewport fitting: " + JSON.stringify(fitState));
     }
