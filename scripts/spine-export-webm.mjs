@@ -11,6 +11,7 @@ import { chooseSourceSet } from './lib/source-set-choice.mjs';
 import { chooseSourceSkeleton } from './source-skeleton-choice.mjs';
 import { chooseAtlasForSkeleton } from './atlas-pages.mjs';
 import { atlasUsesPremultipliedAlpha } from './lib/atlas-pma.js';
+import { extractAtlasEffectRegions } from './lib/atlas-effect-regions.js';
 
 const args = {
   uploadId: '',
@@ -631,6 +632,12 @@ const atlasLocalPath = path.join(firstSet.path, atlasFile);
 let atlasContent = fs.readFileSync(atlasLocalPath, 'utf8');
 const premultipliedAlpha = atlasUsesPremultipliedAlpha(atlasContent);
 atlasContent = atlasContent.replace(/^\.\.[\/\\]textures[\/\\]/gm, '');
+const pmaRegionsByTexture = Object.fromEntries(
+  textureFiles.map((textureFile) => [
+    textureFile,
+    extractAtlasEffectRegions(atlasContent, textureFile),
+  ]),
+);
 
 const isDefault = args.animation && args.defaultAnimation && args.animation === args.defaultAnimation;
 
@@ -671,6 +678,67 @@ html, body { width: 100%; height: 100%; background: #050607; overflow: hidden; }
   window.__ready = false;
 
   var player;
+  var textureInputs = ${JSON.stringify(textureRawUrls)};
+  var textureNames = ${JSON.stringify(textureFiles)};
+  var pmaRegionsByTexture = ${JSON.stringify(pmaRegionsByTexture)};
+  var pmaEnabled = ${premultipliedAlpha};
+
+  // Match SpineApp's PMA preparation exactly: only atlas regions named as
+  // glow/swish effects are processed, and only RGB values at or below 48 are
+  // cleared. Non-PMA textures and pages without effect regions stay untouched.
+  async function preparePmaTextures() {
+    if (!pmaEnabled) return textureInputs;
+    return Promise.all(textureInputs.map(async function (url, index) {
+      var textureName = textureNames[index] || '';
+      var regions = pmaRegionsByTexture[textureName] || [];
+      if (!regions.length) return url;
+
+      var image = new Image();
+      image.crossOrigin = 'anonymous';
+      image.src = url;
+      await new Promise(function (resolve, reject) {
+        image.onload = resolve;
+        image.onerror = reject;
+      });
+
+      var canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth || image.width;
+      canvas.height = image.naturalHeight || image.height;
+      var context = canvas.getContext('2d', { willReadFrequently: true });
+      if (!context || canvas.width === 0 || canvas.height === 0) return url;
+
+      context.drawImage(image, 0, 0);
+      var imageData = context.getImageData(0, 0, canvas.width, canvas.height);
+      var data = imageData.data;
+      var changedPixels = 0;
+
+      for (var r = 0; r < regions.length; r += 1) {
+        var region = regions[r];
+        var startX = Math.max(0, region.x);
+        var startY = Math.max(0, region.y);
+        var endX = Math.min(canvas.width, region.x + region.width);
+        var endY = Math.min(canvas.height, region.y + region.height);
+
+        for (var y = startY; y < endY; y += 1) {
+          for (var x = startX; x < endX; x += 1) {
+            var pixel = (y * canvas.width + x) * 4;
+            var brightness = Math.max(data[pixel], data[pixel + 1], data[pixel + 2]);
+            if (brightness > 48) continue;
+            data[pixel] = 0;
+            data[pixel + 1] = 0;
+            data[pixel + 2] = 0;
+            data[pixel + 3] = 0;
+            changedPixels += 1;
+          }
+        }
+      }
+
+      if (changedPixels === 0) return url;
+      context.putImageData(imageData, 0, 0);
+      return canvas.toDataURL('image/png');
+    }));
+  }
+
   // Peak brightness of the currently rendered frame (center sample).
   // Used by the exporter to detect "rendered nothing but background" and
   // fall back to another skin. Requires preserveDrawingBuffer (set below).
@@ -697,7 +765,7 @@ html, body { width: 100%; height: 100%; background: #050607; overflow: hidden; }
   var config = {
     ${isLegacy ? (skeletonKey === 'skelUrl' ? `skelUrl: '${skeletonRawUrl}'` : `jsonUrl: '${skeletonRawUrl}'`) : (skeletonKey === 'skelUrl' ? `skelUrl: '${skeletonRawUrl}'` : `skeleton: '${skeletonRawUrl}'`)},
     ${isLegacy ? `atlasUrl: '${atlasRawUrl}'` : `atlas: '${atlasRawUrl}'`},
-    textures: ${JSON.stringify(textureRawUrls)},
+    textures: [],
     animation: '${captureAnimation}',
     showLoading: false,
     premultipliedAlpha: ${premultipliedAlpha},
@@ -779,15 +847,20 @@ html, body { width: 100%; height: 100%; background: #050607; overflow: hidden; }
 
 
 
-  try {
-    if (typeof spine.SpinePlayer === 'function') {
-      new spine.SpinePlayer('player', config);
-    } else {
-      window.__captureError = 'spine.SpinePlayer is not a function';
+  preparePmaTextures().then(function (preparedTextures) {
+    config.textures = preparedTextures;
+    try {
+      if (typeof spine.SpinePlayer === 'function') {
+        new spine.SpinePlayer('player', config);
+      } else {
+        window.__captureError = 'spine.SpinePlayer is not a function';
+      }
+    } catch (e) {
+      window.__captureError = 'Player creation failed: ' + (e.message || e);
     }
-  } catch (e) {
-    window.__captureError = 'Player creation failed: ' + (e.message || e);
-  }
+  }).catch(function (error) {
+    window.__captureError = 'PMA texture preparation failed: ' + (error.message || error);
+  });
 })();
 </script>
 </body>
@@ -849,6 +922,7 @@ try {
     await page.route(texUrl, async route => {
       await route.fulfill({
         status: 200,
+        headers: { 'access-control-allow-origin': '*' },
         contentType: texContentType,
         body: fs.readFileSync(texPath),
       });
