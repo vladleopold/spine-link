@@ -16,3 +16,13 @@ test('portfolio edit loader waits for Google or anonymous auth before consuming 
   assert.notEqual(consumedGuard, -1, 'one-shot guard exists');
   assert.ok(authGuard < consumedGuard, 'auth must be ready before one-shot guard is consumed');
 });
+
+test('failed portfolio edit loads release the one-shot guard and expose a retry action', () => {
+  const catchStart = source.indexOf('} catch (nextError) {', effectStart);
+  const finallyStart = source.indexOf('} finally {', catchStart);
+  const catchBlock = source.slice(catchStart, finallyStart);
+  assert.notEqual(catchStart, -1, 'edit loader error handler exists');
+  assert.match(catchBlock, /editEntryLoadedRef\\.current = false;/, 'failed loads must allow a retry');
+  assert.match(source, /Retry loading editable preview/, 'edit error state must expose a retry control');
+  assert.match(source, /editLoadAttempt/, 'retry must trigger the loader effect again');
+});
