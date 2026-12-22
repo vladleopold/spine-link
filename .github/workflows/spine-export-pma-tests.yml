@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - "scripts/spine-export-webm.mjs"
+      - "lib/atlas-pma.js"
+      - "tests/spine-export-missing-atlas-guard.test.mjs"
       - "tests/spine-export-pma-blending.test.mjs"
       - "package.json"
       - "package-lock.json"
@@ -13,6 +15,8 @@ on:
       - main
     paths:
       - "scripts/spine-export-webm.mjs"
+      - "lib/atlas-pma.js"
+      - "tests/spine-export-missing-atlas-guard.test.mjs"
       - "tests/spine-export-pma-blending.test.mjs"
       - "package.json"
       - "package-lock.json"
@@ -32,4 +36,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm test
+      - run: node --check scripts/spine-export-webm.mjs
+      - run: node --test tests/spine-export-missing-atlas-guard.test.mjs tests/spine-export-pma-blending.test.mjs
+      - run: npm run build
