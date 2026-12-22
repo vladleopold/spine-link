@@ -2421,8 +2421,10 @@ const pinchDistance = { value: null };
         const outlierDetection = getMeasuredBoundsOutlierSlots(p);
         const excludedIndices = new Set(outlierDetection.excludedIndices || []);
         const ns = window.spine || {};
-        const blend = ns.MixBlend?.setup ?? 0;
-        const direction = ns.MixDirection?.mixIn ?? 0;
+        const MixBlend = ns.MixBlend || {};
+        const MixDirection = ns.MixDirection || {};
+        const blend = MixBlend.setup ?? 0;
+        const direction = MixDirection.mixIn ?? 0;
         const makeVector = () => {
           const vector = ns.Vector2 ? new ns.Vector2() : { x: 0, y: 0 };
           if (typeof vector.set !== "function") vector.set = function (x, y) { this.x = x; this.y = y; };
