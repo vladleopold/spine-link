@@ -125,22 +125,24 @@ try {
   process.exit(1);
 }
 const atlasFile = chooseAtlasForSkeleton(skeletonFile, setFiles);
-const atlasLocalPath = path.join(firstSet.path, atlasFile);
-let atlasContent = fs.readFileSync(atlasLocalPath, 'utf8');
 function atlasUsesPremultipliedAlpha(text) {
   const match = String(text).match(/^\s*pma\s*:\s*(true|false)\s*$/im);
   return match ? match[1].toLowerCase() === 'true' : false;
 }
-// Match the interactive Spine player: PMA is a property of the atlas page,
-// not a renderer-wide guess. The Spine runtime uses this flag for blend math
-// and WebGL's canvas alpha contract.
-const premultipliedAlpha = atlasUsesPremultipliedAlpha(atlasContent);
 const textureFiles = setFiles.filter(f => /\.(png|jpg|jpeg|webp)$/i.test(f));
 
 if (!skeletonFile || !atlasFile || textureFiles.length === 0) {
   console.error('SOURCE_SKELETON_ATLAS_OR_TEXTURE_MISSING');
   process.exit(1);
 }
+
+// Read atlas metadata only after validating the selected source files.
+const atlasLocalPath = path.join(firstSet.path, atlasFile);
+let atlasContent = fs.readFileSync(atlasLocalPath, 'utf8');
+// Match the interactive Spine player: PMA is a property of the atlas page,
+// not a renderer-wide guess. The Spine runtime uses this flag for blend math
+// and WebGL's canvas alpha contract.
+const premultipliedAlpha = atlasUsesPremultipliedAlpha(atlasContent);
 
 function detectSkeletonVersion(filePath) {
   try {
