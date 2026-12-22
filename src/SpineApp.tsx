@@ -4076,7 +4076,10 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
 
   useEffect(() => {
     const editEntryId = editEntryIdFromLocation();
-    if (editEntryLoadedRef.current || !editEntryId) return;
+    if (!editEntryId || editEntryLoadedRef.current) return;
+    // A signed-in user's Google token may arrive after the edit route mounts.
+    // Do not consume the one-shot loader until authentication is ready.
+    if (!googleIdToken && !anonymousAccount) return;
     editEntryLoadedRef.current = true;
 
     let isCancelled = false;
