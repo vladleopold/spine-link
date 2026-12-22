@@ -15,6 +15,7 @@ import { addSpineAtlasPathAliases } from '../lib/spine-atlas-path-aliases.js';
 import { spineUnityTextAssetVersionFromBase64 } from '../lib/spine-unity-textasset.js';
 import { inspectSpine37RuntimeControlState, isConvertedSpine37BinaryPreview } from '../lib/spine37-runtime-control.js';
 import { sharedDownloadOptions } from '../lib/spine-download-options.js';
+import { detectSpineBoundsOutliers } from '../lib/spine-viewport-bounds.js';
 
 const defaultOwner = 'vladleopold';
 const defaultRepo = 'spine';
