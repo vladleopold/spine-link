@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { choosePreviewAnimation } from '../scripts/preview-animation-choice.mjs';
+import { choosePreviewAnimation, isAutomaticAnimationRequest } from '../scripts/preview-animation-choice.mjs';
 
 test('preserves an explicit selected animation exactly', () => {
   assert.equal(choosePreviewAnimation(['idle', 'Walk'], 'Walk'), 'Walk');
@@ -40,4 +40,25 @@ test('falls back to the first real runtime track for automatic playback', () => 
 
 test('does not return the automatic sentinel when the skeleton has no tracks', () => {
   assert.equal(choosePreviewAnimation([], '__SPINE_AUTO__', ''), '');
+});
+
+test('recognizes the public SPINE_AUTO query alias and markdown-wrapped link form', () => {
+  assert.equal(isAutomaticAnimationRequest('SPINE_AUTO'), true);
+  assert.equal(isAutomaticAnimationRequest('spine_auto'), true);
+  assert.equal(isAutomaticAnimationRequest('**SPINE_AUTO**'), true);
+  assert.equal(isAutomaticAnimationRequest('__SPINE_AUTO__'), true);
+  assert.equal(isAutomaticAnimationRequest('Walk'), false);
+  assert.equal(isAutomaticAnimationRequest(''), false);
+  assert.equal(isAutomaticAnimationRequest(null), false);
+});
+
+test('every public automatic sentinel alias selects a real runtime animation', () => {
+  for (const sentinel of ['SPINE_AUTO', '**SPINE_AUTO**', '__SPINE_AUTO__']) {
+    assert.equal(choosePreviewAnimation(['walk', 'hit'], sentinel, 'hit'), 'hit');
+  }
+});
+
+test('automatic selection waits for binary runtime discovery when the indexed track list is empty', () => {
+  assert.equal(choosePreviewAnimation([], 'SPINE_AUTO', 'hit'), '');
+  assert.equal(choosePreviewAnimation(['walk', 'hit'], 'SPINE_AUTO', 'hit'), 'hit');
 });
