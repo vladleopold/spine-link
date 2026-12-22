@@ -50,6 +50,9 @@ try {
             zoom: currentZoom.value,
             viewport: v ? {x:v.x,y:v.y,width:v.width,height:v.height} : null,
             baseViewport: b ? {x:b.x,y:b.y,width:b.width,height:b.height} : null,
+            fitExcludedSlots: (document.getElementById('player')?.dataset.previewFitExcludedSlots || '').split('|').filter(Boolean),
+            fitExcludedCount: Number(document.getElementById('player')?.dataset.previewFitExcludedCount || 0),
+            fitOutlierStats: (() => { try { return JSON.parse(document.getElementById('player')?.dataset.previewFitOutlierStats || '{}'); } catch { return {}; } })(),
           };
         },
         frameBounds(steps = 60) {
@@ -236,6 +239,16 @@ try {
     console.log("PRODUCTION_ZOOM_FRAME_BOUNDS", JSON.stringify(distribution));
     const slots = await page.evaluate(() => window.__spineZoomSmoke.slotBounds());
     console.log("PRODUCTION_ZOOM_SLOT_BOUNDS", JSON.stringify(slots));
+    const fitState = await page.evaluate(() => window.__spineZoomSmoke.state());
+    console.log("PRODUCTION_ZOOM_FIT_OUTLIERS", JSON.stringify({
+      excludedSlots: fitState.fitExcludedSlots,
+      excludedCount: fitState.fitExcludedCount,
+      stats: fitState.fitOutlierStats,
+    }));
+    if (projectId === "Spine-animation-2026-11-18T16-53-44-355Z") {
+      assert.ok(fitState.fitExcludedSlots.some(name => name.startsWith("ID2_BG_front")),
+        "the oversized ID2_BG_front mesh must be excluded from viewport fitting: " + JSON.stringify(fitState));
+    }
   }
 
   const result = await page.evaluate(async () => {
