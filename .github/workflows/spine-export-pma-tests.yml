@@ -6,6 +6,7 @@ on:
       - "scripts/spine-export-webm.mjs"
       - "lib/atlas-pma.js"
       - "lib/atlas-effect-regions.js"
+      - "lib/atlas-effect-pixels.js"
       - "tests/spine-export-missing-atlas-guard.test.mjs"
       - "tests/spine-export-pma-blending.test.mjs"
       - "package.json"
