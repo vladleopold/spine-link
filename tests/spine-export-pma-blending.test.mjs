@@ -7,11 +7,14 @@ import { transparentizeAtlasEffectPixels } from '../lib/atlas-effect-pixels.js';
 
 const renderer = readFileSync(new URL('../scripts/spine-export-webm.mjs', import.meta.url), 'utf8');
 
-test('atlas PMA parser recognizes explicit true and false values', () => {
+test('atlas PMA parser matches SpineApp across single-page and multi-page atlases', () => {
   assert.equal(atlasUsesPremultipliedAlpha('page.png\nsize: 256, 256\npma: true\n'), true);
   assert.equal(atlasUsesPremultipliedAlpha('page.png\nsize: 256, 256\npma: false\n'), false);
   assert.equal(atlasUsesPremultipliedAlpha('page.png\nsize: 256, 256\n'), false);
   assert.equal(atlasUsesPremultipliedAlpha('pma: maybe\n'), false);
+  assert.equal(atlasUsesPremultipliedAlpha(
+    'page-a.png\npma: false\n\npage-b.png\npma: true\n',
+  ), true);
 });
 
 test('atlas effect-region extraction matches the requested texture page only', () => {
