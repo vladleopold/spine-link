@@ -10,7 +10,7 @@ import { cacheProfiles, setCacheHeaders, setNoStoreHeaders } from '../lib/cache-
 import { appendAssetVersion, assetVersionForEntry } from '../lib/asset-version.js';
 import { cachedGithubText } from '../lib/github-content-cache.js';
 import { findRuntimeAssetDirectory, indexedFilePath, previewIndexPath, shouldRefreshPreviewIndexOnMiss } from '../lib/github-preview-index.js';
-import { choosePreviewAnimation } from '../scripts/preview-animation-choice.mjs';
+import { choosePreviewAnimation, isAutomaticAnimationRequest } from '../scripts/preview-animation-choice.mjs';
 import { addSpineAtlasPathAliases } from '../lib/spine-atlas-path-aliases.js';
 import { spineUnityTextAssetVersionFromBase64 } from '../lib/spine-unity-textasset.js';
 import { inspectSpine37RuntimeControlState, isConvertedSpine37BinaryPreview } from '../lib/spine37-runtime-control.js';
@@ -1705,6 +1705,7 @@ function createHtml(config) {
       }
       const config = JSON.parse(document.getElementById("spine-preview-config").textContent);
       const choosePreviewAnimation = ${choosePreviewAnimation.toString()};
+      const isAutomaticAnimationRequest = ${isAutomaticAnimationRequest.toString()};
       const addSpineAtlasPathAliases = ${addSpineAtlasPathAliases.toString()};
       const isSupportedSpinePlayerSource = ${isSupportedSpinePlayerSource.toString()};
       const inspectSpine37RuntimeControlState = ${inspectSpine37RuntimeControlState.toString()};
@@ -1720,7 +1721,7 @@ function createHtml(config) {
       }
       function initialAnimation(set) {
         const queryAnimation = queryValue("animation");
-        if (queryAnimation === "__SPINE_AUTO__") {
+        if (isAutomaticAnimationRequest(queryAnimation)) {
           return choosePreviewAnimation(set?.animations || [], queryAnimation, set?.animation || "");
         }
         return queryAnimation || set?.animation || "";
@@ -2851,7 +2852,7 @@ const pinchDistance = { value: null };
               }
               // __SPINE_AUTO__ can reach the player before the index has animation
               // metadata. Resolve it only after the runtime exposes the real tracks.
-              if (!activeAnimation.name && queryValue("animation") === "__SPINE_AUTO__") {
+              if (!activeAnimation.name && isAutomaticAnimationRequest(queryValue("animation"))) {
                 activeAnimation.name = choosePreviewAnimation(names, "__SPINE_AUTO__", activeSet.value?.animation || "");
               }
               const selectedAnimation = activeAnimation.name || requestedAnimation;
@@ -3537,6 +3538,13 @@ async function createDynamicPreview(settings, uploadPath, origin, knownEntryReco
         : assetUrlForRepoPath(origin, texturePath, entry?.uploadedAt || entry?.id || 'atlas-page-fallback-v1');
     });
     const defaultAnimation = typeof entry?.defaultAnimation === 'string' ? entry.defaultAnimation : '';
+    const previewAnimation = typeof entry?.previewAnimation === 'string' ? entry.previewAnimation.trim() : '';
+    // A legacy automatic default may coexist with an exact previewAnimation recorded
+    // by the renderer. Prefer that proven track for automatic startup, but keep the
+    // runtime as the source of truth when the binary .skel animation list is unknown.
+    const automaticDefaultAnimation = isAutomaticAnimationRequest(defaultAnimation)
+      ? previewAnimation
+      : (defaultAnimation.trim() ? defaultAnimation : previewAnimation);
     const runtimeVersionOverride = runtimeVersionOverrideForSpineSkeleton(skeletonVersion, skeletonIsBinary);
 
     const assetVersion = [
@@ -3583,7 +3591,7 @@ async function createDynamicPreview(settings, uploadPath, origin, knownEntryReco
       ...(skeletonIsBinary && !needsSpine37BinaryConversion && !needsUnityTextAssetExtraction ? { skelUrl: skeletonUrl } : { jsonUrl: skeletonUrl }),
       atlas: atlasUrl,
       atlasUrl,
-      animation: defaultAnimation,
+      animation: automaticDefaultAnimation,
       animations,
       skeletonVersion,
       runtimeVersionOverride,
