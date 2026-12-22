@@ -20,3 +20,9 @@ test('WebM warmup and final capture both use the atlas PMA mode', () => {
   assert.match(warmup, /premultipliedAlpha:\$\{premultipliedAlpha\}/);
   assert.match(capture, /premultipliedAlpha:\s*\$\{premultipliedAlpha\}/);
 });
+
+test('PMA export preserves source texture pixels instead of threshold-erasing atlas regions', () => {
+  assert.doesNotMatch(renderer, /async function preparePmaTextures\(\)/);
+  assert.doesNotMatch(renderer, /data\[i\]=data\[i\+1\]=data\[i\+2\]=data\[i\+3\]=0/);
+  assert.match(renderer, /textures:\s*\$\{JSON\.stringify\(textureRawUrls\)\}/);
+});
