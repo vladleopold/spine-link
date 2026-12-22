@@ -205,3 +205,29 @@ test('converted runtime metadata augments a non-empty original source manifest',
   assert.ok(result[0].items.some(item => item.name === 'converted-work.atlas'));
   assert.ok(result[0].items.some(item => item.name === 'converted-work.png'));
 });
+
+
+test('atlas page names resolve exact sibling textures when the cached file manifest is incomplete', () => {
+  const start = source.indexOf('function atlasPageTexturePath(');
+  const end = source.indexOf('function safePublicVideo(', start);
+  assert.ok(start >= 0 && end > start, 'atlas page texture resolver must exist');
+  const helper = source.slice(start, end).trim();
+  const resolve = new Function('imageMatchesAtlasPage', 'joinRepoPath', helper + '; return atlasPageTexturePath;')(
+    (imageName, pageName) => String(imageName || '').toLowerCase() === String(pageName || '').toLowerCase(),
+    (...parts) => parts.filter(Boolean).join('/'),
+  );
+  const knownTextures = [
+    { name: 'illust_dating22_2.png', path: 'library/work/illust_dating22_2.png' },
+    { name: 'illust_dating22_2_2.png', path: 'library/work/illust_dating22_2_2.png' },
+  ];
+  assert.equal(
+    resolve(knownTextures, 'illust_dating22_2_3.png', 'library/work'),
+    'library/work/illust_dating22_2_3.png',
+    'an atlas page omitted from a stale manifest must still resolve to its exact sibling asset',
+  );
+  assert.equal(
+    resolve(knownTextures, 'illust_dating22_2_2.png', 'library/work'),
+    'library/work/illust_dating22_2_2.png',
+    'existing exact texture matches must remain unchanged',
+  );
+});

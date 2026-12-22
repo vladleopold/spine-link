@@ -293,6 +293,17 @@ function imageMatchesAtlasPage(imageName = '', pageName = '') {
   return false;
 }
 
+function atlasPageTexturePath(textures = [], pageName = '', directoryPath = '') {
+  const available = Array.isArray(textures) ? textures : [];
+  const matched = available.find((texture) => imageMatchesAtlasPage(texture?.name, pageName));
+  if (matched?.path) return matched.path;
+  if (available.length === 1 && available[0]?.path) return available[0].path;
+  // Atlas page names are authoritative. If a stale/incomplete index omitted a
+  // texture from the file manifest, still request that exact sibling asset
+  // instead of substituting an invalid 1x1 placeholder PNG.
+  return joinRepoPath(directoryPath, pageName);
+}
+
 function safePublicVideo(value = '') {
   const url = String(value).trim();
   return /^https:\/\/[^\s"'<>]+\.webm(?:[?#][^\s"'<>]*)?$/i.test(url) ? url : '';
@@ -3437,10 +3448,12 @@ async function createDynamicPreview(settings, uploadPath, origin, knownEntryReco
     // Those original assets remain immutable; /assets/...dds decodes them
     // on demand to PNG for the web player.
     const textureUrls = atlasPages.map((pageName) => {
-      const matchedTexture =
-        textures.find((texture) => imageMatchesAtlasPage(texture.name, pageName)) ??
+      const texturePath = atlasPageTexturePath(textures, pageName, directory.path);
+      const matchedTexture = textures.find((texture) => texture.path === texturePath) ||
         (textures.length === 1 ? textures[0] : null);
-      return matchedTexture ? versionedAssetUrl(origin, matchedTexture, matchedTexture.sha) : 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO5U9WcAAAAASUVORK5CYII=';
+      return matchedTexture
+        ? versionedAssetUrl(origin, matchedTexture, matchedTexture.sha)
+        : assetUrlForRepoPath(origin, texturePath, entry?.uploadedAt || entry?.id || 'atlas-page-fallback-v1');
     });
     const defaultAnimation = typeof entry?.defaultAnimation === 'string' ? entry.defaultAnimation : '';
     const runtimeVersionOverride = runtimeVersionOverrideForSpineSkeleton(skeletonVersion, skeletonIsBinary);
