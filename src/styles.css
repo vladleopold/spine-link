@@ -9291,3 +9291,10 @@ h1 {
     width: 100%;
   }
 }
+
+
+/* Keep animation selection immediately accessible on portfolio edit pages. */
+.app-shell.is-edit-page .inspector > .animation-list {
+  order: -10 !important;
+  flex: 0 0 auto;
+}
