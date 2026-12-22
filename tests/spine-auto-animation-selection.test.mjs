@@ -12,7 +12,7 @@ test('public preview embeds the tested automatic animation resolver and sentinel
 
 test('SPINE_AUTO aliases are normalized before the URL value reaches Spine Player', () => {
   assert.match(source, /if \(isAutomaticAnimationRequest\(queryAnimation\)\)\s*\{/);
-  assert.match(source, /if \(isAutomaticAnimationRequest\(queryValue\("animation"\)\)\)/);
+  assert.match(source, /if \(!activeAnimation\.name && isAutomaticAnimationRequest\(queryValue\("animation"\)\)\)/);
   assert.match(source, /const requestedAnimation = activeAnimation\.name;/);
   assert.match(source, /const selectedAnimation = activeAnimation\.name \|\| requestedAnimation/);
 });
