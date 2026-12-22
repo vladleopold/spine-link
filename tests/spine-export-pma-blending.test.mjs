@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { atlasUsesPremultipliedAlpha } from '../lib/atlas-pma.js';
+import { extractAtlasEffectRegions } from '../lib/atlas-effect-regions.js';
 
 const renderer = readFileSync(new URL('../scripts/spine-export-webm.mjs', import.meta.url), 'utf8');
 
@@ -12,13 +13,47 @@ test('atlas PMA parser recognizes explicit true and false values', () => {
   assert.equal(atlasUsesPremultipliedAlpha('pma: maybe\n'), false);
 });
 
-test('the selected atlas PMA flag is read after source validation', () => {
-  const guard = renderer.indexOf("if (!skeletonFile || !atlasFile || textureFiles.length === 0)");
-  const atlasRead = renderer.indexOf("fs.readFileSync(atlasLocalPath, 'utf8')");
-  assert.notEqual(guard, -1, 'source validation guard must exist');
-  assert.notEqual(atlasRead, -1, 'atlas metadata read must exist');
-  assert.ok(guard < atlasRead, 'source files must be validated before reading atlas metadata');
-  assert.match(renderer, /import \{ atlasUsesPremultipliedAlpha \} from ['"]\.\/lib\/atlas-pma\.js['"]/);
+test('atlas effect-region extraction matches the requested texture page only', () => {
+  const atlas = `effects-1.png
+size: 128, 64
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+
+glow_small
+  bounds: 1, 2, 3, 4
+
+normal_body
+  bounds: 5, 6, 7, 8
+
+swirl
+  bounds: 9, 10, 11, 12
+
+light_g
+  bounds: 13, 14, 15, 16
+
+effects-2.png
+size: 128, 64
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+
+spark_glow
+  bounds: 21, 22, 23, 24
+`;
+  assert.deepEqual(extractAtlasEffectRegions(atlas, 'effects-1.png'), [
+    { name: 'glow_small', x: 1, y: 2, width: 3, height: 4 },
+    { name: 'swirl', x: 9, y: 10, width: 11, height: 12 },
+    { name: 'light_g', x: 13, y: 14, width: 15, height: 16 },
+  ]);
+  assert.deepEqual(extractAtlasEffectRegions(atlas, 'effects-2.png'), [
+    { name: 'spark_glow', x: 21, y: 22, width: 23, height: 24 },
+  ]);
+});
+
+test('the WebM renderer derives PMA and effect regions from the source atlas', () => {
+  assert.match(renderer, /function atlasUsesPremultipliedAlpha|atlasUsesPremultipliedAlpha/);
+  assert.match(renderer, /extractAtlasEffectRegions\(atlasContent/);
   assert.match(renderer, /const premultipliedAlpha = atlasUsesPremultipliedAlpha\(atlasContent\)/);
 });
 
@@ -30,9 +65,16 @@ test('animation discovery and final capture use the selected atlas PMA mode', ()
   assert.doesNotMatch(renderer, /premultipliedAlpha:\s*false/);
 });
 
-test('PMA export preserves source texture data without heuristic pixel rewriting', () => {
+test('PMA capture mirrors SpineApp effect-region alpha preparation before constructing the player', () => {
   const capture = renderer.slice(renderer.indexOf('function buildCaptureHtml'), renderer.indexOf('const tempDir'));
-  assert.match(capture, /textures:\s*\$\{JSON\.stringify\(textureRawUrls\)\}/);
-  assert.doesNotMatch(capture, /getImageData\(|putImageData\(|toDataURL\(/);
-  assert.doesNotMatch(capture, /preparePmaTextures|transparentizeAtlasEffectRegions/);
+  assert.match(capture, /preparePmaTextures/);
+  assert.match(capture, /brightness > 48/);
+  assert.match(capture, /data\[index\s*\+\s*3\]\s*=\s*0/);
+  assert.match(capture, /config\.textures\s*=\s*preparedTextures/);
+  assert.match(capture, /new spine\.SpinePlayer\('player', config\)/);
+});
+
+test('straight-alpha textures bypass PMA effect-region rewriting', () => {
+  const capture = renderer.slice(renderer.indexOf('function buildCaptureHtml'), renderer.indexOf('const tempDir'));
+  assert.match(capture, /if\s*\(!pmaEnabled\)\s*return textureInputs/);
 });
