@@ -2325,17 +2325,101 @@ const pinchDistance = { value: null };
       // current viewport shows", so we can self-heal when the two disagree.
       // Pure maths on the skeleton -- no GPU readback, so it is reliable even
       // though this page runs with preserveDrawingBuffer off.
+      const detectSpineBoundsOutliersInPage = (function detectSpineBoundsOutliers(rows) {
+  const valid = (Array.isArray(rows) ? rows : []).filter(row =>
+    Number.isInteger(row?.index) &&
+    [row.x, row.y, row.width, row.height].every(Number.isFinite) &&
+    row.width > 0 && row.height > 0
+  );
+  const median = values => {
+    const sorted = [...values].sort((a, b) => a - b);
+    if (!sorted.length) return 0;
+    const middle = Math.floor(sorted.length / 2);
+    return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+  };
+  if (valid.length < 5) return { excludedIndices: [], excludedSlots: [], stats: { totalRows: valid.length, excludedCount: 0, reason: "insufficient-attachments" } };
+  const medianCenterX = median(valid.map(row => row.x + row.width / 2));
+  const medianCenterY = median(valid.map(row => row.y + row.height / 2));
+  const medianArea = median(valid.map(row => row.width * row.height));
+  const medianDimension = median(valid.flatMap(row => [row.width, row.height]));
+  const areaLimit = Math.max(medianArea * 100, 100_000_000);
+  const distanceLimit = Math.max(medianDimension * 8, 1_000);
+  const excluded = valid.filter(row => {
+    const distance = Math.hypot(row.x + row.width / 2 - medianCenterX, row.y + row.height / 2 - medianCenterY);
+    return row.width * row.height > areaLimit && distance > distanceLimit;
+  });
+  return {
+    excludedIndices: excluded.map(row => row.index),
+    excludedSlots: excluded.map(row => String(row.slot || row.attachment || row.index)),
+    stats: { totalRows: valid.length, excludedCount: excluded.length, medianArea, areaLimit, medianDimension, distanceLimit, medianCenterX, medianCenterY },
+  };
+});
+      const measuredBoundsOutlierCache = new WeakMap();
+
+      function getMeasuredBoundsOutlierSlots(targetPlayer) {
+        const skeleton = targetPlayer?.skeleton;
+        if (!Array.isArray(skeleton?.slots) || !skeleton.slots.length) {
+          return { excludedIndices: [], excludedSlots: [], stats: { totalRows: 0, excludedCount: 0 } };
+        }
+        const skinName = skeleton.skin?.name || skeleton.data?.defaultSkin?.name || "default";
+        const cached = measuredBoundsOutlierCache.get(skeleton);
+        if (cached && cached.skinName === skinName) return cached;
+        const originalAttachments = skeleton.slots.map(slot => slot.attachment);
+        const rows = [];
+        const scratch = [0, 0];
+        const makeVector = () => {
+          const vector = window.spine?.Vector2 ? new window.spine.Vector2() : { x: 0, y: 0 };
+          if (typeof vector.set !== "function") vector.set = function (x, y) { this.x = x; this.y = y; };
+          return vector;
+        };
+        try {
+          skeleton.updateWorldTransform();
+          for (let index = 0; index < skeleton.slots.length; index++) {
+            const attachment = originalAttachments[index];
+            if (!attachment) continue;
+            for (let other = 0; other < skeleton.slots.length; other++) {
+              skeleton.slots[other].attachment = other === index ? attachment : null;
+            }
+            try {
+              const offset = makeVector();
+              const size = makeVector();
+              skeleton.getBounds(offset, size, scratch);
+              if ([offset.x, offset.y, size.x, size.y].every(Number.isFinite) && size.x > 0 && size.y > 0) {
+                rows.push({ index, slot: skeleton.slots[index].data?.name || "", attachment: attachment.name || "", x: offset.x, y: offset.y, width: size.x, height: size.y });
+              }
+            } catch (error) {
+              // Ignore one unsupported attachment and keep measuring the rest.
+            }
+          }
+        } finally {
+          for (let index = 0; index < skeleton.slots.length; index++) skeleton.slots[index].attachment = originalAttachments[index];
+          try {
+            targetPlayer.animationState?.apply?.(skeleton);
+            skeleton.updateWorldTransform();
+          } catch (error) {}
+        }
+        const detection = detectSpineBoundsOutliersInPage(rows);
+        const result = { skinName, ...detection };
+        measuredBoundsOutlierCache.set(skeleton, result);
+        const playerElement = document.getElementById("player");
+        if (playerElement) {
+          playerElement.dataset.previewFitExcludedSlots = detection.excludedSlots.join("|");
+          playerElement.dataset.previewFitExcludedCount = String(detection.excludedCount || 0);
+          playerElement.dataset.previewFitOutlierStats = JSON.stringify(detection.stats || {});
+        }
+        return result;
+      }
+
       function measuredAnimationBounds(targetPlayer, steps = 60) {
         const p = targetPlayer || player;
         const skeleton = p?.skeleton;
         if (!skeleton?.data) return null;
         const animationName = typeof activeAnimation.name === "string" ? activeAnimation.name.trim() : "";
-        // Spine 4.3 throws when findAnimation receives null/empty; older 3.8
-        // runtimes returned null. A work with no indexed default is valid and
-        // should wait for the user to choose a track.
         if (!animationName) return null;
         const animation = skeleton.data.findAnimation(animationName);
         if (!animation) return null;
+        const outlierDetection = getMeasuredBoundsOutlierSlots(p);
+        const excludedIndices = new Set(outlierDetection.excludedIndices || []);
         const ns = window.spine || {};
         const MixBlend = ns.MixBlend || {};
         const MixDirection = ns.MixDirection || {};
@@ -2343,9 +2427,7 @@ const pinchDistance = { value: null };
         const direction = MixDirection.mixIn ?? 0;
         const makeVector = () => {
           const vector = ns.Vector2 ? new ns.Vector2() : { x: 0, y: 0 };
-          if (typeof vector.set !== "function") {
-            vector.set = function (x, y) { this.x = x; this.y = y; };
-          }
+          if (typeof vector.set !== "function") vector.set = function (x, y) { this.x = x; this.y = y; };
           return vector;
         };
         const duration = Number(animation.duration) || 0;
@@ -2355,33 +2437,35 @@ const pinchDistance = { value: null };
         for (let i = 0; i <= steps; i++) {
           const time = i * stepTime;
           try {
-            // Reset every sample to the same setup pose so bounds are
-            // deterministic and do not accumulate transforms from prior samples.
             skeleton.setToSetupPose();
             animation.apply(skeleton, time, time, false, [], 1, blend, direction);
             skeleton.updateWorldTransform();
+            const hiddenAttachments = [];
+            for (const slotIndex of excludedIndices) {
+              const slot = skeleton.slots[slotIndex];
+              if (!slot) continue;
+              hiddenAttachments.push([slot, slot.attachment]);
+              slot.attachment = null;
+            }
             const offset = makeVector();
             const size = makeVector();
-            // Spine 3.8 Skeleton.getBounds accepts (offset, size, temp).
-            // The runtime includes visible region and mesh attachments.
             skeleton.getBounds(offset, size, scratch);
-            if (Number.isFinite(offset.x) && Number.isFinite(offset.y) && Number.isFinite(size.x) && Number.isFinite(size.y)) {
+            for (const [slot, attachment] of hiddenAttachments) slot.attachment = attachment;
+            if ([offset.x, offset.y, size.x, size.y].every(Number.isFinite) && size.x > 0 && size.y > 0) {
               minX = Math.min(minX, offset.x);
               maxX = Math.max(maxX, offset.x + size.x);
               minY = Math.min(minY, offset.y);
               maxY = Math.max(maxY, offset.y + size.y);
             }
-          } catch (e) {
+          } catch (error) {
             // One bad sample should not abort the whole measurement.
           }
         }
-        // Restore the live animation pose after sampling. Otherwise the last
-        // measurement frame can briefly replace the frame currently playing.
         try {
           skeleton.setToSetupPose();
           p.animationState?.apply?.(skeleton);
           skeleton.updateWorldTransform();
-        } catch (e) {
+        } catch (error) {
           // Measurement is best-effort; keep the animation player alive.
         }
         if (!Number.isFinite(minX) || !Number.isFinite(minY)) return null;
@@ -2391,9 +2475,6 @@ const pinchDistance = { value: null };
         return { x: minX, y: minY, width, height };
       }
 
-      // Build a fitted world-space viewport from the true animated bounds while
-      // respecting the real canvas aspect ratio. This works for tiny characters,
-      // particles and effects just as well as for oversized animations.
       function fitViewportToMeasuredBounds(targetPlayer, bounds) {
         const p = targetPlayer || player;
         const current = p?.currentViewport;
