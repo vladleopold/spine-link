@@ -4065,6 +4065,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
     };
   }, [extraSpineSets]);
 
+  const [editLoadAttempt, setEditLoadAttempt] = useState(0);
   const initialFilesLoadedRef = useRef(false);
   const editEntryLoadedRef = useRef(false);
 
@@ -4140,6 +4141,8 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
         setStatus(`Editing "${entry.title || entry.id}". Choose an animation and save.`);
       } catch (nextError) {
         if (isCancelled) return;
+        // A failed request must not permanently consume the edit route's one-shot guard.
+        editEntryLoadedRef.current = false;
         setError(nextError instanceof Error ? nextError.message : "Could not load editable preview.");
         setStatus("Edit stopped.");
       } finally {
@@ -4151,7 +4154,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
     return () => {
       isCancelled = true;
     };
-  }, [anonymousAccount, googleIdToken, resetPlayer]);
+  }, [anonymousAccount, editLoadAttempt, googleIdToken, resetPlayer]);
 
   useEffect(() => {
     if (!configuredSpine || !playerHostRef.current) return;
@@ -6673,6 +6676,17 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
                 {isLoading ? <Loader2 className="spin" size={17} /> : error ? <X size={17} /> : <RefreshCw size={17} />}
                 <span>{error || status}</span>
               </div>
+            )}
+            {isEditPage && error && !currentLibraryEntry && !isLoading && (
+              <button
+                type="button"
+                onClick={() => {
+                  setError("");
+                  setEditLoadAttempt((attempt) => attempt + 1);
+                }}
+              >
+                Retry loading editable preview
+              </button>
             )}
 
             <div className="asset-list">
