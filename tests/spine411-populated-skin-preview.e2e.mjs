@@ -34,7 +34,7 @@ await page.route('**/api/github-upload', async route => {
 await page.route('**/p/' + projectId + '*', async route => {
   const response = await route.fetch();
   const html = await response.text();
-  const marker = '    </script>\\n    <script>window.SpineLinkMetricsConfig';
+  const marker = '    </script>\n    <script>window.SpineLinkMetricsConfig';
   assert.ok(html.includes(marker), 'Could not locate the public preview runtime script boundary');
   const probe = `      window.__spine411FitSmoke = {
         state() {
