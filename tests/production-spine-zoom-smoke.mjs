@@ -51,6 +51,52 @@ try {
             viewport: v ? {x:v.x,y:v.y,width:v.width,height:v.height} : null,
             baseViewport: b ? {x:b.x,y:b.y,width:b.width,height:b.height} : null,
           };
+        },
+        frameBounds(steps = 60) {
+          const p = player;
+          const skeleton = p?.skeleton;
+          const animationName = typeof activeAnimation.name === 'string' ? activeAnimation.name.trim() : '';
+          if (!skeleton?.data || !animationName) return { error: 'missing-skeleton-or-animation', animationName };
+          const animation = skeleton.data.findAnimation(animationName);
+          if (!animation) return { error: 'animation-not-found', animationName };
+          const ns = window.spine || {};
+          const blend = ns.MixBlend?.setup ?? 0;
+          const direction = ns.MixDirection?.mixIn ?? 0;
+          const makeVector = () => {
+            const vector = ns.Vector2 ? new ns.Vector2() : { x: 0, y: 0 };
+            if (typeof vector.set !== 'function') vector.set = function (x, y) { this.x = x; this.y = y; };
+            return vector;
+          };
+          const duration = Number(animation.duration) || 0;
+          const frames = [];
+          const scratch = [0, 0];
+          for (let i = 0; i <= steps; i++) {
+            const time = duration > 0 ? duration * i / steps : 0;
+            try {
+              skeleton.setToSetupPose();
+              animation.apply(skeleton, time, time, false, [], 1, blend, direction);
+              skeleton.updateWorldTransform();
+              const offset = makeVector(), size = makeVector();
+              skeleton.getBounds(offset, size, scratch);
+              if ([offset.x, offset.y, size.x, size.y].every(Number.isFinite) && size.x > 0 && size.y > 0) {
+                frames.push({ index:i, time, x:offset.x, y:offset.y, width:size.x, height:size.y, area:size.x*size.y });
+              }
+            } catch (error) {
+              // Keep one bad pose from hiding the rest of the frame distribution.
+            }
+          }
+          try {
+            skeleton.setToSetupPose();
+            p.animationState?.apply?.(skeleton);
+            skeleton.updateWorldTransform();
+          } catch (error) {}
+          const sorted = [...frames].sort((a, b) => a.area - b.area);
+          const at = percentile => sorted[Math.min(sorted.length - 1, Math.floor((sorted.length - 1) * percentile))] || null;
+          return {
+            animationName, duration, sampleCount:frames.length,
+            min:at(0), median:at(0.5), p90:at(0.9), p95:at(0.95), max:at(1),
+            largestFrames:sorted.slice(-5).reverse(),
+          };
         }
       };
 `;
@@ -120,6 +166,11 @@ try {
   if (expectsAutoSkin) {
     assert.ok(framing && framing.coverage >= 0.72 && framing.coverage <= 0.97,
       "Spine 4.1.11 binary animation must be auto-fitted without clipping: " + JSON.stringify(framing));
+  }
+
+  if (expectsAutoSkin) {
+    const distribution = await page.evaluate(() => window.__spineZoomSmoke.frameBounds());
+    console.log("PRODUCTION_ZOOM_FRAME_BOUNDS", JSON.stringify(distribution));
   }
 
   const result = await page.evaluate(async () => {
