@@ -69,7 +69,7 @@ test('PMA capture mirrors SpineApp effect-region alpha preparation before constr
   const capture = renderer.slice(renderer.indexOf('function buildCaptureHtml'), renderer.indexOf('const tempDir'));
   assert.match(capture, /preparePmaTextures/);
   assert.match(capture, /brightness > 48/);
-  assert.match(capture, /data\\[pixel\\s*\\+\\s*3\\]\\s*=\\s*0/);
+  assert.match(capture, /data\[pixel\s*\+\s*3\]\s*=\s*0/);
   assert.match(capture, /config\.textures\s*=\s*preparedTextures/);
   assert.match(capture, /new spine\.SpinePlayer\('player', config\)/);
 });
