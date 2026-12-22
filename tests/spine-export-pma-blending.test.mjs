@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { atlasUsesPremultipliedAlpha } from '../lib/atlas-pma.js';
 import { extractAtlasEffectRegions } from '../lib/atlas-effect-regions.js';
+import { transparentizeAtlasEffectPixels } from '../lib/atlas-effect-pixels.js';
 
 const renderer = readFileSync(new URL('../scripts/spine-export-webm.mjs', import.meta.url), 'utf8');
 
@@ -51,6 +52,33 @@ spark_glow
   ]);
 });
 
+test('PMA effect cleanup clears only dark pixels inside the named atlas region', () => {
+  const pixels = Uint8ClampedArray.from([
+    20, 20, 20, 255,
+    48, 0, 0, 200,
+    49, 0, 0, 255,
+    10, 10, 10, 255,
+  ]);
+  const changed = transparentizeAtlasEffectPixels(pixels, 4, 1, [
+    { name: 'glow', x: 0, y: 0, width: 3, height: 1 },
+  ]);
+
+  assert.equal(changed, 2);
+  assert.deepEqual([...pixels], [
+    0, 0, 0, 0,
+    0, 0, 0, 0,
+    49, 0, 0, 255,
+    10, 10, 10, 255,
+  ]);
+});
+
+test('PMA effect cleanup rejects pixel buffers whose dimensions do not match', () => {
+  assert.throws(
+    () => transparentizeAtlasEffectPixels(new Uint8ClampedArray(3), 1, 1, []),
+    /dimensions do not match/,
+  );
+});
+
 test('the WebM renderer derives PMA and effect regions from the source atlas', () => {
   assert.match(renderer, /function atlasUsesPremultipliedAlpha|atlasUsesPremultipliedAlpha/);
   assert.match(renderer, /extractAtlasEffectRegions\(atlasContent/);
@@ -68,8 +96,8 @@ test('animation discovery and final capture use the selected atlas PMA mode', ()
 test('PMA capture mirrors SpineApp effect-region alpha preparation before constructing the player', () => {
   const capture = renderer.slice(renderer.indexOf('function buildCaptureHtml'), renderer.indexOf('const tempDir'));
   assert.match(capture, /preparePmaTextures/);
-  assert.match(capture, /brightness > 48/);
-  assert.match(capture, /data\[pixel\s*\+\s*3\]\s*=\s*0/);
+  assert.match(capture, /transparentizeAtlasEffectPixels/);
+  assert.match(capture, /transparentizeAtlasEffectPixels\.toString\(\)/);
   assert.match(capture, /config\.textures\s*=\s*preparedTextures/);
   assert.match(capture, /new spine\.SpinePlayer\('player', config\)/);
 });
