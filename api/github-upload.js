@@ -25,6 +25,7 @@ import { appendAssetVersion, assetVersionForEntry } from '../lib/asset-version.j
 import { inspectRuntimeAssetBundle, inspectRuntimeAssetSet } from '../lib/runtime-acceptance.js';
 import { isValidSpineAtlasHeader } from '../lib/spine-atlas-integrity.js';
 import { enqueueFilesReadyNotification } from '../lib/notification-outbox-client.js';
+import { createArchiveIdentityAssertionFromCookie } from '../lib/archive-identity-assertion.js';
 
 const CENSORSHIP_FILE = 'library/censorship.json';
 
@@ -1362,6 +1363,31 @@ export default async function handler(request, response) {
     const body = typeof request.body === 'string' ? JSON.parse(request.body) : request.body;
     const sessionSecret = process.env.SPINE_LINK_SESSION_SECRET || token;
     const action = String(body?.action || '');
+    if (action === 'get-archive-identity') {
+      response.setHeader('Cache-Control', 'no-store, max-age=0');
+      response.setHeader('Pragma', 'no-cache');
+      response.setHeader('X-Content-Type-Options', 'nosniff');
+      const contentType = String(request.headers['content-type'] || request.headers['Content-Type'] || '');
+      if (!/^application\\/json(?:;|$)/i.test(contentType)) {
+        return response.status(415).json({ error: 'JSON is required', code: 'CONTENT_TYPE' });
+      }
+      try {
+        const identity = createArchiveIdentityAssertionFromCookie({
+          cookieHeader: request.headers.cookie || request.headers.Cookie || '',
+          sessionSecret: process.env.SPINE_LINK_SESSION_SECRET || token || '',
+          bridgeSecret: process.env.ACCOUNT_IDENTITY_BRIDGE_SECRET || '',
+          originHeader: request.headers.origin || request.headers.Origin || '',
+          expectedOrigin: process.env.SPINE_LINK_PUBLIC_ORIGIN || 'https://spine-link.vercel.app',
+        });
+        return response.status(200).json({ ok: true, ...identity });
+      } catch (error) {
+        const statusCode = Number(error?.statusCode) || 500;
+        return response.status(statusCode).json({
+          error: statusCode < 500 ? String(error?.message || 'Identity request rejected') : 'Account identity bridge unavailable',
+          code: String(error?.code || 'IDENTITY_BRIDGE_FAILURE'),
+        });
+      }
+    }
     if (action === 'sign-out') {
       const secure = request.headers['x-forwarded-proto'] === 'https' || process.env.NODE_ENV === 'production';
       response.setHeader('Set-Cookie', clearGoogleSessionCookie({ secure }));
