@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { fetchWithTimeout } from "../lib/fetch-timeout.js";
 import "./styles.css";
 import { createPublicUploaderEvidence } from "../lib/source-proof-privacy.js";
 import { hasUsableGoogleSession } from "../lib/google-session.js";
@@ -1910,8 +1911,12 @@ function safePreviewFileName(name: string, fallback: string) {
 
 async function fileFromLibraryPath(entry: LibraryEntry, fileName: string) {
   const assetPath = joinRepoPath(entry.previewPath, fileName);
-  const response = await fetch(`/assets/${encodeRepoPath(assetPath)}`);
-  if (!response.ok) throw new Error(`Could not load ${fileName}`);
+  const response = await fetchWithTimeout(
+    `/assets/${encodeRepoPath(assetPath)}`,
+    { cache: "no-store" },
+    25_000,
+  );
+  if (!response.ok) throw new Error(`Could not load ${fileName} (HTTP ${response.status})`);
   return new File([await response.blob()], basename(fileName), { type: response.headers.get("Content-Type") || "" });
 }
 
@@ -4080,9 +4085,10 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
         "Content-Type": "application/json",
       };
       if (googleIdToken) requestHeaders.Authorization = `Bearer ${googleIdToken}`;
-      return fetch("/api/github-upload", {
+      return fetchWithTimeout("/api/github-upload", {
         method: "POST",
         headers: requestHeaders,
+        cache: "no-store",
         body: JSON.stringify({
           action,
           googleIdToken,
@@ -4090,7 +4096,7 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
           settings: githubPublishSettings,
           ...(action === "get-entry" ? { entryId: editEntryId } : {}),
         }),
-      });
+      }, 25_000);
     };
 
     const loadEditableEntry = async () => {
