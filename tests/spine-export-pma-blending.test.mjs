@@ -1,8 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { atlasUsesPremultipliedAlpha } from '../lib/atlas-pma.js';
 
 const renderer = readFileSync(new URL('../scripts/spine-export-webm.mjs', import.meta.url), 'utf8');
+
+test('atlas PMA parser recognizes explicit true and false values', () => {
+  assert.equal(atlasUsesPremultipliedAlpha('page.png\nsize: 256, 256\npma: true\n'), true);
+  assert.equal(atlasUsesPremultipliedAlpha('page.png\nsize: 256, 256\npma: false\n'), false);
+  assert.equal(atlasUsesPremultipliedAlpha('page.png\nsize: 256, 256\n'), false);
+  assert.equal(atlasUsesPremultipliedAlpha('pma: maybe\n'), false);
+});
 
 test('the selected atlas PMA flag is read after source validation', () => {
   const guard = renderer.indexOf("if (!skeletonFile || !atlasFile || textureFiles.length === 0)");
@@ -10,7 +18,7 @@ test('the selected atlas PMA flag is read after source validation', () => {
   assert.notEqual(guard, -1, 'source validation guard must exist');
   assert.notEqual(atlasRead, -1, 'atlas metadata read must exist');
   assert.ok(guard < atlasRead, 'source files must be validated before reading atlas metadata');
-  assert.match(renderer, /function atlasUsesPremultipliedAlpha\(text\)/);
+  assert.match(renderer, /import \{ atlasUsesPremultipliedAlpha \} from ['"]\.\/lib\/atlas-pma\.js['"]/);
   assert.match(renderer, /const premultipliedAlpha = atlasUsesPremultipliedAlpha\(atlasContent\)/);
 });
 
