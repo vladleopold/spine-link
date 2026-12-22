@@ -97,7 +97,7 @@ try {
             min:at(0), median:at(0.5), p90:at(0.9), p95:at(0.95), max:at(1),
             largestFrames:sorted.slice(-5).reverse(),
           };
-        }
+        },
         slotBounds() {
           const p = player;
           const skeleton = p?.skeleton;
