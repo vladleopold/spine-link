@@ -71,6 +71,8 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Test isolated upload-stage mock contract
         run: node --test tests/production-smoke-stage-receipt.test.mjs
+      - name: Verify the requested production edit page puts animations first in the sidebar
+        run: node tests/edit-sidebar-animation-order.e2e.mjs
       - name: Verify live homepage, real interactions, and a Spine preview
         shell: bash
         run: |
