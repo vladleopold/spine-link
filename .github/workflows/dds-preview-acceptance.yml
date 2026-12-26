@@ -67,13 +67,33 @@ jobs:
           for n in $(seq 1 15); do
             code=$(curl -sSL --max-time 30 -w '%{http_code}' -D /tmp/dds-head \
               "$DDS?dds=png-v1&verify=$n" -o /tmp/titan-texture.png || true)
-            if [ "$code" = 200 ] && grep -qi 'content-type: image/png' /tmp/dds-head &&
-              python3 -c 'assert open("/tmp/titan-texture.png","rb").read(8)==bytes([137,80,78,71,13,10,26,10])'; then
+            if [ "$code" != "200" ]; then
+              echo "Production texture endpoint returned HTTP $code (attempt $n/15)."
+              if [ "$code" = "402" ] || [ "$code" = "403" ] || [ "$code" = "404" ]; then
+                echo "::error::Production deployment or texture asset is unavailable; this is not a DXT5 decoder assertion."
+                head -c 500 /tmp/titan-texture.png 2>/dev/null || true
+                exit 1
+              fi
+            elif ! grep -qi 'content-type: image/png' /tmp/dds-head; then
+              echo "::error::Texture endpoint returned HTTP 200 with non-PNG content type."
+              cat /tmp/dds-head
+              head -c 500 /tmp/titan-texture.png
+              exit 1
+            elif ! python3 -c 'assert open("/tmp/titan-texture.png","rb").read(8)==bytes([137,80,78,71,13,10,26,10])' 2>/dev/null; then
+              echo "::error::Texture endpoint returned HTTP 200 image/png but invalid PNG signature; investigate DXT5 transcoding."
+              cat /tmp/dds-head
+              exit 1
+            else
               echo "LIVE_LEGACY_DXT5_PNG_PASS"; break
             fi
-            if [ "$n" -eq 15 ]; then echo "::error::Live DXT5 texture did not decode"; exit 1; fi
+            if [ "$n" -eq 15 ]; then echo "::error::Production DXT5 endpoint did not become available after retries"; exit 1; fi
             sleep 8
           done
-          curl -fsSL --max-time 35 "$ATLAS?v=dds-png-v1" -o /tmp/titan-atlas.txt
+          atlas_code=$(curl -sSL --max-time 35 -w '%{http_code}' "$ATLAS?v=dds-png-v1" -o /tmp/titan-atlas.txt || true)
+          if [ "$atlas_code" != "200" ]; then
+            echo "::error::Production atlas endpoint returned HTTP $atlas_code"
+            head -c 500 /tmp/titan-atlas.txt 2>/dev/null || true
+            exit 1
+          fi
           grep -q 'basic_titan_time_3_HD_spine-3-8-59_dxt5.dds?v=dds-png-v1&dds=png-v1' /tmp/titan-atlas.txt
           echo "LIVE_LEGACY_ATLAS_PAGES_PASS"
