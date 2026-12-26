@@ -6315,6 +6315,43 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
           </div>
 
           <aside className="inspector">
+            <div className="animation-list">
+              <div className="animation-list-top">
+                <div className="section-title">{isEditPage ? "select card preview/this video in Google Video Search shows" : "Animations"}</div>
+                {isEditPage && (
+                  <button
+                    className="save-selected-preview-button"
+                    type="button"
+                    onClick={() => {
+                      if (!preparedSpine || !animations.length || !activeAnimation) return;
+                      void publishToGitHub(preparedSpine, animations, activeAnimation);
+                    }}
+                    disabled={!preparedSpine || !animations.length || !activeAnimation || isPublishingLink}
+                  >
+                    {isPublishingLink ? <Loader2 className="spin" size={15} /> : <LinkIcon size={15} />}
+                    Save selected preview
+                  </button>
+                )}
+              </div>
+              {animations.length === 0 ? (
+                <p className="muted">Clickable skeleton animations will appear here after upload.</p>
+              ) : (
+                <div className="animation-grid">
+                  {animations.map((animationName) => (
+                    <button
+                      className={animationName === activeAnimation ? "active" : ""}
+                      key={animationName}
+                      type="button"
+                      onClick={() => selectAnimation(animationName)}
+                      title={animationName}
+                    >
+                      {animationName}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <div className="tree-panel-top">
               <div className="tree-tab">Tree</div>
               <div className="tree-actions">
@@ -6801,42 +6838,6 @@ export function App({ initialFiles, initialOpenLibrary = false, initialLogin = f
               </div>
             )}
 
-            <div className="animation-list">
-              <div className="animation-list-top">
-                <div className="section-title">{isEditPage ? "select card preview/this video in Google Video Search shows" : "Animations"}</div>
-                {isEditPage && (
-                  <button
-                    className="save-selected-preview-button"
-                    type="button"
-                    onClick={() => {
-                      if (!preparedSpine || !animations.length || !activeAnimation) return;
-                      void publishToGitHub(preparedSpine, animations, activeAnimation);
-                    }}
-                    disabled={!preparedSpine || !animations.length || !activeAnimation || isPublishingLink}
-                  >
-                    {isPublishingLink ? <Loader2 className="spin" size={15} /> : <LinkIcon size={15} />}
-                    Save selected preview
-                  </button>
-                )}
-              </div>
-              {animations.length === 0 ? (
-                <p className="muted">Clickable skeleton animations will appear here after upload.</p>
-              ) : (
-                <div className="animation-grid">
-                  {animations.map((animationName) => (
-                    <button
-                      className={animationName === activeAnimation ? "active" : ""}
-                      key={animationName}
-                      type="button"
-                      onClick={() => selectAnimation(animationName)}
-                      title={animationName}
-                    >
-                      {animationName}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
             <div className="animation-download-block">
               <div className="animation-download-title">Download animations</div>
               <div className="animation-download-row">
