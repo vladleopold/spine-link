@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { trimBlackLead } from './lib/black-lead.mjs';
+import { findSetDirectories } from './lib/source-set-discovery.mjs';
 import { collectionPathForUpload, entryForUpload } from './resolve-library.mjs';
 import { choosePreviewAnimation } from './preview-animation-choice.mjs';
 import { chooseSourceSet } from './lib/source-set-choice.mjs';
@@ -69,27 +70,6 @@ if (!entry) {
 console.log(`Collection folder for ${args.uploadId}: ${basePath}`);
 
 const uploadPath = entry.previewPath || path.posix.join(basePath, args.uploadId);
-
-function findSetDirectories(baseDir) {
-  const results = [];
-  try {
-    const entries = fs.readdirSync(baseDir, { withFileTypes: true });
-    for (const dirent of entries) {
-      if (!dirent.isDirectory()) continue;
-      const dirPath = path.join(baseDir, dirent.name);
-      try {
-        const files = fs.readdirSync(dirPath);
-        const hasSkeleton = files.some(f => /\.(json|skel)$/i.test(f));
-        const hasAtlas = files.some(f => /\.(atlas|atlas\.txt|atlas\.docx)$/i.test(f));
-        const hasImage = files.some(f => /\.(png|jpg|jpeg|webp)$/i.test(f));
-        if (hasSkeleton && hasAtlas && hasImage) {
-          results.push({ name: dirent.name, path: dirPath });
-        }
-      } catch { }
-    }
-  } catch { }
-  return results;
-}
 
 const previewDir = path.join(repoRoot, uploadPath);
 const sets = findSetDirectories(previewDir);
