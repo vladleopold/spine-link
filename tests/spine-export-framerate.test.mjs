@@ -24,3 +24,15 @@ test('all WebM encodes explicitly generate constant 60 FPS frames', () => {
   assert.match(vp9[1], /fps=60/, 'the encoder must normalize irregular capture timestamps to 60 FPS');
   assert.match(vp9[1], /-fps_mode cfr/, 'the output must use constant-frame-rate mode');
 });
+
+test('binary animation warmup owns and closes its browser before capture starts', () => {
+  const warmup = exporter.slice(exporter.indexOf('async function warmUpAnimations()'), exporter.indexOf('const requestedAnimation'));
+  assert.match(warmup, /await chromium\.launch\(/);
+  assert.match(warmup, /finally[\s\S]*?warmupBrowser\.close\(/);
+  assert.doesNotMatch(warmup, /browser\.newPage\(/);
+});
+
+test('animation track lookup tolerates Spine runtimes without getCurrent()', () => {
+  assert.match(exporter, /typeof p\?\.animationState\?\.getCurrent === 'function'/);
+  assert.match(exporter, /animationState\?\.tracks\?\.\[0\]/);
+});
