@@ -1097,7 +1097,7 @@ try {
     // deadline=good он часть просто отбрасывает, и анимация идёт рывками.
     // lag-in-frames 0 убирает задержку между кадрами на выходе.
     const vp9 = (dim, bitrate, out) =>
-      `ffmpeg -y -i "${videoPath}" -r 60 -s ${dim} -c:v libvpx-vp9 -b:v ${bitrate} ` +
+      `ffmpeg -y -i "${videoPath}" -vf "fps=60" -fps_mode cfr -s ${dim} -c:v libvpx-vp9 -b:v ${bitrate} ` +
       `-pix_fmt yuv420p -deadline realtime -cpu-used 8 -lag-in-frames 0 ` +
       `-auto-alt-ref 0 -row-mt 1 -g 60 -threads 4 "${out}"`;
 
