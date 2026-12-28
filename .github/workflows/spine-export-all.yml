@@ -1,6 +1,10 @@
 name: Spine Export All (Matrix)
 
 on:
+  push:
+    paths:
+      - 'scripts/spine-export-webm.mjs'
+      - '.github/workflows/spine-export-all.yml'
   schedule:
     - cron: '17 * * * *'
   workflow_dispatch:
