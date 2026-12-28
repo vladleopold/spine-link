@@ -551,7 +551,19 @@ async function warmUpAnimations() {
   const skelKey = skeletonKey;
   const aKey = atlasKey;
 
-  const page = await browser.newPage();
+  const warmupBrowser = await chromium.launch({
+    headless: true,
+    ...(process.env.PLAYWRIGHT_EXECUTABLE ? { executablePath: process.env.PLAYWRIGHT_EXECUTABLE } : {}),
+    args: [
+      '--no-sandbox',
+      '--disable-setuid-sandbox',
+      '--use-gl=swiftshader',
+      '--enable-webgl',
+      '--ignore-gpu-blocklist',
+      '--disable-gpu-sandbox',
+    ],
+  });
+  const page = await warmupBrowser.newPage();
   try {
     const warmupHtml = `<!DOCTYPE html><html><head><meta charset="UTF-8"><link rel="stylesheet" href="${playerCssUrl}"><style>*{margin:0;padding:0;box-sizing:border-box}html,body{width:100%;height:100%;background:transparent;overflow:hidden}#player{width:100%;height:100%}</style></head><body><div id="player"></div><script src="${playerJsUrl}"></script><script>(function(){window.__warmup=null;var cfg={${legacy ? (skelKey==='skelUrl'?'skelUrl':'jsonUrl')+':\''+skelUrl+'\'' : skelKey+':\''+skelUrl+'\''},${legacy?'atlasUrl':'atlas'}:'${atlasUrl}',textures:${texUrls},showLoading:false,premultipliedAlpha:false,preserveDrawingBuffer:true,alpha:true,backgroundColor:'#00000000',success:function(p){window.__warmup=p;},error:function(p,e){window.__warmupError=e;}};try{if(typeof spine.SpinePlayer==='function'){new spine.SpinePlayer('player',cfg);}else{window.__warmupError='spine.SpinePlayer is not a function';}}catch(e){window.__warmupError=e.message||e;}})();</script></body></html>`;
     await page.setContent(warmupHtml, { waitUntil: 'networkidle', timeout: 60000 });
@@ -577,6 +589,7 @@ async function warmUpAnimations() {
     return names;
   } finally {
     try { await page.close(); } catch {}
+    try { await warmupBrowser.close(); } catch {}
   }
 }
 
@@ -870,7 +883,10 @@ try {
       await page.waitForFunction((wanted) => {
         const p = window.__player;
         const names = p?.skeleton?.data?.animations?.map((a) => a.name).filter(Boolean) || [];
-        const track = p?.animationState?.getCurrent(0);
+        const state = p?.animationState;
+        const track = typeof state?.getCurrent === 'function'
+          ? state.getCurrent(0)
+          : state?.tracks?.[0] || null;
         return names.includes(wanted) && track?.animation?.name === wanted;
       }, captureAnimation, { timeout: 10000, polling: 100 });
     } catch {
