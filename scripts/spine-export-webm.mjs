@@ -1096,6 +1096,7 @@ try {
     // deadline=realtime заставляет кодировщик выдать все кадры: при
     // deadline=good он часть просто отбрасывает, и анимация идёт рывками.
     // lag-in-frames 0 убирает задержку между кадрами на выходе.
+    // Keep every published preview on a normalized constant 60 FPS timeline.
     const vp9 = (dim, bitrate, out) =>
       `ffmpeg -y -i "${videoPath}" -vf "fps=60" -fps_mode cfr -s ${dim} -c:v libvpx-vp9 -b:v ${bitrate} ` +
       `-pix_fmt yuv420p -deadline realtime -cpu-used 8 -lag-in-frames 0 ` +
