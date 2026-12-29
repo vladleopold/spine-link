@@ -532,7 +532,7 @@ const playerCssUrl = isLegacy
 
 // Spine Player 4.1 still expects jsonUrl/atlasUrl for JSON skeletons.
 // The newer `skeleton`/`atlas` config shape is used by 4.3+.
-const usesLegacyConfig = isLegacy || /^4\\.1\\./.test(finalSkeletonVersion);
+const usesLegacyConfig = isLegacy || /^4\.1\./.test(finalSkeletonVersion);
 const skeletonKey = finalSkeletonFile.toLowerCase().endsWith('.skel') ? 'skelUrl' : (usesLegacyConfig ? 'jsonUrl' : 'skeleton');
 const atlasKey = usesLegacyConfig ? 'atlasUrl' : 'atlas';
 
