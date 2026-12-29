@@ -41,7 +41,8 @@ test('animation duration lookup safely handles runtimes without a current track'
 });
 
 test('Spine 4.1 uses the legacy jsonUrl and atlasUrl player config', () => {
-  assert.ok(exporter.includes('const usesLegacyConfig = isLegacy || /^4\\.1\\./.test(finalSkeletonVersion);'));
-  assert.ok(exporter.includes('usesLegacyConfig ? `jsonUrl:'));
-  assert.ok(exporter.includes('usesLegacyConfig ? `atlasUrl:'));
+  assert.match(exporter, /const skeletonKey = .*usesLegacyConfig \? 'jsonUrl' : 'skeleton'/);
+  assert.match(exporter, /const atlasKey = usesLegacyConfig \? 'atlasUrl' : 'atlas'/);
+  assert.match(exporter, /usesLegacyConfig \? \(skeletonKey === 'skelUrl'/);
+  assert.match(exporter, /usesLegacyConfig \? `atlasUrl: '\$\{atlasRawUrl\}'` : `atlas: '\$\{atlasRawUrl\}'`/);
 });
