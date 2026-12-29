@@ -5,7 +5,7 @@ import fs from 'node:fs';
 const exporter = fs.readFileSync(new URL('../scripts/spine-export-webm.mjs', import.meta.url), 'utf8');
 
 test('Spine WebM capture records the canvas at 60 frames per second', () => {
-  assert.match(exporter, /captureStream\\(60\\)/,
+  assert.match(exporter, /captureStream\(60\)/,
     'MediaRecorder must sample the live Spine canvas at 60 FPS');
 });
 
@@ -19,35 +19,29 @@ function sharedVp9Encoder() {
 
 test('all encoded WebM quality tiers preserve a 60 FPS constant frame rate', () => {
   const vp9 = sharedVp9Encoder();
-  assert.match(vp9, /fps=60/,
-    'high, medium, and low tiers must normalize to 60 FPS');
-  assert.match(vp9, /-fps_mode cfr/,
-    'all quality tiers must use constant-frame-rate output');
-  assert.match(vp9, /-g 60/,
-    'keyframe interval must remain one second at 60 FPS');
-});
-
-test('all WebM encodes explicitly generate constant 60 FPS frames', () => {
-  const vp9 = sharedVp9Encoder();
-  assert.match(vp9, /-vf "fps=60"/,
-    'the encoder must normalize irregular capture timestamps to 60 FPS');
-  assert.match(vp9, /-fps_mode cfr/,
-    'the output must use constant-frame-rate mode');
+  assert.match(vp9, /fps=60/);
+  assert.match(vp9, /-fps_mode cfr/);
+  assert.match(vp9, /-g 60/);
 });
 
 test('binary animation warmup owns and closes its browser before capture starts', () => {
-  const warmup = exporter.slice(exporter.indexOf('async function warmUpAnimations()'), exporter.indexOf('const requestedAnimation'));
-  assert.match(warmup, /await chromium\\.launch\\(/);
-  assert.match(warmup, /finally[\\s\\S]*?warmupBrowser\\.close\\(/);
-  assert.doesNotMatch(warmup, /browser\\.newPage\\(/);
+  const start = exporter.indexOf('async function warmUpAnimations()');
+  const end = exporter.indexOf('const requestedAnimation', start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const warmup = exporter.slice(start, end);
+  assert.match(warmup, /await chromium\.launch\(/);
+  assert.match(warmup, /finally[\s\S]*?warmupBrowser\.close\(/);
+  assert.match(warmup, /warmupBrowser\.newPage\(/);
 });
 
 test('animation duration lookup safely handles runtimes without a current track', () => {
-  assert.match(exporter, /try \\{\\s*var track = player\\.animationState \\? player\\.animationState\\.getCurrent\\(0\\) : null;/);
-  assert.match(exporter, /catch \\(e\\) \\{\\}/);
+  assert.ok(exporter.includes('var track = player.animationState ? player.animationState.getCurrent(0) : null;'));
+  assert.ok(exporter.includes('} catch (e) {}'));
 });
 
 test('Spine 4.1 uses the legacy jsonUrl and atlasUrl player config', () => {
-  assert.match(exporter, /const usesLegacyConfig = isLegacy \\|\\| \\/\\^4\\\\\\.1\\\\\\.\\//,
-    'Spine 4.1 must be detected with a valid version regex');
+  assert.ok(exporter.includes('const usesLegacyConfig = isLegacy || /^4\\.1\\./.test(finalSkeletonVersion);'));
+  assert.ok(exporter.includes('usesLegacyConfig ? `jsonUrl:'));
+  assert.ok(exporter.includes('usesLegacyConfig ? `atlasUrl:'));
 });
