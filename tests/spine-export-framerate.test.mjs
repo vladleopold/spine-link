@@ -36,3 +36,8 @@ test('animation track lookup tolerates Spine runtimes without getCurrent()', () 
   assert.match(exporter, /typeof p\?\.animationState\?\.getCurrent === 'function'/);
   assert.match(exporter, /animationState\?\.tracks\?\.\[0\]/);
 });
+
+test('Spine 4.1 uses the legacy jsonUrl and atlasUrl player config', () => {
+  assert.match(exporter, /const usesLegacyConfig = isLegacy \|\| \/\^4\\\.1\\\.\//,
+    'Spine 4.1 must be detected with a valid version regex');
+});
