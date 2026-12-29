@@ -30,7 +30,11 @@ const textureResponses = [];
 const textureRequestFailures = [];
 const skeletonResponses = [];
 const skeletonRequestFailures = [];
-page.on('pageerror', error => {\n  const detail = {name:error?.name || 'Error', message:error?.message || String(error), stack:error?.stack || ''};\n  pageErrors.push(detail);\n  console.error('BROWSER_PAGE_ERROR', JSON.stringify(detail));\n});
+page.on('pageerror', error => {
+  const detail = {name:error?.name || 'Error', message:error?.message || String(error), stack:error?.stack || ''};
+  pageErrors.push(detail);
+  console.error('BROWSER_PAGE_ERROR', JSON.stringify(detail));
+});
 
 const november18TextureResponses = [];
 const november18TextureFailures = [];
@@ -399,7 +403,9 @@ try {
   assert.deepEqual(pageErrors, [], 'Actor_3 and Unity TextAsset previews must not throw browser JavaScript errors; full stacks: ' + JSON.stringify(pageErrors));
 
   const unityState = await openAndWait(unityTextAssetId, '?animation=__SPINE_AUTO__');
-  console.log('SPINE_UNITY_TEXTASSET_STATE', JSON.stringify(unityState));\n  console.log('SPINE_UNITY_TEXTASSET_BROWSER_ERRORS', JSON.stringify(pageErrors, null, 2));\n  assert.deepEqual(pageErrors, [], 'Unity TextAsset preview must not throw browser JavaScript errors; full stacks: ' + JSON.stringify(pageErrors));
+  console.log('SPINE_UNITY_TEXTASSET_STATE', JSON.stringify(unityState));
+  console.log('SPINE_UNITY_TEXTASSET_BROWSER_ERRORS', JSON.stringify(pageErrors, null, 2));
+  assert.deepEqual(pageErrors, [], 'Unity TextAsset preview must not throw browser JavaScript errors; full stacks: ' + JSON.stringify(pageErrors));
   assert.equal(unityState.version, '4.2.42', 'Unity TextAsset wrapper must preserve its embedded Spine version');
   assert.equal(unityState.runtimeOverride, '', 'Unity-wrapped 4.2 JSON must use its matching 4.2 runtime');
   assert.match(unityState.jsonUrl, /20938824\.skel\.json/);
