@@ -530,8 +530,11 @@ const playerCssUrl = isLegacy
   ? `${stableOrigin}/vendor-spine-player-${versionMajor}.${runtimeMinor}.css`
   : `https://cdn.jsdelivr.net/npm/@esotericsoftware/spine-player@${pinnedRuntimeVersion}/dist/spine-player.css`;
 
-const skeletonKey = finalSkeletonFile.toLowerCase().endsWith('.skel') ? 'skelUrl' : 'skeleton';
-const atlasKey = 'atlas';
+// Spine Player 4.1 still expects jsonUrl/atlasUrl for JSON skeletons.
+// The newer `skeleton`/`atlas` config shape is used by 4.3+.
+const usesLegacyConfig = isLegacy || /^4\\.1\\./.test(finalSkeletonVersion);
+const skeletonKey = finalSkeletonFile.toLowerCase().endsWith('.skel') ? 'skelUrl' : (usesLegacyConfig ? 'jsonUrl' : 'skeleton');
+const atlasKey = usesLegacyConfig ? 'atlasUrl' : 'atlas';
 
 const setSegments = [uploadPath, firstSet.name];
 
