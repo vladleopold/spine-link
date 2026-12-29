@@ -2374,7 +2374,7 @@ const pinchDistance = { value: null };
           return vector;
         };
         try {
-          skeleton.updateWorldTransform();
+          skeleton.updateWorldTransform(window.spine?.Physics?.none ?? 0);
           for (let index = 0; index < skeleton.slots.length; index++) {
             const attachment = originalAttachments[index];
             if (!attachment) continue;
@@ -2396,7 +2396,7 @@ const pinchDistance = { value: null };
           for (let index = 0; index < skeleton.slots.length; index++) skeleton.slots[index].attachment = originalAttachments[index];
           try {
             targetPlayer.animationState?.apply?.(skeleton);
-            skeleton.updateWorldTransform();
+            skeleton.updateWorldTransform(window.spine?.Physics?.none ?? 0);
           } catch (error) {}
         }
         const detection = detectSpineBoundsOutliersInPage(rows);
@@ -2440,7 +2440,7 @@ const pinchDistance = { value: null };
           try {
             skeleton.setToSetupPose();
             animation.apply(skeleton, time, time, false, [], 1, blend, direction);
-            skeleton.updateWorldTransform();
+            skeleton.updateWorldTransform(window.spine?.Physics?.none ?? 0);
             const hiddenAttachments = [];
             for (const slotIndex of excludedIndices) {
               const slot = skeleton.slots[slotIndex];
@@ -2465,7 +2465,7 @@ const pinchDistance = { value: null };
         try {
           skeleton.setToSetupPose();
           p.animationState?.apply?.(skeleton);
-          skeleton.updateWorldTransform();
+          skeleton.updateWorldTransform(window.spine?.Physics?.none ?? 0);
         } catch (error) {
           // Measurement is best-effort; keep the animation player alive.
         }
