@@ -94,6 +94,7 @@ function isIndexableMediaPath(path) {
 
 function cacheProfileForAsset(path, assetVersion) {
   if (assetVersion) return [cacheProfiles.immutable, cacheProfiles.immutableCdn];
+  if (isVideoPath(path)) return [cacheProfiles.videoBrowser, cacheProfiles.videoCdn];
   if (path === 'library/index.json') return [cacheProfiles.listBrowser, cacheProfiles.listCdn];
   if (isIndexableMediaPath(path)) return [cacheProfiles.mediaBrowser, cacheProfiles.mediaCdn];
   return [cacheProfiles.assetBrowser, cacheProfiles.assetCdn];
@@ -144,12 +145,12 @@ function getMemoryCacheEntry(key) {
   return cached;
 }
 
-function putMemoryCacheEntry(key, entry) {
+function putMemoryCacheEntry(key, entry, ttlMs = memoryCacheTtlMs) {
   if (!entry?.buffer?.length || entry.buffer.length > memoryCacheMaxObjectBytes) return;
   forgetMemoryCacheEntry(key);
   memoryCache.entries.set(key, {
     ...entry,
-    expiresAt: Date.now() + memoryCacheTtlMs,
+    expiresAt: Date.now() + ttlMs,
   });
   memoryCache.bytes += entry.buffer.length;
 
@@ -631,7 +632,7 @@ export default async function handler(request, response) {
           buffer,
           etag,
           conversionHeaders: getConversionDiagnosticHeaders(response),
-        });
+        }, isVideoPath(assetPath) ? 30_000 : memoryCacheTtlMs);
         response.setHeader('X-Spine-Link-Asset-Memory', 'raw-fallback');
         return sendAssetBuffer(request, response, { path: assetPath, assetVersion, buffer, etag });
       }
@@ -737,7 +738,7 @@ export default async function handler(request, response) {
       buffer,
       etag,
       conversionHeaders: getConversionDiagnosticHeaders(response),
-    });
+    }, isVideoPath(assetPath) ? 30_000 : memoryCacheTtlMs);
     response.setHeader('X-Spine-Link-Asset-Memory', 'miss');
     return sendAssetBuffer(request, response, { path: assetPath, assetVersion, buffer, etag });
   } catch (error) {
