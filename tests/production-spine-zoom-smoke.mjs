@@ -78,7 +78,7 @@ try {
             try {
               skeleton.setToSetupPose();
               animation.apply(skeleton, time, time, false, [], 1, blend, direction);
-              skeleton.updateWorldTransform();
+              skeleton.updateWorldTransform(window.spine?.Physics?.none ?? 0);
               const offset = makeVector(), size = makeVector();
               skeleton.getBounds(offset, size, scratch);
               if ([offset.x, offset.y, size.x, size.y].every(Number.isFinite) && size.x > 0 && size.y > 0) {
@@ -91,7 +91,7 @@ try {
           try {
             skeleton.setToSetupPose();
             p.animationState?.apply?.(skeleton);
-            skeleton.updateWorldTransform();
+            skeleton.updateWorldTransform(window.spine?.Physics?.none ?? 0);
           } catch (error) {}
           const sorted = [...frames].sort((a, b) => a.area - b.area);
           const at = percentile => sorted[Math.min(sorted.length - 1, Math.floor((sorted.length - 1) * percentile))] || null;
@@ -140,7 +140,7 @@ try {
           for (let i = 0; i < skeleton.slots.length; i++) skeleton.slots[i].attachment = original[i];
           try {
             p.animationState?.apply?.(skeleton);
-            skeleton.updateWorldTransform();
+            skeleton.updateWorldTransform(window.spine?.Physics?.none ?? 0);
           } catch (error) {}
           const byArea = [...rows].sort((a, b) => b.area - a.area);
           const byCenter = [...rows].sort((a, b) =>
