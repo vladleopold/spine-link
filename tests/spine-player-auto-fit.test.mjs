@@ -29,6 +29,17 @@ test('automatic viewport fitting does not override an explicitly locked author l
   assert.match(fit, /activeSet\.value\?\.viewport\?\.__locked/);
 });
 
+test('Spine 4.2 viewport measurement passes Physics.none for every manual world-transform update', () => {
+  const start = source.indexOf('function getMeasuredBoundsOutlierSlots(targetPlayer)');
+  const end = source.indexOf('function fitViewportToMeasuredBounds', start);
+  assert.notEqual(start, -1, 'measured-bounds helpers exist');
+  const measurement = source.slice(start, end);
+  const calls = measurement.match(/skeleton\\.updateWorldTransform\\([^)]*\\)/g) || [];
+  assert.equal(calls.length, 4, 'all four measurement/restoration world-transform updates are covered');
+  assert.ok(calls.every(call => /Physics\\?\\.none/.test(call)),
+    'measurement must not advance physics and must pass the Spine 4.2 Physics.none enum');
+});
+
 const app = readFileSync(new URL('../src/SpineApp.tsx', import.meta.url), 'utf8');
 
 test('the main app player re-fits the initial animation before caching its viewport', () => {
