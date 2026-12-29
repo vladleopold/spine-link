@@ -10,6 +10,9 @@ on:
       - '.github/workflows/vercel-deploy-and-alias.yml'
       - '.github/workflows/spine-link-browser-smoke.yml'
       - '.github/workflows/spine-link-live-preview-smoke.yml'
+      - 'api/github-asset.js'
+      - 'lib/cache-headers.js'
+      - 'tests/video-asset-cache-policy.test.mjs'
   workflow_run:
     workflows: ["Spine-Link Agent API CI", "Spine-Link upload and delete regression", "Spine archive WebP-first performance regression", "Spine runtime compatibility CI"]
     types: [completed]
